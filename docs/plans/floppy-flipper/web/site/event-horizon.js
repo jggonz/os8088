@@ -11,7 +11,7 @@
  */
 (function (root) {
   "use strict";
-  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots} = root.FlipKit;
+  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw} = root.FlipKit;
   const {ST_PLAY, ST_HOLE, ST_WORM, ST_DRAINED, ST_OVER, K_LEFT, K_RIGHT, K_PLUNGE} = FF;
   const RATE = 140, IMAGE = 35;                    // the model's steps a second; the VGA game's images a second
   const BLINK = 23;                                // a lamp's half blink, in steps: the engine's, for the wanted shot's lamps and the hole's ring alike
@@ -374,37 +374,13 @@
     // ------------------------------------------------------------------------------------------- the help pages ---
     /* The game's own pages (sim/HELP.md), but for what the first one says of the keys: those are this page's, `keys` as
      * [what, which], so that a key named there does what it says. */
-    openHelp(keys) {
-      const row = (r, i) => [{k: 4, col: 0, row: 10 + i, s: i < 3 ? [4, 49 + i, 1, 32, 2] : [32, 32, 2]}, {k: 4, col: 2, row: 10 + i, s: [2, ...codes(r[0])]}, {k: 4, col: 17, row: 10 + i, s: codes(r[1])}];
-      this.pages.pages[0].items = this.pages.first.concat(...keys.map(row));
-      this.help = {page: this.helpAt || 0};
-    }
+    openHelp(keys) { helpKeys(this.pages, keys, 3); this.help = {page: this.helpAt || 0}; }
     closeHelp() { this.helpAt = this.help.page; this.help = null; }
     turnHelp(by) { const n = this.pages.pages.length; this.help.page = (this.help.page + by + n) % n; }
-    drawHelp() {
-      const f = this.tube, d = this.pages, p = d.pages[this.help.page], lit = this.D.lamps.map((l, i) => +p.lit.includes(i)), DAC = 240, Y0 = 4;
-      const cell = (x, y, c, fg, bg) => {
-        const g = c >= 128 ? d.glyphs : d.font, o = (c >= 128 ? c - 128 : c - 32) * 8;
-        for (let r = 0; r < 8; r++) for (let i = 0; i < 8; i++) if (y + r >= 0 && y + r < VIEW && x + i < W) f[(y + r) * W + x + i] = DAC + (g[o + r] & 128 >> i ? fg : bg);
-      };
-      const put = (col, row, s) => {               // codes 1 to 3 pick a colour, 4 a mark's own black on gold
-        let role = 1, x = col, y = row;
-        for (const c of s) if (c === 10) { x = col; y++; } else if (c < 8) role = c; else { if (c !== 32) cell(x * 8, Y0 + y * 8, c, role === 4 ? 0 : role, role === 4 ? 3 : 0); x++; }
-      };
-      let ox = 0, oy = 0;
-      f.fill(DAC);
-      this.scene();                                // the pictures are of the table as it stands, with no ball
-      for (const it of p.items) {
-        if (it.k === 1) { ox = it.col * 8 - it.x; oy = Y0 + it.row * 8 - it.y; for (let y = it.y; y < it.y + it.h; y++) f.set(this.buf.subarray(y * W + it.x, y * W + it.x + it.w * 8), (oy + y) * W + ox + it.x); }
-        else if (it.k === 2) for (let c = 0; c < 2; c++) {
-          const v = DAC + (c ? 0 : 3);
-          for (let x = it.x0 + c; x < it.x1 - c; x++) f[(oy + it.y0 + c) * W + ox + x] = f[(oy + it.y1 - 1 - c) * W + ox + x] = v;
-          for (let y = it.y0 + c; y < it.y1 - c; y++) f[(oy + y) * W + ox + it.x0 + c] = f[(oy + y) * W + ox + it.x1 - 1 - c] = v;
-        } else if (it.k === 3) cell(ox + it.x, oy + it.y, it.ch, 0, 3);
-        else put(it.col, it.row, it.s);
-      }
-      put(0, 23, [2, ...d.foot]);
-      put(35, 23, [2, ...codes((this.help.page + 1 + "/" + d.pages.length).padStart(5))]);
+    drawHelp() {                                   // the pictures are of the table as it stands, with no ball
+      const d = this.pages, p = d.pages[this.help.page], lit = this.D.lamps.map((l, i) => +p.lit.includes(i)), DAC = 240;
+      this.scene();
+      helpDraw(d, this.help.page, this.tube, this.buf, [DAC, DAC + 1, DAC + 2, DAC + 3]);
       this.colours(this.tubeLut, lit);
       d.colours.forEach((c, i) => { this.tubeLut[DAC + i] = 0xFF000000 | c[2] * 4.05 << 16 | c[1] * 4.05 << 8 | c[0] * 4.05; });
     }
@@ -423,39 +399,6 @@
     lock(n) { this.toHole(S => { S.lock_lit = 1; S.locks = n - 1; }); }
   }
 
-  const codes = s => Array.from(s, c => ({"←": 128, "→": 129, "↑": 130, "↓": 131})[c] || c.charCodeAt(0));
-  function lampShow(s) {                           // sim/ATTRACT.md, "The bytes"
-    const b = b64(s), out = [];
-    let o = 2;
-    if (b[0] !== 1) throw Error("a lamp show of version " + b[0]);
-    while (out.length < b[1]) {
-      const n = b[o], k = b[o + 3], g = {period: b[o + 1], phase: b[o + 2], lamps: [...b.subarray(o + 5, o + 5 + n)], steps: []};
-      for (let i = 0; i < k; i++) g.steps.push(b[o + 5 + n + i * 2] | b[o + 6 + n + i * 2] << 8);
-      o += 5 + n + 2 * k; out.push(g);
-    }
-    return out;
-  }
-  function helpPages(D) {                          // sim/HELP.md, "The bytes"
-    const b = b64(D.chunk), n = b[1], w = o => b[o] | b[o + 1] << 8, str = o => { const e = b.indexOf(0, o); return [[...b.subarray(o, e)], e + 1]; };
-    if (b[0] !== 1) throw Error("help pages of version " + b[0]);
-    const d = {colours: [0, 1, 2, 3].map(i => [...b.subarray(4 + 3 * i, 7 + 3 * i)]), glyphs: b.subarray(18 + 2 * n, 18 + 2 * n + 8 * b[2]), font: b64(D.font), foot: str(w(16))[0], titles: D.titles, pages: []};
-    for (let i = 0; i < n; i++) {
-      let o = w(18 + 2 * i);
-      const lit = [...b.subarray(o + 1, o + 1 + b[o])], items = [];
-      o += 1 + b[o];
-      while (b[o]) {
-        const k = b[o];
-        if (k === 1) { items.push({k, col: b[o + 1], row: b[o + 2], x: b[o + 3] * 8, y: w(o + 4), w: b[o + 6], h: b[o + 7]}); o += 8; }
-        else if (k === 2) { items.push({k, x0: b[o + 1] * 4, y0: w(o + 2), x1: b[o + 4] * 4, y1: w(o + 5)}); o += 7; }
-        else if (k === 3) { items.push({k, x: b[o + 1] * 8, y: w(o + 2), ch: b[o + 4]}); o += 5; }
-        else if (k === 4) { const [s, e] = str(o + 3); items.push({k, col: b[o + 1], row: b[o + 2], s}); o = e; }
-        else throw Error("a help page's item " + k);
-      }
-      d.pages.push({lit, items});
-    }
-    d.first = d.pages[0].items.filter(it => it.k !== 4 || it.row < 10);
-    return d;
-  }
   Object.assign(Game.prototype, {                  // what the page asks of any table (README.md)
     tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return !this.show && this.S.state === ST_OVER; }, score() { return this.S.score; },
     paintTube(out) { if (!this.help) return false; for (let i = 0; i < this.tube.length; i++) out[i] = this.tubeLut[this.tube[i]]; return true; }
