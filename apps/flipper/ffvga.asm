@@ -1524,21 +1524,25 @@ ffv_cover:
     mov dx, 3CEh                ; write mode 1: a byte moved is the latches
     mov ax, 4105h
     out dx, ax
-    mov bx, ffv_cz              ; a zone at a time (FLIPPER-SPEC 60.7)
-.z:
-    mov ax, [ffv_n + B_Y]       ; (none of the box's lines yet, or no more of them)
+    mov dx, 3C4h                ; (the map mask's number, for every zone)
+    mov al, 2
+    out dx, al
+    mov bx, ffv_cz - Z_SIZE     ; a zone at a time (FLIPPER-SPEC 60.7): the first that
+    mov ax, [ffv_n + B_Y]       ; ends below the box's first line - there is always one
+.s:
+    add bx, byte Z_SIZE
     cmp ax, [bx + Z_Y1]
-    jae .zn
+    jae .s
+.z:
+    mov ax, [ffv_n + B_Y]       ; (no more of its lines?)
     add ax, [ffv_n + B_H]
     cmp ax, [bx + Z_Y0]
     jbe .ze
     push bx
     call ffv_covzone
     pop bx
-.zn:
-    add bx, Z_SIZE
-    cmp bx, [ffv_cze]
-    jb .z
+    add bx, byte Z_SIZE
+    jmp short .z
 .ze:
     mov dx, 3CEh
     mov ax, 4005h
@@ -1583,7 +1587,9 @@ ffv_covzone:
     mov [ffv_cvl], dx
     push ax
     sub ax, [bx + Z_Y0]         ; the map's byte: the zone's stride a line
+    jz .top                     ; (a box that came in from the zone above)
     mul word [bx + Z_STRIDE]
+.top:
     add ax, cx
     add ax, [bx + Z_BASE]
     mov si, ax
@@ -1592,12 +1598,11 @@ ffv_covzone:
     mov [ffv_cskip], ax
     pop ax
     sub ax, [ffv_n + B_Y]       ; the box's: FFV_STRIDE a line
+    jz .head
     call ffv_mul80
+.head:
     mov di, ax
-    mov dx, 3C4h
-    mov al, 2
-    out dx, al
-    inc dx
+    mov dx, 3C5h
     mov ch, [ffv_cvl]
     cmp byte [ffv_n + B_W], 5
     mov bx, [ffv_snew]

@@ -112,7 +112,7 @@ A = abi("ffeha.inc")
 # tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
 # has none, and the file no such chunk.
 TABLE = dict(name=b"EVENT HORIZON", code="ffeh")
-NEEDKB = dict(vga=293, cga=323, herc=409)         # what a launch claims at most, the engine and the shell apart, and 6 (FLIPPER-SPEC 93.6)
+NEEDKB = dict(vga=288, cga=322, herc=408)         # what a launch claims at most, the engine and the shell apart, and 6 (FLIPPER-SPEC 93.6)
 LINES, HROWS = 600, 936                           # the table's height, world lines; and its rows on the Hercules (FLIPPER-SPEC 110)
 BUILD = ROOT / "build"                            # where the table's code is (main: --build)
 
@@ -1140,13 +1140,15 @@ def cover_bits(card):
     return a
 
 
-ZONES = 2                                         # the zones a table's cover may be kept in (FFCV_ZONES at most)
+ZONES = 3                                         # the zones a table's cover may be kept in (FFCV_ZONES at most): the
+#                                                   fewest that are smaller than the table with the biggest cover's
 
 
-def more_zones(fine, most):
+def more_zones(fine, most, tall):
     """The lines a cover is kept in when two zones are too many bytes (FLIPPER-SPEC 114): [(first line, past,
-    first address, past, where its gap begins, ends - or None, None)], `most` at the most, the fewest bytes.
-    Lines with no cover are in none."""
+    first address, past, where its gap begins, ends - or None, None)], `most` at the most, the fewest bytes, a
+    zone's own record among them. NONE IS SHORTER THAN THE BALL (`tall` lines), so one never lies in three: a
+    zone more under it is its set-up again. Lines with no cover are in none."""
     import numpy as np
     pad, step = A["FFCV_PAD"], 2
     h = fine.shape[0] // step
@@ -1170,9 +1172,9 @@ def more_zones(fine, most):
         acc = np.zeros(rows.shape[1], bool)
         for j in range(i, h):
             acc = acc | rows[j]
-            if rows[j].any():
+            if rows[j].any() and (j + 1 - i) * step >= tall:
                 form[i, j + 1] = shape(acc)
-                cost[i, j + 1] = form[i, j + 1][0] * step * (j + 1 - i)
+                cost[i, j + 1] = form[i, j + 1][0] * step * (j + 1 - i) + 16 + A["FFCZ_SIZE"]
     best, frm = [[0] + [0 if not rows[:j].any() else far for j in range(1, h + 1)]], []
     for k in range(most):
         now, src = [0], [None]
@@ -1186,7 +1188,10 @@ def more_zones(fine, most):
             src.append(s)
         best.append(now)
         frm.append(src)
-    out, j, k = [], h, most
+    if best[most][h] >= far:                      # (a cover shorter than the ball, or a piece of it)
+        assert tall > step
+        return more_zones(fine, most, step)
+    out, j, k = [], h, min(range(1, most + 1), key=lambda n: best[n][h])
     while j and k:
         s = frm[k - 1][j]
         if s is None:
@@ -1264,7 +1269,8 @@ def cover_block(card):
                           xr=fold, place=lambda a, xa=xa, fold=fold: a - x0 if a < xa else a - fold))
     if ZONES > 2:
         zones = []
-        for a, b, xl, xr, ga, gb in more_zones(fine, ZONES):
+        roll, blur, _, _ = ball_pixels(card)
+        for a, b, xl, xr, ga, gb in more_zones(fine, ZONES, max(len(roll[0]), len(blur[0]))):
             if ga is None:
                 zones.append(dict(y0=a, y1=b, stride=xr - xl + pad, xl=xl, mid=never, split=never, xr=xl, place=lambda v, xl=xl: v - xl))
                 continue

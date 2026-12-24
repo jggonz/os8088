@@ -36,6 +36,7 @@
 %define Z_XR 12
 %define Z_BASE 14               ; its first line's first place, in [ffv_cov]
 %define Z_SIZE 16
+Z_NONE      equ 7FFFh           ; both lines of the record behind the last zone's
 
 ; the module's cover state, where it keeps its data
 %macro FFCOV_VARS 0
@@ -49,7 +50,8 @@ ffv_cyh:    dw 0                ; has rows for (FFCOV_NEAR)
 ffv_near:   dw 0                ; the near map, in the block's segment
 ffv_cvb:    dw 0                ; ...and the block there (ffhelp.inc makes the map again)
 ffv_cze:    dw ffv_cz           ; the zones' end
-ffv_cz:     times FFCV_ZONES * Z_SIZE db 0
+ffv_cz:     times (FFCV_ZONES + 1) * Z_SIZE db 0 ; (and one below every line, that ends a
+                                ; walk: Z_NONE)
 ffv_cvl:    dw 0
 ffv_cvn:    dw 0
 ffv_czp:    dw 0
@@ -131,6 +133,9 @@ ffv_covinit:
     add di, Z_SIZE
     loop .zr
     mov [ffv_cze], di
+    mov ax, Z_NONE
+    mov [di + Z_Y0], ax
+    mov [di + Z_Y1], ax
     push es                     ; (the map is emptied first: FFV_INIT may be
     push ds                     ; called again)
     pop es
