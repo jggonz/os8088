@@ -44,16 +44,12 @@ BALL = "esc-ball-earthshine.json"                  # (the owner, 2026-12-23: "it
 _P, _SPR = {}, {}
 
 
-# ESC_TEETH=still: the other picture, whose wheels' teeth stand (one list of runs for both, so one engine)
-PICTURE = {"still": "escapement-still.json", "glide": "escapement.json"}[os.environ.get("ESC_TEETH") or "glide"]
-
-
 def art_():
     """The art's record, unpacked: idx (640 x 320), pal (256 x 3, 8 bits), low (the low
     end's 16 of art), over (what stands above the floor), runs, flips."""
     if not _P:
         import numpy as np
-        d = json.loads((TOWER / "out" / PICTURE).read_text())
+        d = json.loads((TOWER / "out/escapement.json").read_text())
         b = base64.b64decode
         assert (d["w"], d["h"]) == (320, LINES)
         over = np.unpackbits(np.frombuffer(b(d["over"]), np.uint8)).reshape(LINES, 320).astype(bool)

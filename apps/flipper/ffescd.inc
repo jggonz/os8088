@@ -79,6 +79,7 @@ ffz_r:      db 0
 ffz_dr:     dd 0, 0             ; where the ball is drawn, when that is not where it is
 ffz_vo:     dw 0                ; ffz_view's: a display's distance, and its line
 ffz_vq:     dw 0
+ffz_vl:     dw 0                ; ...and the steps until the ball is let go
 ffz_look:   db 0, 0             ; the CGA's colours as last told
 ffz_pl:     times FFPL_Q db 0   ; what the VGA's module is told (FFPL_*), and in it what
 ffz_fr:     times FFZ_NST db 0  ; every card shows by the state: the frames,

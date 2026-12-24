@@ -52,7 +52,7 @@ def numbers():
 
 N = numbers()
 PAGE_ORDER = N["FFWP_ORDER"]
-PAGE_VALUES = {k[5:]: v for k, v in N.items() if k.startswith("FFWV_")}
+PAGE_VALUES = {k[5:]: v for k, v in N.items() if k.startswith("FFWV_") and k not in ("FFWV_COUNT", "FFWV_WHEN")}
 
 
 def module(name, path):
@@ -93,7 +93,8 @@ def pages_blob():
     unknown = set(scenes()["values"]) ^ (set(PAGE_VALUES) - {"BALLS"})
     if unknown:
         raise SystemExit("ffescshow: ffescb.inc's FFWV_* and escenes.json's values differ in %s" % sorted(unknown))
-    return ffpages.pack(scenes(), PAGE_ORDER, PAGE_VALUES, w, constant=("BALLS",), rename=words)
+    return ffpages.pack(scenes(), PAGE_ORDER, PAGE_VALUES, w, constant=("BALLS",), rename=words, both={("DID", "NEED"): N["FFWV_COUNT"], ("NIGHT", "HOUR"): N["FFWV_WHEN"], ("HOUR", "POINTS"): N["FFWV_HOUR"]}    # (the last: a message's, set as it goes up)
+                       )
 
 
 def clip_blob(card=None):
