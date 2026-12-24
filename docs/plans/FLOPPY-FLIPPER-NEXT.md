@@ -8,11 +8,8 @@ or to the section it names. Nothing here is promised. "Section N" is FLIPPER-SPE
 
 ## 1. Never run
 
-- **kern_mega since 2026-12-23.** Event Horizon and 640K played there on a VGA under Bochs
-  that day. The game's own packer (117), through which every chunk and part goes, and the
-  claims that slide while a launch claims (85.6) came later. First thing to do: the rows
-  `mega-flipper-*`, then ESCAPEMENT, which has no row there and has never run on it. The CGA's
-  and the Hercules's modules cannot be run under Bochs. Section 9.
+- **kern_mega on a CGA or a Hercules, on a 286, or from above 1MB.** All three tables have played
+  there on a VGA under Bochs, which has only that card and a 386. Section 9.
 - **Real hardware**: a 5150 with a CGA or a Hercules, a real 6845 (that the start address
   and R5 written in mid-frame land together: 67.6), a real EGA, a real AdLib and a real PC
   speaker. A 4.77 MHz machine with a real VGA, whose wait states MartyPC does not charge.

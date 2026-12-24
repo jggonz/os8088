@@ -932,5 +932,8 @@ against the picture with none wrong.
 - **For the release** every disk has a name that fits eight letters, the browser page is checked in
   and rebuilt on demand, the project's guide has a manual, and a key left over from the first
   week, T, which put a scripted ball on the table in place of the player's, is gone.
+- **A score nobody was told was lost.** Holding the spec to the code turned up a write whose answer
+  was not looked at: on a protected or a full floppy, or a CD, a high score went without a word.
+  The window says so now.
 - **What the release has not had** is a real 5150, a real 6845, a real EGA, or anybody listening
-  to a real AdLib; and on kern_mega nothing has run since the packer.
+  to a real AdLib. On kern_mega all three tables have played, on a VGA under Bochs.

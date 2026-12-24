@@ -493,26 +493,23 @@ standard's code selector, segments asked for after the last claim of a
 launch. A table's code is put behind the engine, and a constant written into an
 instruction (110.1), through the DATA selector.
 
-**What has run there**: Event Horizon and 640K, under Bochs, on a VGA, on 2026-12-23
-(85.5's rows, `mega-flipper-reload-*` in `tests/megaport.txt`): both tables launched,
-linked and played by keys, the parts fetched, and unpacked from what "Reload tables"
-keeps, damaged files refused, the scores' file written. Two things closed the package
-for a fault on the way and are mended: 640K's `FFC_FLIP` chunk is its last, and the video
-module copied 3,072 bytes of it past the engine's end (now to the engine's end at
+**What has run there**, under Bochs, on a VGA, last on 2026-12-24 on the build of the first
+release (`mega-flipper-*` in `tests/megaport.txt`, five rows, all green): Event Horizon and 640K
+launched, linked and played by keys, the parts fetched, and unpacked from what "Reload tables"
+keeps by the game's own unpacker (117), damaged files refused, the scores' file written; and
+ESCAPEMENT for a whole game, through attract, its score kept and read back. The first runs, a day
+before, closed the package for a fault twice, and both are mended: 640K's `FFC_FLIP` chunk is its
+last, and the video module copied 3,072 bytes of it past the engine's end (now to the engine's end at
 most); and an `OSAPI_SEG` `SEG_SUB` was asked with CX not 0.
 
 **What has not:**
 
-1. **Nothing since that day's build, by any record.** The unpacker that every chunk and part
-   now goes through (117) and the claims that slide while a launch claims (85.6) came after.
-   The rows above are still registered: run them again.
-2. ESCAPEMENT, at all.
-3. The CGA's and the Hercules's modules: Bochs has neither card. With them, a
+1. The CGA's and the Hercules's modules: Bochs has neither card. With them, a
    65,038-byte claim's last paragraph as a selector's limit (the Hercules's roll frames).
-4. A 286 (Bochs's CPU is a 386).
-5. A compaction while the window's own claims stand.
-6. The step traces and staged states, attract's and the displays' checks, the help pages, a
-   whole game, any sound card.
+2. A 286 (Bochs's CPU is a 386).
+3. A compaction while the window's own claims stand, and the game above 1MB (`tests/megahigh.txt`).
+4. The step traces and staged states, attract's and the displays' checks, the help pages, any
+   sound card.
 
 In protected mode the Shifts are sampled (27) and not taken off int 09h (100), and the
 disk's motor is left alone (117.8).

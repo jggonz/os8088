@@ -486,3 +486,4 @@ flipper-reload-flow-vga secs=60   # both tables played, the video module unpacke
 flipper-reload-states-vga secs=45   # every sentence, and no claim left behind
 flipper-reload-damage-vga secs=75   # refused in the head, the code, each chunk and inside the bracket
 flipper-reload-scores-vga secs=75   # the close negotiator, the settings' file by sum
+flipper-esc-whole-game-vga secs=150   # ESCAPEMENT: loaded, linked, played by keys to its end, attract, the score kept and read back

@@ -42,13 +42,12 @@ high apps/snddiag/snddiag.asm   # NEVER LOADED BY kern_mega: Sound Debug ships
 highmem apps/snddiag/snddiag.asm   # NEVER LOADED BY kern_mega: the debug-sound disks are kern_big, as for high
 
 
-high apps/flipper/flipper.asm   # NEVER RUN ON kern_mega (FLIPPER-SPEC 9): its parts are far-called
-    # through op_cseg selectors, a table's code is linked at load through the
-    # engine's data selector (85), and OSAPI_KEY_MAP is called with DS set to
-    # another claim. A game played under Bochs (docs/BOCHS.md) with no fault
-    # would settle it
+high apps/flipper/flipper.asm   # all three tables have played on kern_mega under Bochs from below 1MB
+    # (mega-flipper-*), and nobody has run it ABOVE: its parts are far-called
+    # through op_cseg selectors and OSAPI_KEY_MAP is called with DS set to
+    # another claim. The declaration and those rows green would settle it
 
 
-highmem apps/flipper/flipper.asm   # as for high: OSAPI_DECOMP into a claim above 1MB and the Hercules's
-    # 65,038-byte ball frames, whose last paragraph is a selector's limit,
-    # are untried; the same Bochs run settles both
+highmem apps/flipper/flipper.asm   # as for high: its own unpacker (FLIPPER-SPEC 117) into a claim
+    # above 1MB, and the Hercules's 65,038-byte ball frames, whose last
+    # paragraph is a selector's limit, are untried
