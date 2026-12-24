@@ -78,22 +78,8 @@ ff_shbare:
 ff_shverb:
     cmp byte [ff_shon], 0
     je .none
-    push ax                     ; what "Reload tables" would want of the memory:
-    xor ax, ax                  ; nothing on a fixed disk, or when it has it
-    cmp [ff_fixed], ah
-    jne .need
-    cmp [ff_kc], ax
-    jne .need
-    mov al, [ff_sh + FFSB_CARD]
-    cmp al, FFK_HERC
-    ja .none1
-    call ff_wants
-    add ax, FF_KEEPKB
-    jmp short .need
-.none1:
-    xor ax, ax
-.need:
-    mov [ff_sh + FFSB_NEED], ax
+    push ax
+    call ff_shwant
     pop ax
     push ds
     pop es
@@ -103,6 +89,30 @@ ff_shverb:
     ret
 .none:
     xor ax, ax
+    ret
+
+; ff_shwant - what "Reload tables" would want of the memory: AX and FFSB_NEED = KB,
+; nothing on a fixed disk, or when it has it, or while a launch has not given its own
+; back: the desktop is painted then, and greyed the button for the whole of the window's
+; life (ff_shplay looks again)
+ff_shwant:
+    xor ax, ax
+    cmp [ff_fixed], ah
+    jne .need
+    cmp [ff_lnch], ah
+    jne .need
+    cmp [ff_kc], ax
+    jne .need
+    mov al, [ff_sh + FFSB_CARD]
+    cmp al, FFK_HERC
+    ja .none
+    call ff_wants
+    add ax, FF_KEEPKB
+    jmp short .need
+.none:
+    xor ax, ax
+.need:
+    mov [ff_sh + FFSB_NEED], ax
     ret
 
 ; ff_shact - AX = the shell's answer, acted on. The shell's frame is gone
@@ -437,9 +447,23 @@ ff_shplay:
     call ff_shneed              ; (known by now, but to an Enter before the picture)
     mov byte [ff_shon], 0       ; (its callbacks are nothing while a launch is on)
     mov byte [ff_shsaid], 0
+    inc byte [ff_lnch]
     call ff_launch
+    mov byte [ff_lnch], 0
     cmp byte [ff_shon], 0
-    jne .back                   ; (painted, with the desktop)
+    je .bare
+    call ff_shwant              ; painted, with the desktop - but were the button grey now
+    push ax
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P
+    mov cl, 6
+    shr bx, cl
+    add bx, FFW_OWNKB
+    pop ax
+    cmp bx, ax
+    jae .back
+    jmp short .paint
+.bare:
     call ff_shback              ; the shell went, or no bracket ran
     cmp byte [ff_shon], 0
     jne .paint
@@ -711,6 +735,7 @@ ff_shlist:
     xor ax, ax
     mov [ff_sh + FFSB_NTAB], ax ; (and FFSB_SEL)
     mov [ff_sh + FFSB_PICH], ax
+    and byte [ff_sh + FFSB_FLAGS], ~FFSBF_PLAYED ; (the last score may be another disk's table's)
     mov [ff_needt], al
     call ff_shscan
     xor dl, dl                  ; the table last selected, if it is here

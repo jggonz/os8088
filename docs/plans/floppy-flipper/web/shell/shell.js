@@ -100,7 +100,7 @@
     id = i; def = game = panel = null; paused = false; over = shown = 0; let_go(); snd.plug();
     links.forEach((a, k) => { if (IDS[k] === i) { a.setAttribute("aria-current", "page"); a.scrollIntoView({block: "nearest", inline: "nearest"}); } else a.removeAttribute("aria-current"); });
     $("name").textContent = NAME(i); document.title = NAME(i) + " - Floppy Flipper"; store.set("table", i);
-    for (const c of [vx, wx]) { c.fillStyle = "#000"; c.fillRect(0, 0, W, H); }
+    for (const c of [vx, wx]) { c.fillStyle = "#000"; c.fillRect(0, 0, W, c.canvas.height); }
     for (const e of ["goal", "who"]) $(e).textContent = "";
     note("Loading " + NAME(i) + "…");
     try { await fetchTable(i); if (!games[i]) { const g = await defs[i].load(data[i]); games[i] = games[i] || g; } }
@@ -112,7 +112,7 @@
       return;
     }
     if (mine !== turn) return;                     // another was chosen while this one came
-    def = defs[i]; game = games[i]; note("");
+    def = defs[i]; game = games[i]; size(game.height || H); note("");
     game.sound = (...m) => { if (game === games[i] && snd.send) snd.send(m); };
     if (game.robot) game.best = best(i);
     if (game.waits) { game.waits = false; paused = true; }
@@ -233,7 +233,12 @@
   }
 
   // ---- the loop ------------------------------------------------------------------------------------------------------
-  const vx = view.getContext("2d"), wx = whole.getContext("2d"), img = new ImageData(W, H), out = new Uint32Array(img.data.buffer), tube = new ImageData(W, VIEW), tout = new Uint32Array(tube.data.buffer);
+  const vx = view.getContext("2d"), wx = whole.getContext("2d"), tube = new ImageData(W, VIEW), tout = new Uint32Array(tube.data.buffer);
+  let img, out;
+  function size(h) {                               // a table's own height, in lines; a line is 1.2 pixels wide
+    whole.height = h; whole.style.aspectRatio = W + " / " + h * 1.2;
+    img = new ImageData(W, h); out = new Uint32Array(img.data.buffer);
+  }
   function draw() {
     if (!game) return;
     game.render(); game.paint(out);

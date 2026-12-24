@@ -12,5 +12,12 @@
 # every step of both tables what the step was made cheap by.
 ffk640.inc ffphys.inc 2
 ffehf.inc ffk640v.inc 1
-ffehp.inc ffk640.inc 2
+ffehp.inc ffk640.inc 1
+ffehp.inc ffstep.inc 1
+#
+# ESCAPEMENT's step (FLIPPER-SPEC 113) has what it shares with 640K's in ffstep.inc.
+# Left: a reflection's products again, a leg of a carried path, a nudge's step, and the
+# usual step's four compares.
+ffesc.inc ffk640.inc 15
+ffesc.inc ffphys.inc 4
 ffk640c.inc ffk640v.inc 2

@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from pagelib import SIM, rd  # noqa: E402
 
-TABLES = ["event-horizon", "640k"]              # the picker's order; the first is what the page opens with
+TABLES = ["event-horizon", "640k", "escapement"]              # the picker's order; the first is what the page opens with
 SITE = os.path.join(HERE, "site")
 
 

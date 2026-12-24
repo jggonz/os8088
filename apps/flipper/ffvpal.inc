@@ -82,7 +82,10 @@ RN_SIZE     equ 10
 ; ffv_pinit - the block found: [ffv_pbk] (0: the table has none). Clobbers AX,
 ; BX, CX, DI, ES
 ffv_pinit:
-    mov word [ffv_pbk], 0
+    xor bx, bx
+    mov [ffv_pbk], bx
+    mov [ffv_zbk], bx
+    mov [ffv_zleft], bl
     mov bx, [ffv_fj + FFJ_FLS]
     or bx, bx
     jz .r
@@ -101,6 +104,14 @@ ffv_pinit:
     rep stosw
     mov byte [ffv_pwant + FFPL_LOOK], 0FFh
     mov es, [ffv_dseg]
+    mov ax, bx
+    cmp word [es:bx], 0         ; (THE OTHER KIND, a table with two ends:
+    jne .state                  ; ffvsplit.inc)
+    jmp ffv_zinit
+.state:
+    mov word [ffv_prr], ffv_prn ; (ffv_pruns' runs: their records, their groups)
+    mov word [ffv_prg], ffv_pgw + PG_SIZE * FFV_NLG
+    mov word [ffv_prge], ffv_pgw + PG_SIZE * (FFV_NLG + FFV_NRUN)
     mov ax, [es:bx + 4]
     mov [ffv_pst], ax
     mov bx, ffv_pgw
@@ -158,12 +169,23 @@ ffv_powe:
 ffv_psync:
     cmp word [ffv_pbk], 0
     je .r
+    cmp word [ffv_zbk], 0
+    je .st
+    jmp ffv_zsync
+.st:
     cmp byte [ffv_pwant + FFPL_LOOK], 0FFh
     je .r                       ; (no look yet: the table's own)
     push ds
     pop es
     mov bx, ffv_pgw
 .g:
+    call ffv_pg1
+    add bx, PG_SIZE
+    cmp bx, ffv_pgw + FFV_PGN * PG_SIZE
+    jb .g
+.r:
+    ret
+ffv_pg1:                        ; one group, BX its record; ES = DS. Keeps BX
     mov al, [bx + PG_AT]
     mov ah, 3
     mul ah
@@ -179,10 +201,6 @@ ffv_psync:
     mov ds, [ffv_dseg]
     rep movsb
     pop ds
-    add bx, PG_SIZE
-    cmp bx, ffv_pgw + FFV_PGN * PG_SIZE
-    jb .g
-.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -194,6 +212,16 @@ ffv_pset:
     jne .go
     ret
 .go:
+    cmp word [ffv_zbk], 0       ; (two ends: its runs turn, that is all)
+    je .st
+    cmp byte [es:si + FFPL_HOLD], 0
+    jne .h
+    test byte [es:si + FFPL_NEW], FFPL_BUSY
+    jnz .h
+    jmp ffv_pruns
+.h:
+    ret
+.st:
     mov al, [es:si + FFPL_NEW]
     and al, FFPL_BUSY
     mov [ffv_pbusy], al
@@ -560,8 +588,8 @@ ffv_pruns:
     js .ball
     mov dx, [ffv_pwant + FFPL_WAKE]
     mov cx, 7FFFh               ; CX = the soonest, as ticks from now
-    mov si, ffv_prn
-    mov bx, ffv_pgw + PG_SIZE * FFV_NLG
+    mov si, [ffv_prr]
+    mov bx, [ffv_prg]
 .r:
     shr dx, 1
     jnc .n
@@ -593,7 +621,7 @@ ffv_pruns:
 .n:
     add si, RN_SIZE
     add bx, PG_SIZE
-    cmp bx, ffv_pgw + PG_SIZE * (FFV_NLG + FFV_NRUN)
+    cmp bx, [ffv_prge]
     jb .r
     add cx, bp
     mov [ffv_prx], cx
@@ -606,6 +634,10 @@ ffv_pruns:
     mov di, [si + RN_SRC]
     jmp short .p
 .ball:
+    cmp word [ffv_zbk], 0       ; (its colours stand)
+    je .own
+    ret
+.own:
     ; THE BALL: struck, its flare once from its first frame; else its idle ones
     mov al, [ffv_pwant + FFPL_HIT]
     cmp al, [ffv_phit]
@@ -709,10 +741,13 @@ ffv_pwin:
     mov ax, dx
     mov dl, FFV_PCNT
     cmp ax, FFV_PBUD * FFV_PCNT
-    jae .r
+    jae .late
     div dl
     sub cl, al
 .in:
+    cmp byte [ffv_zleft], 0
+    jne .bank
+.q:
     mov di, [ffv_pwh]
     cmp di, [ffv_pwt]
     jne .some
@@ -720,6 +755,13 @@ ffv_pwin:
     jne .some
 .r:
     ret
+.late:
+    cmp byte [ffv_zleft], 0
+    je .r
+    xor cl, cl
+.bank:                          ; (AN END'S BANK, first and whatever the hour)
+    call ffv_zwin
+    jmp short .q
 .some:
     mov dx, 3C8h
     push ds
@@ -814,6 +856,9 @@ ffv_pwant:  times FFPL_SIZE db 0 ; what the engine last asked for
 ffv_prn:    times FFV_NRUN * RN_SIZE db 0 ; the runs (RN_*)
 ffv_pbn:    dw 0                ; the ball's next step
 ffv_prx:    dw 0                ; the tick the first of them is due at
+ffv_prr:    dw 0                ; ffv_pruns': the runs, their groups, the last's end
+ffv_prg:    dw 0
+ffv_prge:   dw 0
 ffv_pst:    dw 0                ; the lamps' colours, in [ffv_dseg]
 ffv_pmh:    dw 0                ; the lamps' groups to be made: the queue's head,
 ffv_pmt:    dw 0                ; its tail, and its places

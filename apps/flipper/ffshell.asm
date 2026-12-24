@@ -69,7 +69,6 @@ FFW_BW0     equ 88
 FFW_BW1     equ 96
 FFW_BX2     equ 472             ; ...and Reload tables, beside the list
 FFW_BW2     equ 128
-FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back
 
 ; a layout: every line that differs between a 480-line desktop, a 350 (the
 ; Hercules's 348) and a 200. Picked from the content's height at every verb
@@ -1414,11 +1413,61 @@ ffw_dmd:
     call .centre
     jmp .put
 .tab:
+    ; THE BEST, AND UNDER IT THE PLAYER'S OWN: the last game's score with the letters it was
+    ; given, or, before a game, the second best. With one score or none, what there is under
+    ; the table's name or LAST
+    mov al, [es:bx + FFSB_SEL]
+    call ffw_rec
+    mov ax, [es:bx + FFYT_BEST]
+    mov dx, [es:bx + FFYT_BEST + 2]
+    mov cx, ax
+    or cx, dx
+    jz .few
+    call ffw_hi                 ; ES:BX = the rest of the three
+    call ffw_last               ; CX:DI = the last score, CF = 1: no game yet
+    jc .second
+    cmp di, ax
+    jne .own
+    cmp cx, dx
+    je .second
+.own:
+    mov ax, di
+    mov dx, cx
+    mov si, ffw_s_last
+    cmp ax, [es:bx + 3]
+    jne .o2
+    cmp dx, [es:bx + 5]
+    je .n2
+.o2:
+    cmp ax, [es:bx + 10]
+    jne .two
+    cmp dx, [es:bx + 12]
+    jne .two
+    add bx, 7
+    jmp short .n2
+.second:
+    mov ax, [es:bx + 3]
+    mov dx, [es:bx + 5]
+    mov si, ffw_s_2nd
+    mov cx, ax
+    or cx, dx
+    jz .few
+.n2:
+    add bx, 7
+    call ffw_name
+.two:                           ; SI = whose, DX:AX = the score, under the best
+    mov bl, 10
+    call .score
+    mov bl, 2
+    jmp short .best
+.few:
+    FFW_SB
     mov al, [es:bx + FFSB_SEL]
     test byte [es:bx + FFSB_FLAGS], FFSBF_PLAYED
     jz .name
-    mov ax, [es:bx + FFSB_LAST]
-    mov dx, [es:bx + FFSB_LAST + 2]
+    call ffw_last
+    mov ax, di
+    mov dx, cx
     mov si, ffw_s_last
     mov bl, 2
     call .score
@@ -1440,6 +1489,9 @@ ffw_dmd:
     mov al, 2
     call .centre
 .l2:
+    mov bl, 10
+.best:
+    push bx
     FFW_SB
     mov al, [es:bx + FFSB_SEL]
     call ffw_rec
@@ -1447,14 +1499,17 @@ ffw_dmd:
     mov dx, [es:bx + FFYT_BEST + 2]
     mov cx, ax
     or cx, dx
-    jnz .best
+    jnz .b1
+    pop bx
     mov si, ffw_s_noscore
     mov al, 10
     call .centre
     jmp short .put
-.best:
+.b1:
+    call ffw_hi
+    mov si, ffw_s_best
     call ffw_name               ; whose it is; the word BEST when nobody said
-    mov bl, 10
+    pop bx
     call .score
 .put:
     mov ax, (CBLACK << 8) | CLRED
@@ -1598,10 +1653,11 @@ ffw_gkeys:
 .r:
     ret
 
-; ffw_name - DX:AX kept: SI = the selected table's best score's letters, or the word BEST
-ffw_name:
+; ffw_hi - ES:BX = the selected table's 17 bytes behind its best score (FFY_HI): the
+; best's letters, and two times a score and its. Keeps the rest
+ffw_hi:
     push ax
-    push dx
+    push si
     FFW_SB
     mov al, [es:bx + FFSB_SEL]
     xor ah, ah
@@ -1610,17 +1666,36 @@ ffw_name:
     mov ah, FFYH_SIZE
     mul ah
     add bx, ax
-    mov si, ffw_s_best
-    mov ax, [es:bx + FFSB_CFG + FFY_HI]
-    or al, al
-    jz .r
+    add bx, FFSB_CFG + FFY_HI
+    pop si
+    pop ax
+    ret
+
+; ffw_name - ES:BX = three letters: SI = them as a word, or as it was when there are none
+ffw_name:
+    cmp byte [es:bx], 0
+    je .r
+    push ax
+    mov ax, [es:bx]
     mov si, ffw_s_who
     mov [si], ax
-    mov al, [es:bx + FFSB_CFG + FFY_HI + 2]
+    mov al, [es:bx + 2]
     mov [si + 2], al
-.r:
-    pop dx
     pop ax
+.r:
+    ret
+
+; ffw_last - CX:DI = the last game's score; CF = 1: there was none. Keeps the rest
+ffw_last:
+    push bx
+    FFW_SB
+    mov di, [es:bx + FFSB_LAST]
+    mov cx, [es:bx + FFSB_LAST + 2]
+    test byte [es:bx + FFSB_FLAGS], FFSBF_PLAYED
+    pop bx
+    jnz .r                      ; (CF = 0)
+    stc
+.r:
     ret
 
 ; ffw_oload - the controls' states, from the settings and the card
@@ -1650,15 +1725,17 @@ ffw_oload:
     mov ah, al
     and al, FFS_RATE2
     mov [ffw_cball + OS88UI_CK_ON], al
-    and ah, FFS_FINE
-    mov [ffw_cfine + OS88UI_CK_ON], ah
-    mov al, [es:bx + FFSB_CFG + FFY_SET]
-    mov ah, al
-    and ah, FFYO_BALL5
-    mov [ffw_cball5 + OS88UI_CK_ON], ah
-    mov ah, al
-    and ah, FFYO_KEYS2
-    mov [ffw_ckeys + OS88UI_CK_ON], ah
+    mov cl, ah                  ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
+    mov al, FFS_FINE            ; one left as its bit in the record, a 2, a 16, could
+    call .one                   ; not be taken off again
+    mov [ffw_cfine + OS88UI_CK_ON], al
+    mov al, FFYO_BALL5
+    call .one
+    mov [ffw_cball5 + OS88UI_CK_ON], al
+    mov al, FFYO_KEYS2
+    call .one
+    mov [ffw_ckeys + OS88UI_CK_ON], al
+    mov al, cl
     xor si, si                  ; the tilt: strict, normal, loose
     test al, FFYO_STRICT
     jnz .t
@@ -1677,7 +1754,12 @@ ffw_oload:
     mov word [ffw_finefl], OS88UI_DIS
     mov byte [ffw_cfine + OS88UI_CK_ON], 0
 .r:
-    call ffw_place              ; (the display's rows may have changed)
+    jmp ffw_place               ; (the display's rows may have changed)
+.one:                           ; AL = a bit: AL = 1 where the record (CL) has it, or 0
+    and al, cl
+    cmp al, 1
+    sbb al, al
+    inc al
     ret
 
 ; ffw_ostore - the settings, from the controls' states
@@ -1869,6 +1951,7 @@ ffw_m7:     db 'The game could not be read off its disk', 0
 ffw_s_nodisp: db 'No display here can run the game.', 0
 ffw_s_last: db 'LAST', 0
 ffw_s_best: db 'BEST', 0
+ffw_s_2nd:  db '2ND', 0
 ffw_s_who:  db 0, 0, 0, 0       ; (a name: ffw_name)
 ffw_s_noscore: db 'NO SCORE YET', 0
 ffw_s_dno1: db 'NO TABLE', 0

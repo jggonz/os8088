@@ -1,4 +1,4 @@
-/* site/ - the page and both tables - proved in a real browser, from the folder.
+/* site/ - the page and its tables - proved in a real browser, from the folder.
  *
  *     node webcheck.js [SHOTDIR] [part...]        parts: same sound play stage page (all when none is named)
  *
@@ -7,16 +7,18 @@
  *   sound  shell/sound.js plays 150 s of calls as the game's own sequencer does, register for register, with each bank;
  *          and through minutes of games the song playing is the one the state wants
  *   play   the robot plays games of each table, fast: no error, the ball in the view, nothing wider than a display
- *   stage  Event Horizon's every clip, mode, objective and help page put up on purpose. (640K's are ../k640/page/kwebcheck.js's)
+ *   stage  Event Horizon's every clip, mode, objective and help page put up on purpose, and ESCAPEMENT's every clip, page, look
+ *          and state. (640K's are ../k640/page/kwebcheck.js's)
  *   page   the page as a person has it, a desk and a phone: the picker, the address, keys, touch, the robot, scores kept,
  *          a file that does not come, and ten tables in the picker
+ * A part and a table's id together do that part of that table alone (`webcheck.js play escapement`).
  * Exit 1 when anything fails. It writes nothing but SHOTDIR's pictures. */
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), {execFileSync} = require("child_process");
 let pw; try { pw = require("playwright"); } catch { pw = require(path.join(execFileSync("npm", ["root", "-g"]).toString().trim(), "playwright")); }
 const SITE = path.join(__dirname, "site"), PLAN = path.join(__dirname, ".."), URL_ = "file://" + path.join(SITE, "index.html"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fweb-"));
 const TABLES = fs.readFileSync(path.join(SITE, "index.html"), "utf8").match(/<a href="#[\w-]+"><img/g).map(s => s.match(/#([\w-]+)/)[1]);
-const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "page"], want = args.filter(a => PARTS.includes(a)), dir = args.find(a => !PARTS.includes(a));
+const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "page"], want = args.filter(a => PARTS.includes(a)), some = args.filter(a => TABLES.includes(a)), dir = args.find(a => !PARTS.includes(a) && !TABLES.includes(a)), DO = some.length ? some : TABLES;
 const on = p => !want.length || want.includes(p), read = p => fs.readFileSync(p, "utf8");
 let bad = 0;
 const ok = (c, s) => { console.log((c ? "  ok    " : "  FAIL  ") + s); if (!c) bad++; return c; };
@@ -24,11 +26,20 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
 
 (async () => {
   const browser = await pw.chromium.launch(), errors = [];
+  // what a check asks of a table by its own names: its events, its robot, the song its state wants, whether the ball has been sent
+  const own = () => { window.own = id => ({
+    "event-horizon": {names: () => FFSim.EV_NAMES, bot: (g, s) => new EventHorizon.Robot(g.S, s), want: g => g.want(), sent: g => !g.S.gate || g.S.vy < 0 || g.S.y < g.S.T.plunger.rest_y - 2000,
+      poke: (g, k) => { if (!g.S.fin) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); }},
+    "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
+      poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); }},
+    escapement: {names: () => ESCAPE.EV_NAMES, bot: (g, s) => new Escapement.Robot(g.S, s), want: g => g.want(), sent: g => g.S.state !== ESCAPE.ST_WAIT,
+      poke: (g, k) => { if (!g.S.mid) [() => g.job(2), () => g.intoBox(), () => g.toMidnight(), () => g.turnBack()][k % 4](); }}})[id]; };
   const open = async (hash = "", o = {}, before) => {
     const p = await (await browser.newContext(o)).newPage();
     await p.route(/^https?:/, r => r.fulfill({status: 200, contentType: "text/css", body: ""}));
     p.on("pageerror", e => errors.push(String(e.stack || e)));
     p.on("console", m => errors.push(m.type() + ": " + m.text()));      // not a word of any kind is expected
+    await p.addInitScript(own);
     if (before) await before(p);
     await p.goto(URL_ + hash);
     await p.waitForFunction(() => window.flip && flip.game, null, {timeout: 15000}).catch(e => { throw Error("the page did not start: " + (errors[0] || e)); });
@@ -40,11 +51,12 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
   const DESK = {viewport: {width: 1280, height: 800}, colorScheme: "dark"}, PHONE = {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: "light"};
   const p = await open("", DESK);
 
-  if (on("same")) for (const id of TABLES) {
+  if (on("same")) for (const id of DO) {
     console.log("same: " + id);
     await to(p, id);
     const T = python("traces", id);
     if (id === "event-horizon") ok(read(path.join(SITE, "index.html")).includes(read(path.join(PLAN, "sim/ffsim.js"))), "sim/ffsim.js is in the page, its own bytes");
+    else if (id === "escapement") ok(read(path.join(SITE, id + ".js")).includes(read(path.join(PLAN, "esc/esim.js"))), "esc/esim.js is in the file, its own bytes");
     else {
       ok(read(path.join(SITE, id + ".js")).includes(read(path.join(PLAN, "k640/ksim.js"))), "k640/ksim.js is in the file, its own bytes");
       for (const f of ["kpage.js", "kprops.js", "kpropsin.py"]) if (read(path.join(__dirname, "tables/640k", f)) !== read(path.join(PLAN, "k640/page", f))) console.log("  note  k640/page/" + f + " has changed since it was copied to tables/640k");
@@ -52,10 +64,14 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     for (const a of T.runs) {
       const r = await p.evaluate(a => {
         const D = flip.game.D, sort = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]])), n = a.snaps.length / a.keys.length;
-        if (a.rate && sort(D.K[a.rate]) !== sort(a.K)) return "the file's constants are not the model's";
-        const S = a.rate ? new K640.KSim(D.table, D.K[a.rate], D.TAB) : new FFSim.Sim(D.table, a.K, D.TAB);
+        const esc = a.night !== undefined;
+        if (a.rate && !esc && sort(D.K[a.rate]) !== sort(a.K)) return "the file's constants are not the model's";
+        const S = esc ? new ESCAPE.ESim(D.table, a.K, D.TAB) : a.rate ? new K640.KSim(D.table, D.K[a.rate], D.TAB) : new FFSim.Sim(D.table, a.K, D.TAB);
+        const begin = put => { S.reset(); S.night = a.night; ESCAPE.nightfall(S); if (put) S.loose(put[0] * 256 + 128, put[1] * 307, 0, 0); };
+        if (esc) begin(a.put);
         for (let t = 0; t < a.keys.length; t++) {
-          if (a.rate && S.state === K640.ST_OVER && !(S.fp[0] | S.fp[1] | S.fp[2] | S.fp[3])) S.reset();
+          if (esc) { if (S.state === ESCAPE.ST_OVER && !(S.fp[0] | S.fp[1] | S.fp[2] | S.fp[3])) begin(); }
+          else if (a.rate && S.state === K640.ST_OVER && !(S.fp[0] | S.fp[1] | S.fp[2] | S.fp[3])) S.reset();
           S.step(a.keys[t]);
           const s = S.snapshot();
           for (let i = 0; i < n; i++) if (s[i] !== a.snaps[t * n + i]) return "step " + t + ", field " + i;
@@ -68,7 +84,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     const r = await p.evaluate(([id, now]) => {
       const D = flip.game.D, out = [], sort = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
       for (const k in now) if (sort(D[k]) !== sort(now[k])) out.push(k + " is not what the sources say now: run mkpage.py");
-      const songs = D.music.songs, eh = id === "event-horizon", names = Object.values((eh ? FFSim : K640).EV_NAMES).filter(Boolean);
+      const songs = D.music.songs, eh = id === "event-horizon", names = Object.values(own(id).names()).filter(Boolean);
       if (eh) {
         const E = D.sound.events, W = D.words, clips = D.clips.list.map(c => c[0]);
         for (const n of names) if (!E[n]) out.push("no row of sfx.map for " + n);
@@ -76,14 +92,23 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
         for (const [n, m] of Object.entries(W.messages)) { if (!names.includes(n)) out.push("a message for " + n + ", which is no event"); if (m.clip && !clips.includes(m.clip)) out.push("no clip " + m.clip); }
         for (const s of [D.sound.main, D.sound.attract, ...D.sound.modes]) if (!songs[s]) out.push("no song " + s);
         for (const o in W.objectives) if (o !== "status" && !EventHorizon.GOAL[o]) out.push("no goal line for " + o);
+      } else if (id === "escapement") {
+        const M = D.sound, fx = r => r.fx === null || r.fx - (r.fam || 0) >= 0 && r.fx < M.sfx.length;
+        for (const n of names) if (!M.events[n]) out.push("no row of sfx.map for " + n);
+        for (const [n, r] of Object.entries(M.events)) if (!fx(r)) out.push(n + ": no effect");
+        for (const s of ["clock", "king", "green", "midnight", "eattract", "sjob", "sruns", "smissed", "sover", "sbest", "slost", "stilt", "sback0", "sback1", "sback2"]) if (!songs[s]) out.push("no song " + s);
       } else for (const n of names) if (!D.map[n]) out.push("no row of sfx.map for " + n);
       return [out, names.length];
     }, [id, T.now]);
     ok(!r[0].length, `the words, sounds and constants are the sources', and the model's ${r[1]} events have a sound or are known to be silent ${r[0].slice(0, 5).join("; ")}`);
+    if (T.dots) {                                 // each page of the display, dot for dot, as the clips' own tool draws it
+      const r = await p.evaluate(dots => { const D = flip.game.D, d = new FlipKit.Dots(), out = [], wide = []; let n = 0; for (const k in dots) for (const lit of [0, 1]) { n++; wide.push(...d.page(D.pages.pages[k], D.fonts, D.pages.sprites, dots[k].v, lit)); if (d.d.join("") !== dots[k].lit[lit]) out.push(k + " " + lit); } return [n, out, wide]; }, T.dots);
+      ok(r[0] === 100 && !r[1].length && !r[2].length, `the display's ${r[0] / 2} pages, both halves of the blink, are eclips.py's to the dot ${r[1].slice(0, 5)} ${r[2]}`);
+    }
     quiet(id);
   }
 
-  if (on("sound")) for (const id of TABLES) {
+  if (on("sound")) for (const id of DO) {
     console.log("sound: " + id);
     await to(p, id);
     const r = await p.evaluate(R => {
@@ -94,7 +119,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
         const q = new L.Seq(d(R.snd), arm), chip = new L.Chip(q), {ops, log} = R[arm];
         let k = 0, fail = -1;
         for (let n = 0; n < log.length && fail < 0; n++) {
-          for (; k < ops.length && ops[k][0] === n; k++) { const o = ops[k], a = o.slice(2).map(x => typeof x === "string" ? songs[x] : x); if (o[1] === "fx") q.trigger(a[0]); else if (o[1] === "fit") q.fit = a[0]; else q[o[1]](...a); }
+          for (; k < ops.length && ops[k][0] === n; k++) { const o = ops[k], a = o.slice(2).map(x => typeof x === "string" ? songs[x] : x); if (o[1] === "fx") q.trigger(...a); else if (o[1] === "fit") q.fit = a[0]; else { const f = {song: 1, cut: 2}[o[1]]; if (a[f] !== undefined) q.fit = a[f]; q[o[1]](...a); } }
           q.frame(17025);
           if (JSON.stringify(arm === "fm" ? chip.frame() : q.spkOut()) !== JSON.stringify(log[n])) fail = n;
         }
@@ -109,20 +134,22 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     ok(!r[1], "PC speaker: 10,500 frames of tones " + (r[1] || "as the game's sequencer's"));
     ok(!r[2], "every effect of the bank makes a sound on both cards " + (r[2] || ""));
     const t = await p.evaluate(id => {             // games with the engine beside them: which song is playing against what the state wants
-      flip.hold(true); const L = FlipSoundLib(), g = flip.game, D = g.D, d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), songs = {}, was = g.sound, eh = id === "event-horizon";
+      flip.hold(true); const L = FlipSoundLib(), g = flip.game, D = g.D, d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), songs = {}, was = g.sound, eh = id === "event-horizon", O = own(id);
       for (const k in D.music.songs) songs[k] = d(D.music.songs[k]);
       const e = new L.Engine(22050, {snd: d(D.music.snd), songs}), y = new Float32Array(367), name = s => Object.keys(songs).find(k => songs[k] === s), bad = [], heard = {};
-      const TUNE = eh ? [D.sound.main, ...D.sound.modes] : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"];
-      g.sound = (...m) => { e.op(m); if (m[0] === "sting") heard[m[1]] = 1; }; flip.start(true); g.bot = eh ? new EventHorizon.Robot(g.S, 11) : new K640Page.Auto(g.S, 11);
-      let off = 0, hush = 0, long = 0, n = 0;
+      const TUNE = eh && [D.sound.main, ...D.sound.modes]; let split = 0;
+      g.sound = (...m) => { e.op(m); if (m[0] === "sting") heard[m[1]] = 1; if (id === "escapement" && (e.q.s && e.q.s[11] & 4 || e.q.stg && e.q.cseg && e.q.cseg[11] & 4)) { const s = e.q.stg ? e.q.cseg : e.q.s; if (e.q.fit >= (s === songs.midnight ? 3 : 2)) split++; } }; flip.start(true); g.bot = O.bot(g, 11);
+      let off = 0, hush = 0, long = 0, n = 0, due = -1;
       for (; n < 60 * 420; n++) {
-        if (n % 2400 === 2399 && g.S.state === 0 && !g.show && !g.S.fin) { const k = n / 2400 | 0; if (eh) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); else { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); } }
+        if (n % 2400 === 2399) due = n / 2400 | 0;
+        if (due >= 0 && g.S.state === 0 && !g.show) { O.poke(g, due); due = -1; }
         flip.tick(1 / 60); e.render(y);
-        const s = name(e.q.s), w = eh ? g.want() : g.S.state === K640.ST_OVER ? "kattract" : TUNE[g.S.mode]; heard[s] = 1;
+        const s = name(e.q.s) || "", w = O.want(g); if (s) heard[s + (e.q.flags & 4 && !e.q.fits ? "/" + e.q.fitn : "")] = 1;
         if (eh && !g.csong && !g.show && g.S.state !== FFSim.ST_OVER && w !== TUNE[g.S.mode]) bad.push("the state wants " + w + " in mode " + g.S.mode);
         off = e.q.stg || s === w ? 0 : off + 1; if (off === 60 * 4) bad.push(s + " while it should be " + w + " at " + (n / 60 | 0) + " s, mode " + g.S.mode + " state " + g.S.state);
-        let m = 0; for (const v of y) m = Math.max(m, Math.abs(v)); hush = m > 0.004 ? 0 : hush + 1; long = Math.max(long, hush);
+        let m = 0; for (const v of y) m = Math.max(m, Math.abs(v)); hush = m > 0.004 || !w ? 0 : hush + 1; long = Math.max(long, hush);
       }
+      if (split) bad.push("a song was left with a dress it has not got, " + split + " times");
       g.sound = was; flip.start(true); flip.hold(false); return [bad.slice(0, 4), Object.keys(heard), +(long / 60).toFixed(2)];
     }, id);
     ok(!t[0].length, "seven minutes of games: the song, or the sting over it, is the one the state wants " + t[0].join("; "));
@@ -130,14 +157,14 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     quiet(id);
   }
 
-  if (on("play")) for (const id of TABLES) {
+  if (on("play")) for (const id of DO) {
     console.log("play: " + id);
     await to(p, id);
     const t0 = Date.now(), r = await p.evaluate(id => {
-      flip.hold(true); const g = flip.game, eh = id === "event-horizon", out = new Uint32Array(320 * 600), tot = {n: 0, out: 0, worst: 0, back: 0, games: 0, best: 0, ev: {}};
-      const step = g.step.bind(g); g.step = k => { step(k); for (const e of g.S.ev) { const n = (eh ? FFSim : K640).EV_NAMES[e >> 8]; tot.ev[n] = (tot.ev[n] || 0) + 1; } };
+      flip.hold(true); const g = flip.game, O = own(id), out = new Uint32Array(320 * (g.height || 600)), tot = {n: 0, out: 0, worst: 0, back: 0, games: 0, best: 0, ev: {}};
+      const step = g.step.bind(g); g.step = k => { step(k); for (const e of g.S.ev) { const n = O.names()[e >> 8]; tot.ev[n] = (tot.ev[n] || 0) + 1; } };
       for (const seed of [3, 11, 24, 57, 98]) {
-        flip.start(true); g.bot = eh ? new EventHorizon.Robot(g.S, seed) : new K640Page.Auto(g.S, seed);
+        flip.start(true); g.bot = O.bot(g, seed);
         let run = 0, dir = 0, moved = -99;
         for (let n = 0; n < 60 * 240 && !g.ended(); n++, tot.n++) {
           const was = g.top();
@@ -158,7 +185,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     quiet(id);
   }
 
-  if (on("stage")) {
+  if (on("stage") && DO.includes("event-horizon")) {
     console.log("stage: event-horizon");
     await to(p, "event-horizon");
     await p.evaluate(() => {
@@ -228,6 +255,74 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     quiet("stage");
   }
 
+  if (on("stage") && DO.includes("escapement")) {
+    console.log("stage: escapement");
+    await to(p, "escapement");
+    await p.evaluate(() => {
+      Date.now = () => 20261223; flip.hold(true); const g = flip.game; g.seen = {clips: {}, pages: {}, looks: {}, sfx: {}, songs: {}};
+      window.go = (s, f, k = 0) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, k); g.render(); if (f && f()) return true; } return false; };
+      window.play = () => { flip.start(false); go(.3); go(.5, null, 4); return go(4, () => g.S.state === 0); };
+      window.told = []; window.told0 = g.sound; g.sound = (...m) => told.push(m); window.cut = window.showed = 0; const r = g.render.bind(g);
+      g.render = () => { r(); const c = g.clip(); if (c && c[1] >= 5 && c[0].name !== "back") { showed++; if (!g.D.table.displays.some(d => g.top() <= d[1] - 4 && g.top() + 200 >= d[3] + 4)) cut++; } };
+    });
+    let r = await p.evaluate(() => { const g = flip.game, S = () => g.S, out = []; flip.start(false); told = []; for (let i = 0; i < 4; i++) { go(.3); out.push(g.page); go(2.1); } go(.45, null, 4); out.push(g.page, Math.round(g.values().PULL)); go(.1); out.push(g.page); go(3, () => S().state === 0); out.push(g.top(), g.S.state); go(.2); out.push(g.page); return out; });
+    ok(JSON.stringify(r) === '["open1","open2","open3","hold","hold",30,"clip stopped",0,0,"job1"]', "a first ball: the story by turns, the pull as it is wound, the clip, and the view over the clock when the ball comes out: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (let i = 0; i < 5; i++) { play(); const S = g.S, rest = [0, 1, 2, 3, 4].filter(k => k !== i); g.job(i); go(.7); const a = [g.page, S.hour, S.back, g.lamps("jobs")(i), g.pose("cuckoo"), g.pose("hand")]; go(9, () => /^job/.test(g.page)); out.push([...a, g.page === "job" + (rest.includes(S.ask) ? S.ask + 1 : 0)].join()); } return out; });
+    ok(r.every(x => x === "oclock,8,2,true,3,8,true"), "each job done: the hour, a turn back, its lamp, the cuckoo out, the hand moved on, and then what she asks next: " + r.join(" "));
+    r = await p.evaluate(() => {
+      const g = flip.game, out = []; play(); const S = g.S; g.last = 1; told = []; g.toMidnight(); go(.3); const ph = JSON.stringify([g.phase, S.phase]); go(1); out.push(g.page, g.look(), ph === JSON.stringify([g.phase, S.phase]), told.filter(m => m[0] === "cut").map(m => m.join()).join("|"), told.some(m => m[0] === "fit"));
+      go(3, () => S.state !== 7); go(.2); out.push(g.page); go(2.5); out.push(g.page); const n = S.strokes; g.raise(S => { S.stroke_t = 0; ESCAPE.job(S, 0); }); go(.1); out.push(S.strokes - n, g.page, g.want());
+      told = []; S.strokes = 11; S.stroke_t = 0; g.raise(S => ESCAPE.job(S, 0)); go(1); out.push(g.page, g.look(), S.night, S.back, told.filter(m => /cut|sting/.test(m[0])).map(m => m.join()).join("|")); go(4, () => S.state !== 7); go(.2); out.push(g.page); return out;
+    });
+    ok(JSON.stringify(r) === JSON.stringify(["clip midnight", "midnight", true, "cut,midnight,0,1", false, "mstart", "strike", 1, "strike", "midnight", "clip runs", "work", 2, 3, "sting,sruns|cut,king,1,0", "up"]), "midnight: every wheel stands for its clip, its song comes with the dress of the last one in the one message, a stroke is a cell, the twelfth starts the tower and the next night: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); g.toMidnight(); go(4, () => g.S.state !== 7); told = []; g.S.mid_t = 1; go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m.join()).join("|")); go(4, () => g.S.state !== 7); go(.2); out.push(g.page, g.S.hour, g.S.done); return out; });
+    ok(r.join() === "clip missed,sting,smissed|cut,clock,1,0,again,7,0", "midnight missed: seven again: " + r.join());
+    r = await p.evaluate(() => {
+      const g = flip.game; play(); go(2, () => g.S.rn > 90); const S = g.S, back = S.back; g.turnBack(); go(.05); const a = {...g.phase}, ph = S.phase, look = g.look(), page = g.page; go(.3); const dir = Object.keys(a).filter(k => g.phase[k] > a[k]), bob = (S.phase - ph & 0xFFFF) > 0x8000, well = g.pose("well"); go(9, () => S.state !== 9); const c = g.clip(), b = {...g.phase}; go(.2); return [look, page, dir.length, bob, well > 1 && well < 6, back - S.back, g.look(), Object.keys(b).some(k => g.phase[k] < b[k]), g.page];
+    });
+    ok(r.join() === "back,clip back,0,true,true,1,work,false,forward", "time runs back: its look, its clip, every wheel and the pendulum the other way and the watch spinning, and then all of it on again: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); let S = g.S; g.shutDrop(); go(.2); out.push(g.pose("latch"), g.page); go(1); S.latch_t = 1; go(.3); out.push(g.pose("latch"), g.page); g.S.save_t = 0; g.S.back = 0; out.push(g.pose("well")); g.arm(true); out.push(g.pose("well")); g.intoCatch(true); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well); go(2, () => S.state === 0); go(.1); out.push(g.pose("well"), S.vy < 0); go(1); g.intoCatch(false); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well, g.pose("well") > 1); return out; });
+    ok(r.join() === "1,latched,0,unlatched,0,1,caught,1,6,true,turnback,2,true", "the drop shut and open again; the catch dark, armed, a save thrown up its lane, a turn back held: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); go(1.2); out.push(g.page.slice(0, 4), g.S.dest, JSON.stringify(told.find(m => m[0] === "song"))); const was = g.S.pick; go(.1, null, 2); go(.05); out.push((g.S.pick - was + 3) % 3, g.page === "song" + (g.S.pick + 1)); told = []; go(3, () => g.S.state === 0); out.push(told.filter(m => m[0] === "cut").map(m => m[3]).join(), g.S.song - 1 === g.last); g.msg = null; go(.2); out.push(g.page); return out; });
+    ok(r.join() === 'song,0,["song",null],1,true,1,true,playing', "the music box: silent while it is asked, a flipper turns to the next song, and the song begins in its full dress: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, S = g.S, out = []; play(); g.S.loose(30 * 256, 300 * 307, 0, -600); go(2, () => g.S.state === 2); go(.6); out.push(g.page, g.ballSeen(), g.top()); go(2, () => g.S.state === 0); const l = FlipKit.line(g.S.y) - g.top(); out.push(l > 8 && l < 192); go(.2); out.push(g.page, g.S.drops); return out; });
+    ok(r.join() === "clip run,false,2,true,mousep,6", "the mouse run: its clip, the ball out of sight, the view already where it comes up, and a mouse the fewer: " + r.join());
+    // the ball goes under the rail, the owl's head and the cuckoo's roof when it is on the floor, and over them when it rides
+    r = await p.evaluate(() => {
+      const g = flip.game, out = []; play();
+      for (const [x, y, st] of [[96, 222, 0], [192, 340, 0], [294, 262, 0], [22, 92, 0], [96, 222, 5]]) { const S = g.S; S.x = x * 256; S.y = Math.round(y * 307.2); S.state = st; S.seg = 8; g.render(); let on = 0, under = 0; for (let i = 0; i < g.buf.length; i++) if (g.buf[i] >= 64 && g.buf[i] < 80) { on++; if (g.covered(i % 320, i / 320 | 0)) under++; } out.push([on > 0 || y === 262 || y === 92, under > 0].join()); S.state = 0; }
+      return out;
+    });
+    ok(r.join(" ") === "true,false true,false true,false true,false true,true", "a ball on the floor is under the rail, the owl's head and the cuckoo's roof, a riding one over them: " + r.join(" "));
+    // the split palette: each end in its own colours, in all five looks
+    r = await p.evaluate(() => {
+      const g = flip.game, bad = [], out = new Uint32Array(320 * 640), rgb = (c, i) => c[i * 3] | c[i * 3 + 1] << 8 | c[i * 3 + 2] << 16; play(); g.now = 100; let n = 0;
+      for (const [look, set] of Object.entries({work: S => S, king: S => { S.song = 2; }, green: S => { S.song = 3; }, midnight: S => { S.song = 0; S.hour = 12; }, back: S => { S.hour = 7; S.state = 9; }})) {
+        set(g.S); g.at.TURNBACK = g.S.t; g.render(); g.paint(out); if (g.look() !== look) bad.push(look + " is not worn");
+        const L = g.D.colours.looks[look], works = L.runs.works || g.run_.works, floor = L.runs.floor || g.run_.floor, at = (r, name) => { const k = r.k, f = (Math.floor(g.phase[name] || 0) % k + k) % k; return r.f[f]; };
+        for (let i = 0; i < out.length; i++) { const c = g.buf[i], y = i / 320 | 0; let w; if (c >= 48 && c < 64) w = y < 200 ? rgb(L.art || g.base, c) : rgb(L.low || g.low, c - 48); else if (c >= 192 && c < 200 && y < 200) w = rgb(at(works, "works"), c - 192); else if (c >= 228 && c < 247 && y >= 424) w = rgb(at(floor, "floor"), c - 228); else { if (c >= 192 && y >= 200 && y < 424) bad.push("an end's colour on line " + y); continue; } n++; if ((out[i] & 0xFFFFFF) !== w) { bad.push(look + " line " + y + " colour " + c); break; } }
+      }
+      return [bad.slice(0, 3), n];
+    });
+    ok(!r[0].length && r[1] > 50000, `the split palette: each end of the table in its own colours, in five looks (${r[1]} pixels) ${r[0]}`);
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); g.S.nudge_cool = 0; go(.05, null, 8); go(.2); g.S.nudge_cool = 0; go(.05, null, 16); go(.1); out.push(g.page); g.S.nudge_cool = 0; go(.05, null, 8); go(.2); out.push(g.page, g.S.tilted); g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.S.state === 3); go(.8); out.push(g.page); go(3, () => g.S.state === 1); go(.2); out.push(g.page, g.S.ball); go(.3, null, 4); go(.6); out.push(g.page); return out; });
+    ok(r.join() === "warn,tilted,1,clip tilt,hold,2,clip wound", "a warning, a tilt, its clip when the ball is lost, and the next ball's own clip: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (const best of [0, 1e7]) { play(); g.best = best; g.S.score = 5000; g.S.ball = 3; g.S.save_t = g.S.back = 0; told = []; g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.ended()); go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m[1]).pop() + "/" + told.filter(m => m[0] === "sting").map(m => m[1]).pop()); go(2); out.push(g.page); go(5); out.push(g.page); } return out; });
+    ok(r.join() === "clip gameover,eattract/sbest,newhigh,over,clip gameover,eattract/sover,over,high", "the end of a game, with a best score and without one: " + r.join());
+    // every page a player can see has been up, or is put up now by its own event
+    r = await p.evaluate(() => {
+      const g = flip.game; play(); const S = g.S; S.score = 9999999; S.vx = S.vy = 0;
+      for (const [n, a] of [["LEVER", 0], ["LEVER", 1], ["LEVER", 2], ["SLIP", 0], ["HOOT", 0], ["UP", 0], ["ROUND", 0], ["TRAP", 1], ["HUNT", 1], ["HUNT", 5], ["STRIKE", 7], ["UNDER", 0], ["MOUSE", 1], ["MICE", 0], ["BIRD", 0], ["FORWARD", 0], ["SAVED", 0]]) { S.state = 0; g.msg = null; g.event(n, a); g.render(); }
+      for (const q of [6.5, 14.5]) { g.msg = null; g.turn = q; S.song = 0; g.render(); } g.say("oclock2", 1, 9, {HOUR: 11}); g.render(); for (let i = 0; i < 5; i++) { g.msg = null; S.ask = i; g.say("job", 1, 9); g.render(); } for (let i = 0; i < 3; i++) { S.state = 6; S.clip = 4; S.timer = 5; S.pick = i; g.render(); }
+      return [Object.keys(g.seen.clips).length, Object.keys(g.D.pages.pages).filter(n => !g.seen.pages[n]).join(), Object.keys(g.wide || {}), Object.keys(g.seen.looks).length, cut, showed];
+    });
+    ok(r[0] === 10 && r[1] === "atitle,atplay,athelp" && !r[2].length && r[3] === 5, `ten clips and every page but the attract's three (${r[1]}) have been up, none too wide ${r[2]}; ${r[3]} looks`);
+    ok(r[4] <= r[5] * 0.15, `with a clip up a third of a second, no display was whole in view on ${r[4]} of ${r[5]} images`);
+    for (const [name, f] of [["wait", "flip.start(false);go(2.6)"], ["job", "play();flip.game.job(0);go(.8)"], ["midnight", "play();flip.game.toMidnight();go(7)"], ["back", "play();go(2);flip.game.turnBack();go(1)"]]) { await p.evaluate(f => { eval(f); }, f); await shot(p, "esc-" + name, "#view"); }
+    await p.evaluate(() => { const g = flip.game; delete g.render; g.sound = told0; flip.hold(false); });
+    quiet("stage");
+  }
+
   if (on("page")) {
     const wait = (q, ms) => q.waitForTimeout(ms), state = q => q.evaluate(() => ({id: flip.id, robot: flip.game.robot, show: !!flip.game.show, paused: flip.paused, t: flip.game.S.t, score: flip.game.score(), hash: location.hash, title: document.title, cur: document.querySelector("#tables [aria-current]")?.hash}));
     for (const [size, o] of [["desk", DESK], ["phone", PHONE]]) {
@@ -235,7 +330,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
       const q = await open("#640k", o);
       let s = await state(q);
       ok(s.id === "640k" && s.cur === "#640k" && /^640K/.test(s.title), "the address opens its table: " + s.title);
-      ok(await q.evaluate(() => performance.getEntriesByType("resource").filter(e => /\/[\w-]+\.js$/.test(e.name)).length <= 1 && !flip.data["event-horizon"]), "and only that table's file is loaded");
+      ok(await q.evaluate(() => performance.getEntriesByType("resource").filter(e => /\/[\w-]+\.js$/.test(e.name)).length <= 1 && Object.keys(flip.data).join() === "640k"), "and only that table's file is loaded");
       for (const id of [...TABLES, ...TABLES]) {   // there and back, and there again
         await q.locator(`#tables a[href="#${id}"]`).click();
         await q.waitForFunction(i => flip.id === i && flip.game, id);
@@ -260,13 +355,13 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
           await c.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: at}); await wait(q, 300);
           ok(await q.evaluate(() => flip.keys === 4), "the middle button is held while it is touched");
           await c.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await wait(q, 900);
-          ok(await q.evaluate(() => flip.keys === 0 && (flip.id === "640k" ? flip.game.S.state !== K640.ST_WAIT : !flip.game.S.gate || flip.game.S.vy < 0 || flip.game.S.y < flip.game.S.T.plunger.rest_y - 2000)), "and let go, it sends the ball");
+          ok(await q.evaluate(() => flip.keys === 0 && own(flip.id).sent(flip.game)), "and let go, it sends the ball");
         } else {
           await q.keyboard.press("KeyQ"); await wait(q, 300);
           ok(!(await state(q)).robot, "any key takes over");
           await wait(q, 2600);
           await q.keyboard.down("Space"); await wait(q, 350); await q.keyboard.up("Space"); await wait(q, 900);
-          ok(await q.evaluate(() => flip.id === "640k" ? flip.game.S.state !== K640.ST_WAIT : flip.game.at.PLUNGE > 0), "Space sends the ball");
+          ok(await q.evaluate(() => flip.id === "event-horizon" ? flip.game.at.PLUNGE > 0 : own(flip.id).sent(flip.game)), "Space sends the ball");
           for (const [set, L, R] of [["flip", "ArrowLeft", "ArrowRight"], ["nudge", "KeyZ", "Slash"]]) {
             await q.locator(`[data-set=${set}]`).click();
             const got = [];
@@ -302,7 +397,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
         await shot(q, `${id}-${size}-${scheme}`); if (size === "phone") await q.screenshot({path: path.join(dir, `${id}-${size}-${scheme}-all.png`), fullPage: true}); await q.evaluate(() => flip.hold(false));
       }
       // ten tables, and as many pictures
-      await q.evaluate(() => { const n = document.getElementById("tables"), a = [...n.children]; ["Clockwork", "No Carrier", "Night Shift", "Deep Dive", "Spelunk", "Paper Round", "Thunder Alley", "Zero Hour"].forEach((t, i) => { const c = a[i % 2].cloneNode(true); c.removeAttribute("aria-current"); c.querySelector("b").textContent = t; c.querySelector("span").textContent = i % 3 ? "Best 1,234,560" : "Not played yet"; n.append(c); }); });
+      await q.evaluate(() => { const n = document.getElementById("tables"), a = [...n.children]; ["Clockwork", "No Carrier", "Night Shift", "Deep Dive", "Spelunk", "Paper Round", "Thunder Alley", "Zero Hour"].slice(a.length - 2).forEach((t, i) => { const c = a[i % a.length].cloneNode(true); c.removeAttribute("aria-current"); c.querySelector("b").textContent = t; c.querySelector("span").textContent = i % 3 ? "Best 1,234,560" : "Not played yet"; n.append(c); }); });
       const ten = await q.evaluate(() => { scrollTo(0, 0); const n = document.getElementById("tables"), v = document.getElementById("view").getBoundingClientRect(); return [document.documentElement.scrollWidth <= innerWidth, n.children.length, Math.round(n.getBoundingClientRect().height), v.bottom <= innerHeight, [...n.querySelectorAll("b")].filter(b => b.scrollWidth > b.clientWidth + 1).length]; });
       ok(ten[0] && ten[1] === 10 && ten[3] && !ten[4], "ten tables in the picker: no name cut, the picture still on the first screen: " + ten.join()); await shot(q, "ten-" + size);
       quiet(size + ", ten tables"); await q.close();

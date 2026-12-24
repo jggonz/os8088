@@ -2,11 +2,11 @@
 """Floppy Flipper: a launch timed, and what it leaves in memory held to another build's
 (FLIPPER-SPEC 102).
 
-    python3 tests/flipper/ffload.py [eh|k640 ...] [vga|cga|herc ...] [--tree DIR] [--ready]
+    python3 tests/flipper/ffload.py [eh|k640|esc ...] [vga|cga|herc ...] [--tree DIR] [--ready]
                                     [--save DIR] [--against DIR] [--twice]
 
 --tree: where the disks, the maps and the table files are (build/). A build kept aside is a
-directory with flipper360.img, 640k-360.img, the .map files and both .FFT files in it.
+directory with the tables' 360KB disks, the .map files and the .FFT files in it.
 
 It boots a 360KB game disk, presses Enter as the window comes up (or, --ready, 24 s after
 that), and says in guest seconds the launch, its reads, its unpacking and how many int 13h
@@ -37,7 +37,8 @@ import ffe1                # noqa: E402
 import fftable as T        # noqa: E402
 
 A = T.A
-TABLES = {"eh": ("flipper360.img", "EVENTHZN.FFT", "ffeh"), "k640": ("640k-360.img", "640K.FFT", "ffk640")}
+TABLES = {"eh": ("flipper360.img", "EVENTHZN.FFT", "ffeh"), "k640": ("640k-360.img", "640K.FFT", "ffk640"),
+          "esc": ("escape-t360.img", "ESCAPE.FFT", "ffesc")}
 FFTH_LEN = 4                       # apps/flipper/ffthead.inc: the linked program's bytes
 INLINE = dict(DESC="DESC", POLE="POLE", PATH="PATH", KONST="KONST", PROPS="PROPS", TRIG="TRIG", FLIP="FLIP", SFX="SFX",
               SCENES="TEXT", MUSIC="MUS", PAL="PAL")
