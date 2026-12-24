@@ -248,3 +248,23 @@ mostly just looks like 'shadow, but it completely disappears because of the shad
   65 teeth of 14 wheels, the owner's two places among them.
 - Pictures: esc/teeth/out/whole-vga.png, whole-cards.png. No wall, prop, box, run or start changed; of the colours only
   `trapclaw`'s and `clockrim`'s, which have wheels under them.
+
+## 9. The plunger moves (the owner, 2026-12-24)
+
+"The plunger has no movement at all. The display board does show the strength, but that isn't 'physical'." Drawing only: the
+model, the charge, the launch and the traces are as they were. Pictures: esc/plunger/strip.png, pull.gif.
+
+- **Eight poses, one list on the three cards:** 0 at rest, which is the plate; 1 to 6 the sixths of a pull; 7 let go, three lines past its
+  rest. The cup goes down, the coil closes under it, the lead screw comes down with it, and the ball lies on the cup.
+- **Which:** ST_WAIT with a charge: `ceil(charge * 6 / PULL_MAX)`, so the shortest tap is seen. ST_CARRY from the lane (not the mouse
+  run): since LAUNCH, pose 7 for 0.07 s, pose 1 to 0.10 s, then 0; after a pull of a third or less pose 7 for 0.035 s, then 0. All else: 0.
+- **`ball_dy`**, how much lower the ball is drawn, a pose, in the card's own lines; in ST_WAIT only:
+  VGA 0 2 4 6 8 10 12 0; CGA 0 2 3 4 5 6 7 0; Hercules 0 3 6 9 12 16 19 0. The CGA's view of a waiting ball ends at line 618, so its cup goes down seven.
+- **The view stands for the jump**, 0.10 s, or 0.05 after a short pull, and then goes up as it did: it left at once, and the cup was off the
+  screen in one image. The ball stays in it, and the lower display, with the launch's clip on it, is whole in it.
+- **The screw** is on `chain`, as it was, and its thread runs down all the time. The page runs it at 0.85 of its pace while the cup goes down, which is the
+  cup's own, and stops it at a whole pull. A nicety: no colour, no run.
+- **Where it is:** VGA: escapement.json's `props`, one record, `key` "plunger", in the flippers' form, opaque: eight boxes of 24 x 32 at (292, 602), 6,144
+  bytes, in the plate's colours (four of them `chain`'s, so it lives at the low end, where it is). CGA and Hercules: the prop `plunger`,
+  `k0` to `k6` and `up`: 1,024 bytes (384) and 1,536 (576). The Hercules's room behind the blur frames had 320 left, so there the plunger
+  goes behind the regions grid with the flippers and `great` (29,376 of 51,681).

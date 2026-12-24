@@ -425,6 +425,17 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(r.join() === "warn,tilted,1,clip tilt,hold,2,clip wound", "a warning, a tilt, its clip when the ball is lost, and the next ball's own clip: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, out = []; for (const best of [0, 1e7]) { play(); g.best = best; g.S.score = 5000; g.S.ball = 3; g.S.save_t = g.S.back = 0; told = []; g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.ended()); go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m[1]).pop() + "/" + told.filter(m => m[0] === "sting").map(m => m[1]).pop()); go(2); out.push(g.page); go(5); out.push(g.page); } return out; });
     ok(r.join() === "clip gameover,eattract/sbest,newhigh,over,clip gameover,eattract/sover,over,high", "the end of a game, with a best score and without one: " + r.join());
+    // the plunger: at rest it is the picture; pulled, the cup and the ball on it go down together, two lines a sixth; let go, it jumps past its rest and the view waits for that
+    r = await p.evaluate(() => {
+      const g = flip.game, T = 1 / 35, D = g.D.plunger, out = [], rows = (f, x0, x1) => { let a = 999, b = 0; for (let y = 560; y < 640; y++) for (let x = x0; x < x1; x++) if (f(g.buf[y * 320 + x], y * 320 + x)) { a = Math.min(a, y); b = y; } return a; };
+      const ball = () => rows(c => c >= 64 && c < 80, 292, 320), run = keys => { g.run(T, keys); g.render(); return g.plunger(); };
+      flip.start(false); g.show = g.coming = null; g.reset(false); g.cam.at = g.foot(); g.step(0); g.render(); const at = ball(), p0 = D.poses[0]; let same = true;
+      for (let y = 0; y < p0.h; y++) for (let x = 0; x < p0.w; x++) if (p0.data[y * p0.w + x] !== g.plate[(p0.y + y) * 320 + p0.x + x]) same = false;
+      out.push(D.poses.length, same);
+      for (const hold of [3, 40]) { let seen = [], dy = [], k = 0; for (let i = 0; i < hold; i++) { k = run(4); if (!seen.includes(k)) { seen.push(k); dy.push(ball() - at); } } out.push(seen.join("") + "/" + dy.join(".")); seen = []; const cam = g.top(); let stood = 0; for (let i = 0; i < 9; i++) { seen.push(run(0)); if (g.top() === cam) stood++; } out.push(seen.join(""), stood); g.reset(false); g.cam.at = g.foot(); g.step(0); g.render(); }
+      return out;
+    });
+    ok(r.join() === "8,true,1/2,700000000,1,123456/2.4.6.8.10.12,771000000,3", "the plunger: the picture at rest; a tap pulls it two lines, a whole pull twelve, the ball on it; let go it jumps, and the view waits for it: " + r.join());
     // ROUND 7: a job done is said when it is done, whatever is up; the box holds the ball that wakes the music for it, and the flippers choose meanwhile
     r = await p.evaluate(() => {
       const g = flip.game, out = [], T = 1 / 60; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); const S = g.S; go(.1);

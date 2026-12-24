@@ -1509,6 +1509,10 @@ def drain():
     return s
 
 
+def screw_thread(X, Y):
+    return np.mod((Y + 1.5 * (X - 304.6)) / 6.0, 1) < 0.36
+
+
 def apron():
     """The launching side: iron under the long guide, a lead screw in its slot, the maker's lantern, spare wheels."""
     p = poly([(312, 440), (308, 478), (294, 516), (262, 556), (207, 590.6), (200, 600), (206, 641), (330, 641), (330, 440)])
@@ -1516,10 +1520,7 @@ def apron():
     slot = both(rect(296, 486, 313, 641), grow(p, -2.0))
     s += [(grow(slot, 1.4), 1, 1), (slot, 0, 0)]
     sc = both(rect(301.6, 487, 307.6, 607), grow(p, -4.0))
-
-    def thread(X, Y):
-        return np.mod((Y + 1.5 * (X - 304.6)) / 6.0, 1) < 0.36
-    s += [(sc, 2, 0.25), (both(sc, where((301, 486, 308, 608), thread)), 3, 1)]
+    s += [(sc, 2, 0.25), (both(sc, where((301, 486, 308, 608), screw_thread)), 3, 1)]
     # the lantern
     x, y = 262, 612
     s += [(circ(x, y, 17), 0, 0), (ring(x, y - 14.4, 3.8, 5.4), 1, 1), (rect(x - 10, y - 13, x + 10, y + 16), 0, 0)]
@@ -1536,16 +1537,24 @@ def apron():
     return s
 
 
-def plunger(k):
-    """The cup the ball waits in. k: 0 up, 1 half wound, 2 wound: the spring is what shortens."""
-    y = 607.5 + 5.5 * k
+PULL = dict(cga=(0, 2, 3, 4, 5, 6, 7, S.JUMP), herc=S.PULL + (S.JUMP,))      # (the CGA's view of a ball that waits ends at line 618: seven down is its last)
+
+
+def plunger(k, card="herc"):
+    """The cup the ball waits in. k: 0 at rest, to 6 wound; 7 let go, past its rest: the spring is what shortens."""
+    dy = PULL[card][k]
+    y = 607.5 + dy
     s = [(rect(296, 603, 313, 634), 0, 0)]
-    s += [(both(rect(301.6, 603, 307.6, y - 1), where((301, 600, 308, 625), lambda X, Y: np.mod((Y + 1.5 * (X - 304.6)) / 6.0, 1) < 0.5)), 3, 1)] if k else []
-    n = 5
+    if dy > 0:                                        # the lead screw comes down with it, as far from the cup as it was
+        sc = rect(301.6, 603, 307.6, y - 4.5)
+        s += [(sc, 2, 0.25), (both(sc, where((301, 600, 308, 625), screw_thread)), 3, 1)]
     y0, y1 = y + 4.4, 633.0
+    if y1 - y0 < 13:                                       # near shut: a line lit and a line dark, up from the foot
+        s += [(rect(299, 631.0 - 2 * j, 310.6, 632.0 - 2 * j), 1, 1) for j in range(int((y1 - y0 - 1) / 2))]
+    n = 5 if y1 - y0 > 13 else 0
     for j in range(n):
         a, b = y0 + (y1 - y0) * j / n, y0 + (y1 - y0) * (j + 0.8) / n
-        s.append((line([(299.6, a), (309.6, b)], 0.95 if k < 2 else 0.8), 1, 1))
+        s.append((line([(299.6, a), (309.6, b)], 0.95 if y1 - y0 > 16 else 0.8), 1, 1))
     return s + [(rect(296.2, y - 1, 312.8, y + 4.6), 0, 0), (rect(297, y, 312, y + 3.6), 3, 1), (rect(296, 633.4, 313, 641), 1, 0.5), (rect(296, 633.4, 313, 634.6), 1, 1)]
 
 

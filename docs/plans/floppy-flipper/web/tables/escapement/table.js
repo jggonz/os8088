@@ -75,7 +75,7 @@
         for (let q = 0; q < px.length; q++) px[q] = cl[o + (q >> 2)] >> (q & 3) * 2 & 3;
         o += px.length >> 2; g.clips[name] = {name, n, px};
       }
-      for (const p of D.flippers.flat()) p.data = await inflate(p.px);
+      for (const p of [...D.flippers.flat(), ...D.plunger.poses]) p.data = await inflate(p.px);
       for (const k of ["frames", "blur"]) D.ball[k] = await inflate(D.ball[k]);
       g.ballPal = b64(D.ball.pal); g.flare = D.ball.flare.frames.map(b64);
       g.along = []; for (const p in t.piece_first) for (let i = t.piece_first[p], at = 0; i <= t.piece_last[p]; i++) { g.along[i] = at; at += t.segs[i].len; }      // how far up its piece each segment of the rail begins
@@ -142,6 +142,7 @@
     }
     pace(n) {                                      // how fast a run that turns goes now
       if (n === "barrel") return this.S.song || this.doing === ST_BOX || this.since("SPIN") < 0.75 ? 1 : 0;      // the spinner is on the drum's arbor: a ball that goes by turns both
+      if (n === "chain" && this.pull) return this.S.charge < this.S.K.PULL_MAX ? 0.85 : 0;            // the plunger's screw: its thread goes down as fast as the cup, and stands when that does
       return n === "vane" ? Math.max(0.12, 2.5 - 1.4 * this.since("VANE")) : 1;
     }
 
@@ -407,13 +408,19 @@
     stamp(px, o, w, h, x0, y0, add, under) {
       for (let j = 0; j < h; j++) { const y = y0 + j; if (y < 0 || y >= H) continue; for (let i = 0; i < w; i++) { const c = px[o + j * w + i], x = x0 + i; if (c !== 255 && x >= 0 && x < W && !(under && this.covered(x, y))) this.buf[y * W + x] = add + c; } }
     }
+    /* THE PLUNGER (esc/ROUND7.md, 9): how far it is pulled, in lines; and its pose. 0 is at rest, 1 to 6 its sixths, begun; the last is past its rest: let go, the
+     * cup jumps up there, comes back a little under its place, and stands. A short pull jumps less */
+    get pull() { const S = this.S; return S.state === ST_WAIT && S.charge ? Math.ceil(S.charge * 6 / S.K.PULL_MAX) : 0; }
+    get jump() { const S = this.S; return S.state === ST_CARRY && !S.path ? this.since("LAUNCH") / (S.charge * 6 > 2 * S.K.PULL_MAX ? 1 : .5) : 9; }       // seconds since, a short pull's twice as fast
+    plunger() { const t = this.jump; return this.pull || (t < .07 ? this.D.plunger.poses.length - 1 : t < .1 && this.S.charge * 6 > 2 * this.S.K.PULL_MAX ? 1 : 0); }
     render() {
-      const S = this.S, D = this.D, B = D.ball;
+      const S = this.S, D = this.D, B = D.ball, pl = D.plunger.poses[this.plunger()];
       this.buf.set(this.plate);
       this.drawDots(); this.dots.on(this.buf, D.table.displays, 80);
+      this.stamp(pl.data, 0, pl.w, pl.h, pl.x, pl.y, 0);
       S.FL.forEach((F, i) => { const s = D.flippers[i], p = s[Math.round(S.fp[i] * (s.length - 1) / F.swing)]; this.stamp(p.data, 0, p.w, p.h, p.x, p.y, 0, true); });
       if (this.ballSeen()) {
-        const f = this.ball.frame(this.now), x = S.x >> 8, y = line(S.y), k = -1 - f, q = f < 0 && B.bhot[Math.floor(k / 3)];
+        const f = this.ball.frame(this.now), x = S.x >> 8, y = line(S.y) + D.plunger.ball_dy[this.pull], k = -1 - f, q = f < 0 && B.bhot[Math.floor(k / 3)];
         if (f < 0) this.stamp(B.blur, k * 320, 20, 16, x - q[0], y - q[1], 64, this.onFloor()); else this.stamp(B.frames, f * 208, 16, 13, x - 8, y - 6, 64, this.onFloor());
       }
       this.colours();
@@ -430,6 +437,7 @@
       // lid's clip too, which is drawn for those rows. The ball is thrown out at the top of that view and falls into it: the view waits for it, and does not go up to meet it
       if (S.state === ST_BOX) return C.to(T.displays[1][1] + 24 - VIEW);
       if (S.state === ST_PLAY && S.song_t > S.K.SONG_T - 8 && l - C.at < 50) return;
+      if (this.jump < .1) return;                                  // the cup is let go: the view stands till it is at rest, and then goes up
       if (S.state === ST_CARRY || S.state === ST_FREEZE) {
         const box = S.state === ST_FREEZE && st === ST_BOX ? S.fz_t : 0;       // (the table stopped with the ball in the box: that hold is still to come)
         const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer + box);

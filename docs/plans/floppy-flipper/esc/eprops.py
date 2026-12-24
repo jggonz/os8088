@@ -74,8 +74,10 @@ def records():
         play={"0": [["set", None]], "dead": [["gone", None]], "SPRING": [["up", 0.25], ["set", None]]})
     add("watch", "FAST", "the catch's watch", {q: C.watch(q) for q in ("up", "left", "down", "right", "dead")}, around([C.watch("up")]), "a pose 0.08 s while a ball is held and time runs back", "watch",
         play={"0": [["up", None]], "dead": [["dead", None]], "TURNBACK": [["left", 0.08], ["down", 0.08], ["right", 0.08], ["up", 0.08]]}, note="dead: neither the ball save nor a turn back")
-    ps = {"k%d" % k: C.plunger(k) for k in range(3)}
-    add("plunger", "MUST", "the charge, in thirds", ps, around(ps.values()), "a launch", "plunger", play={"0": [["k0..k2", None]]})
+    ps = {("k%d" % k if v >= 0 else "up"): {cn: C.plunger(k, cn) for cn in CARDS} for k, v in enumerate(C.PULL["cga"])}
+    add("plunger", "MUST", "the charge: k0 none, k1 to k6 its sixths, begun", ps, around([q["herc"] for q in ps.values()]), "a line or two at a time while a key is held", "plunger",
+        play={"0": [["k0..k6", None]], "LAUNCH": [["up", 0.07], ["k1", 0.03], ["k0", None]]}, note="the ball is drawn `ball_dy` lower; from k1 or k2: up for 0.035 s, then k0. The view stands for the jump, 0.1 s or 0.05")
+    PROPS[-1]["ball_dy"] = {cn: [max(0, int(round(v * card.sy))) for v in C.PULL[cn]] for cn, card in CARDS.items()}
     add("vane", "FAST", "EV VANE", {q: C.vane(q) for q in ("a", "b", "blur")}, around([C.vane("a")]), "0.8 s when a ball goes by", "vane", play={"VANE": [["blur", 0.3], ["b", 0.08], ["a", 0.1], ["b", 0.14], ["a", None]]})
     add("spin", "FAST", "EV SPIN", {q: C.spin(q) for q in ("flat", "edge", "half")}, (C.S.PADDLE[0] - 1, C.S.PADDLE[1] - 8, C.S.PADDLE[0] + 10, C.S.PADDLE[1] + 9), "0.6 s when a ball goes by", "spin",
         play={"SPIN": [["half", 0.06], ["edge", 0.06], ["half", 0.08], ["flat", 0.08], ["half", 0.12], ["edge", 0.12], ["flat", None]]})
@@ -109,6 +111,12 @@ def records():
 
 
 # ================================================================================ the pictures
+def strokes(r, n, card):
+    """A pose's strokes. (The plunger's are not the same on the two cards.)"""
+    st = r["poses"][n]
+    return st[card.name] if isinstance(st, dict) else st
+
+
 def cut(card, pics):
     """What of a box its poses change, out to whole bytes: (x0, y0, x1, y1) in the box."""
     d = np.zeros(pics[0].shape, bool)
@@ -153,8 +161,8 @@ def render(ground, later):
             wn = cardbox(card, r["box"])
             under = later[cn].get(r["layer"])
             ps = {}
-            for n, st in r["poses"].items():
-                b = g.copy()
+            for n in r["poses"]:
+                st, b = strokes(r, n, card), g.copy()
                 draw(b, card, st, wn, None if under is None else ~under)
                 ps[n] = b[wn[1]:wn[3], wn[0]:wn[2]].copy()
                 if r["id"] == "hour":                      # (its strokes are the whole clock's)
@@ -170,12 +178,12 @@ def render(ground, later):
                 if r["id"][:5] == "flip_":
                     break
                 b = g.copy()
-                draw(b, card, r["poses"][a_], wn, None if under is None else ~under)
-                draw(b, card, r["poses"][b_], wn, None if under is None else ~under)
+                draw(b, card, strokes(r, a_, card), wn, None if under is None else ~under)
+                draw(b, card, strokes(r, b_, card), wn, None if under is None else ~under)
                 bad = np.zeros(g.shape, bool)
                 bad[wn[1]:wn[3], wn[0]:wn[2]] = b[wn[1]:wn[3], wn[0]:wn[2]] != ps[b_]
-                q2 = draw(np.full(g.shape, HOLE, np.uint8), card, r["poses"][r["rest"]], wn, None if under is None else ~under)
-                q3 = draw(np.full(g.shape, HOLE, np.uint8), card, r["poses"][b_], wn, None if under is None else ~under)
+                q2 = draw(np.full(g.shape, HOLE, np.uint8), card, strokes(r, r["rest"], card), wn, None if under is None else ~under)
+                q3 = draw(np.full(g.shape, HOLE, np.uint8), card, strokes(r, b_, card), wn, None if under is None else ~under)
                 bad |= (q2 != HOLE) & (q2 != 0) & (q3 == HOLE)
                 if bad.any():
                     ys, xs = np.nonzero(bad)
@@ -280,7 +288,7 @@ def scene(card, ground, poses):
 
 
 PLAY = dict(owl="across", wish1="on", cuckoo="out", hour="h9", pendulum="p5", cup1="lit", lever1="on", arm0="up", arm1="over", dest1="on", points="right", trapbox="shut", trapclaw="open",
-            job0="on", job1="on", back0="on", song2="on", barrel="b1", flip_right="p5", latch="shut", watch="left", great="t1", fling0="f1", fling1="f2", vane="blur", bowl="up", plunger="k1", spin="half",
+            job0="on", job1="on", back0="on", song2="on", barrel="b1", flip_right="p5", latch="shut", watch="left", great="t1", fling0="f1", fling1="f2", vane="blur", bowl="up", plunger="k3", spin="half",
             **{"mouse[1]": "leap", "mouse[2]": "in", "keyl[1]": "on", "keyr[0]": "on"})
 
 
@@ -292,8 +300,8 @@ def files(ground):
     for r in PROPS:
         o = {q: r[q] for q in ("id", "kind", "cls", "driver", "often")}
         o.update(poses=list(r["poses"]), rest=r["rest"], cards=list(CARDS), play=r["play"], box=[r["box"][0], r["box"][1], r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]], cut=r["cut"])
-        for q in ("places", "note", "drop"):
-            if r[q]:
+        for q in ("places", "note", "drop", "ball_dy"):
+            if r.get(q):
                 o[q] = r[q]
         o["bytes"], o["strip"] = r["bytes"], {}
         if r["id"] in BEHIND:
@@ -320,7 +328,7 @@ STORE = dict(cga=65535, herc=34512)                        # FLIPPER-SPEC 31, 77
 REGROOM = 0xFFF0 - 1024 - 15 - 80 * 160                    # and behind the regions grid, where a Hercules's flippers are (tools/ffk640.py store6)
 
 
-BEHIND = ("flip_left", "flip_right", "flip_claw", "flip_top", "great")                              # so these go there
+BEHIND = ("flip_left", "flip_right", "flip_claw", "flip_top", "great", "plunger")                              # so these go there
 
 
 def table():
@@ -356,7 +364,7 @@ def main():
     n = len(boxes(CGA))
     print("%d props, %d sprites (at most 104)" % (len(PROPS), n))
     print("CGA      %6d bytes of poses, of %d" % (t["cga"], STORE["cga"]))
-    print("Hercules %6d: %d (the flippers and `great`) behind the regions grid (room %d), %d behind the blur frames (room %d)" % (t["herc"], f, REGROOM, t["herc"] - f, STORE["herc"]))
+    print("Hercules %6d: %d (the flippers, `great` and `plunger`) behind the regions grid (room %d), %d behind the blur frames (room %d)" % (t["herc"], f, REGROOM, t["herc"] - f, STORE["herc"]))
     assert n <= 104 and t["cga"] <= STORE["cga"] and f <= REGROOM and t["herc"] - f <= STORE["herc"]
 
 
