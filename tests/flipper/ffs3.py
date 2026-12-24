@@ -129,6 +129,8 @@ def stages(card):
     go(3, "CUP", ask=2, turn=5.5)         # nothing to say: the turns, a second or so before each
     go(3, "CUP", ask=3, turn=5.5)
     go(3, "CUP", ask=2, turn=13.5)
+    go(9, "GRAB", night=3, did=[0] * 5, ask=2, pick=0, dest=0)                 # a ball that wakes the music and does not end the job
+    go(3, "CUP", night=3, did=less(b, 3), done=4, hour=11, ask=3, drops=0, mice_t=150)      # she asks for the mice, who are away
     go(5, "DRAIN", back=0, ball=1, saved=1)            # lost
     go(1, "CUP", ball=2, back=0)                       # shaken until it tilts
     st.append((t + 4, "DRAIN", {}))
@@ -306,7 +308,7 @@ class Rig:
 
     def stage(self, f):
         if "x" in f:                               # (ESim.loose's)
-            self.put("ffs_state", b"\0\0"); self.put("ffs_clip", b"\0\0"); self.put("ffz_band", b"\0"); self.put("ffe_tjk", b"\1"); self.put("ffs_level", b"\0\0")
+            self.put("ffs_state", b"\0\0"); self.put("ffs_clip", b"\0\0"); self.put("ffz_band", b"\0"); self.put("ffe_tjk", b"\1"); self.put("ffs_level", b"\0\0"); self.put("ffzw_clip0", b"\0")
         for n, v in f.items():
             if n == "ask":
                 self.put("ffzw_turn", b"\0\0"); self.put("ffzw_m", b"\xff")

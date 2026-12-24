@@ -64,7 +64,7 @@ def step(self, k):
 esim.ESim.reset, esim.ESim.step = reset, step
 S, keys, snaps, events, kinds = etrace.record(steps, rate, night, seed, put=put)
 w = len(snaps) // len(keys)
-json.dump([keys, [snaps[i * w:i * w + w] for i in range(len(keys))], events, sorted(set(marks)), sorted(kinds), night, rate, put], sys.stdout)
+json.dump([keys, [snaps[i * w:i * w + w] for i in range(len(keys))], events, sorted(set(marks)), sorted(k for k in kinds if isinstance(k, int)), night, rate, put], sys.stdout)
 '''
 
 

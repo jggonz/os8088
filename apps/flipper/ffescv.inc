@@ -835,32 +835,39 @@ ffz_lamps:
     shl al, cl
     dec ax
     stosb
-    xor al, al                  ; THE JOBS: done, or the one asked for blinking; at
-    cmp word [ffs_mid], 0       ; midnight they are dark
+    ; THE JOBS, each a bulb in two halves (esc/ROUND7.md 6.2): AL the lower, lit when it is
+    ; begun, AH the upper, when it is done; what the one asked for lacks blinks. Dark at
+    ; midnight
+    xor ax, ax
+    cmp word [ffs_mid], 0
     jne .jd
     mov si, [ffz_night]
     mov bx, 8
 .j:
-    shl al, 1
+    shl ax, 1                   ; (five bits each: none of AL's gets into AH)
     mov cx, [ffs_did + bx]
+    jcxz .j1
+    inc ax
     cmp cx, [bx + si + FFZN_NEED]
     jl .j1
-    inc ax
+    inc ah
 .j1:
     dec bx
     dec bx
     jns .j
-    push si
+    push ax
     call ffz_asks
+    pop ax
     mov cx, bx
-    pop si
     mov bl, 1
     shl bl, cl
     and bl, dh
     and bl, 31
     or al, bl
+    or ah, bl
 .jd:
     stosb
+    mov [ffz_lm + 8], ah
     xor al, al                  ; THE KEYS: struck, or - wanted - a light going round
     mov bx, 2 * (FFZT_KEY + 5)
 .k:
@@ -1118,10 +1125,12 @@ ffz_boxes:
     push di
     mov si, ffz_lm
     mov di, ffz_lo
-    mov cx, FFZ_NLG / 2
-    repe cmpsw
+    mov cx, FFZ_NLG
+    repe cmpsb
     pop di
     je .tell
+    mov dl, [ffz_lm + 8]        ; (the jobs' upper halves: a box is its bulb's, 1 all of
+    mov [ffz_lo + 8], dl        ; it, 2 the lower half)
     mov si, ffz_lm
     mov bx, ffz_lo
 .lg:
@@ -1135,6 +1144,12 @@ ffz_boxes:
     xor al, al
     shr ah, 1
     adc al, al
+    cmp bx, ffz_lo + 5
+    jne .lp
+    shr dl, 1
+    jc .lp
+    shl al, 1
+.lp:
     stosb
     loop .lb
     inc bx

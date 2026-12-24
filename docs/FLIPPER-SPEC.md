@@ -7672,10 +7672,26 @@ seven in it are the line above again - the rail's straights - and are one byte n
 of runs: 1,560 bytes less, 11,008. A cover of one or two zones never has one, so the released tables' files are the bytes
 they were.
 
+### 115.6 A page changes over at one go (CGA, Hercules; every table)
+
+A new page's rows were written as time allowed, each to the glass in the image it was made in, so for 5 to 7 images the
+glass had some rows of the one page and some of the other, on 640K as here. Now what is written goes into the PICTURE as
+before, and is OWED to the glass until no row of the page waits; then all of it is paid at once (`ffv_posew`,
+`FV_DBEGIN`, `FV_DPAGE` in `ff6845.inc`). It is held back `FV_DHOLD` images, 8, at most, and not where the view moves or a clip
+plays. A clip's end is a page's beginning too.
+
+Images with two pages on the glass, by the glass itself (one game each): the ball waiting or the game over, 0 on the CGA, 1 image in
+one page of ten on the Hercules; the ball in play, 3 to 4 in the mean, 9 at worst (a moving view, or the 8 images gone).
+
+**Nothing owed may outlive a change of the display shown.** The spans (`ffv_dsp`) are reckoned from that display's first line
+(`[ffv_dbase]`): `FV_DVIS` calls `ffv_dforget`. The first version did not, and the Hercules hung after some 4,100
+images of `tests/flipper/ffs3.py`'s game, at the same place each time; with the call it runs through. (The cause was read
+off the code, not caught in the act.)
+
 ## 116. ESCAPEMENT's help pages
 
-`esc/ehelp.py`: seven pages in the form of 640K's (66.8), 3,391 bytes: the keys; the night's work;
-the clock and the mice; the rail and its levers; the cup, the latch and time turned back; midnight;
+`esc/ehelp.py`: eight pages in the form of 640K's (66.8): the keys; the night's work; the five jobs,
+two pages; the rail and its levers; the cup, the latch and time turned back; midnight;
 where the shots are.
 
 ### 116.1 Where they live on the VGA
