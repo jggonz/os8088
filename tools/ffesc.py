@@ -58,6 +58,7 @@ def art_():
         _P.update(idx=np.frombuffer(zlib.decompress(b(d["idx"])), np.uint8).reshape(LINES, 320).copy(),
                   pal=np.frombuffer(b(d["pal"]), np.uint8).reshape(256, 3).copy(), low=b(d["low_art"]), over=over, runs=runs,
                   looks={q["id"]: q for q in d["scenes"]},
+                  strike=[b(f) for f in next(q for q in d["events"] if q["id"] == "strike")["runs"]["rings"]["frames"]],
                   path=d["path"], flips={q["key"]: [(p["x"], p["y"], np.frombuffer(b(p["px"]), np.uint8).reshape(p["h"], p["w"]))
                                                     for p in q["poses"]] for q in d["flippers"]})
         i = _P["idx"]
@@ -320,9 +321,9 @@ def six(b):
 # says the frame of (FFPL_FR's bytes)
 ARTS = [(0, 16, None), (16, 16, None), (32, 16, None), (48, 16, "low"), (48, 16, "top")]
 LAMPRUNS = ["levers", "dest", "wish", "songs", "back", "jobs", "keys", "cups"]
-CYCLERUNS = ["train", "works", "chain", "vane", "barrel", "climb", "rings", "clockrim", "floor", "fling"]
+CYCLERUNS = ["train", "works", "chain", "vane", "barrel", "climb", "clockrim", "floor", "fling"]
 STATERUNS = ["hand", "mouse0", "mouse1", "mouse2", "points", "trapbox", "trapclaw", "owl", "cuckoo", "arms", "rods", "latch", "well",
-             "pendulum"]
+             "pendulum", "rings"]
 LOOKS = ["work", "king", "green", "back", "midnight"]
 
 
@@ -333,7 +334,10 @@ def runs_by_name():
 def look_runs(look):
     """{run: (its frames, ms)} in a look: the look's own, else the picture's."""
     r, sc = runs_by_name(), art_()["looks"][look]["runs"]
-    return {n: ([base64.b64decode(f) for f in sc[n]["frames"]], sc[n]["ms"]) if n in sc else (q["frames"], q["ms"]) for n, q in r.items()}
+    out = {n: ([base64.b64decode(f) for f in sc[n]["frames"]], sc[n]["ms"]) if n in sc else (q["frames"], q["ms"]) for n, q in r.items()}
+    if look == "work":                             # (the clock strikes: a ring of light, behind the ones that turn)
+        out["rings"] = (out["rings"][0] + art_()["strike"], out["rings"][1])
+    return out
 
 
 def look_art(look):
@@ -359,7 +363,7 @@ def pal_block():
     lamps, cycles, states = ([r[n] for n in v] for v in (LAMPRUNS, CYCLERUNS, STATERUNS))
     assert (len(ARTS), len(lamps), len(cycles), len(states), len(LOOKS)) == tuple(
         A["FFZ_" + n] for n in ("NART", "NLG", "NCYC", "NST", "NLOOK"))
-    assert [q["kind"] for q in lamps + cycles + states] == ["lamp"] * len(lamps) + ["cycle"] * len(cycles) + ["cycle" if q["name"] == "pendulum"
+    assert [q["kind"] for q in lamps + cycles + states] == ["lamp"] * len(lamps) + ["cycle"] * len(cycles) + ["cycle" if q["name"] in ("pendulum", "rings")
                                                                                                            else "state" for q in states]
     assert {q["name"] for q in lamps + cycles + states} == set(r) and sum(q["n"] for q in lamps) == A["FFZ_NLAMP"]
     room = A["FFZB_LOOK0"] + A["FFZ_NLOOK"] * A["FFZ_NG"] * A["FFZL_SIZE"]
@@ -398,7 +402,7 @@ def pal_block():
             o += 3 * q["n"]
         for q in cycles + states:
             fr, ms = lr[q["name"]]
-            assert len(fr) == len(q["frames"]) and all(len(f) == 3 * q["n"] for f in fr), (look, q["name"])
+            assert len(fr) == len(q["frames"]) + len(art_()["strike"]) * (look == "work" and q["name"] == "rings") and all(len(f) == 3 * q["n"] for f in fr), (look, q["name"])
             recs.append((put(b"".join(fr)), ticks(ms)))
         for i, (src, t) in enumerate(recs):
             struct.pack_into("<HBB", head, at + i * A["FFZL_SIZE"], src, t, 0)
@@ -632,6 +636,18 @@ def coll_chunks():
 # --------------------------------------------------------------------------
 # what it says and plays, for now
 # --------------------------------------------------------------------------
+_CARD_DESC = F.card_desc
+
+
+def card_desc(card):
+    """fftable's; the small cards' views stop where the lower display is whole at their top - a CGA's of 192 lines would cut
+    half the score off. What is lost is 14 and 10 lines under the flippers."""
+    d = _CARD_DESC(card)
+    if card != "vga":
+        d["maxline"] = (d["disp"][1][1] - d["art"]) // d["rowl"] * d["rowl"]
+    return d
+
+
 def text_chunk():
     return bytes(A["FFW_SIZE"])
 
@@ -669,7 +685,7 @@ def describe():
     F.use(A=A, TABLE=dict(name=b"ESCAPEMENT", code="ffesc"), NEEDKB=dict(vga=216, cga=238, herc=321), LINES=LINES, HROWS=HROWS,
           SIDE_Y=LINES, FLIP_STORE=LINES + F.SIDE_H, NPOSE=NPOSE["vga"], DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
-          sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=cover_bits, ZONES=A["FFCV_ZONES"],
+          sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=cover_bits, card_desc=card_desc, ZONES=A["FFCV_ZONES"],
           text_chunk=text_chunk, sound=sound, shots=shots, clip_blob=lambda card=None: None, attract_chunk=lambda: None,
           help_words=lambda: None, ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette, second_ball=second_ball, flip_store6=flip_store6,
           _ball=lambda: (None, _Poles()), POLE0=tuple(ball_()["start"]))

@@ -206,6 +206,7 @@ ffe_v_init:
     mov si, [ffe_l + FFL_FLIP]
     push ds
     pop es
+    mov word [ffe_camh], ffe_camno
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
     call ffp_setup
     call ffp_reset
@@ -3015,6 +3016,14 @@ ffe_yline:
     mov ax, cx
     ret
 
+; ffe_camno - [ffe_camh] of a table that has nothing to say (FLIPPER-SPEC 114.4). One
+; that has puts its own there in FFTH_INIT: in no state but FFST_PLAY, DI = the ball's
+; line -> CF = 1, a ball that moves by itself, AX its speed as ffs_vy has it; or CF = 0,
+; none does, and DI = the line the view is to have in its zone. Keeps BX, SI
+ffe_camno:
+    clc
+    ret
+
 ; ffe_zone - DI = a line, BX = the card's FFC_DESC: AX = the line the view
 ; goes to for it by the camera's rule 3 - the nearest that has DI in the zone,
 ; brought to a whole row and kept inside top..bottom; the view's own line
@@ -3127,6 +3136,8 @@ ffe_camera:
     jnz .vpath
     cmp word [ffs_state], FFST_PLAY
     je .vgame
+    call [ffe_camh]             ; (A TABLE'S OWN WORD for a ball that is not loose:
+    jc .vgame1                  ; it moves, at AX; or DI, the line to look for)
     ; --- 3: no ball in play ----------------------------------------------------
     call ffe_zone               ; (in the zone: the view's own line - no move)
     ; --- THE MOVE to line AX (the page's moveCameraTo) -------------------------
@@ -3189,6 +3200,7 @@ ffe_camera:
     jmp short .vhave
 .vgame:
     mov ax, [ffs_vy]
+.vgame1:
 %ifdef FF_TEST
     or byte [ffe_tcf], 1
     mov [ffe_tvy], ax
@@ -3711,6 +3723,7 @@ ffe_vpit:   dw 0
 ffe_fsubs:  dw 0
 ffe_fpit:   dw 0
 ffe_psubs:  dw 0
+ffe_camh:   dw ffe_camno        ; a table's word on the view of a ball that is not loose
 ffe_ppit:   dw 0
 ; the path and the pole
 ffe_seg:    dw 0

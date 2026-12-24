@@ -41,6 +41,10 @@ ffz_dh:
     FFZD W12, 33                ; the watch's hand: 12 a second, 9
     FFZD W9, 44
     FFZD 5, 5
+    FFZD RING, 105              ; the ring's nineteen pictures
+    FFZD 13, 13                 ; ...and one of those that turn, in each look
+    FFZD 9, 9
+    FFZD 17, 17
     FFZD 6, 6
     FFZD 8, 8
     FFZD 10, 10
@@ -74,7 +78,8 @@ FFZT_SPIN   equ 16
 FFZT_SPRING equ 17
 FFZT_WHEEL  equ 18              ; (two)
 FFZT_HIT    equ 20
-FFZT_N      equ 21
+FFZT_RING   equ 21
+FFZT_N      equ 22
 ffz_tm:     times FFZT_N dw 0   ; steps left of each
 ffz_td:                         ; how long each runs, a place in [ffz_d]
     times 3 db FFZD_CUP
@@ -82,7 +87,7 @@ ffz_td:                         ; how long each runs, a place in [ffz_d]
     times 3 db FFZD_LEAP
     db FFZD_LEV, FFZD_HOOT, FFZD_WISH, FFZD_WHIRL, FFZD_SPIN, FFZD_SPRING
     times 2 db FFZD_WHEEL
-    db FFZD_HIT
+    db FFZD_HIT, FFZD_RING
 ; an event's: 1 + its timer; 40h, its argument says which of several; 80h, IT STRIKES THE
 ; BALL, whose flare it is
 %macro FFZ_BY 2
@@ -91,7 +96,7 @@ ffz_td:                         ; how long each runs, a place in [ffz_d]
   %assign ffz_f 1
  %endif
 %endmacro
-ffz_ev:
+ffz_evt:
 %assign ffz_k 0
 %rep FFEV_LAST + 1
  %assign ffz_f 0
@@ -106,6 +111,8 @@ ffz_ev:
     FFZ_BY SPIN, FFZT_SPIN + 1
     FFZ_BY SPRING, FFZT_SPRING + 1
     FFZ_BY WHEEL, 0C0h | FFZT_WHEEL + 1
+    FFZ_BY STRIKE, FFZT_RING + 1
+    FFZ_BY STROKE, FFZT_RING + 1
     FFZ_BY FLIP, 80h
     FFZ_BY BOB, 80h
     FFZ_BY SLING, 80h
@@ -115,8 +122,8 @@ ffz_ev:
  %endif
  %assign ffz_k ffz_k + 1
 %endrep
-%if $ - ffz_ev != FFEV_LAST + 1
- %error "ffz_ev has two lines for one event"
+%if $ - ffz_evt != FFEV_LAST + 1
+ %error "ffz_evt has two lines for one event"
 %endif
     align 2, db 0
 
@@ -134,6 +141,8 @@ ffz_hd:     dw ffz_d + FFZD_50, ffz_d + FFZD_60, ffz_d + FFZD_100, ffz_d + FFZD_
             dw ffz_d + FFZD_EYES, ffz_d + FFZD_YOU, ffz_d + FFZD_W12
 ; ...and the small cards' wheels: a pose stands [ffz_s + 0] steps more, and is [ffz_s + 2]
 ffz_s:      times 2 * 4 dw 0    ; the two at the foot, the great one, the barrel
+ffz_sr:     dw 0, 0             ; ...and the VGA's rings round the clock
+ffz_srd:    db FFZD_13, FFZD_9, FFZD_17, FFZD_13, FFZD_13 ; (by the look)
 
 ffz_was:    dw 0                ; the model's clock when it was last looked at
 ffz_dt:     dw 0                ; steps since
@@ -195,7 +204,7 @@ ffz_vnew:
 ffz_event:
     mov bl, ah
     xor bh, bh
-    mov bl, [ffz_ev + bx]
+    mov bl, [ffz_evt + bx]
     or bl, bl
     jz .r
     jns .nh
@@ -215,6 +224,11 @@ ffz_event:
     jne .ns
     mov byte [ffz_levn], 0
 .ns:
+    cmp ah, FFEV_JOB            ; (the clock strikes for that too)
+    jne .nj
+    mov dx, [ffz_d + FFZD_RING]
+    mov [ffz_tm + 2 * FFZT_RING], dx
+.nj:
     test bl, 40h
     jz .one
     add bl, al
@@ -242,7 +256,10 @@ ffe_props:
     xchg dx, [ffz_was]
     sub ax, dx
     cmp byte [ffe_attr], 0
-    je .dt
+    jne .st1
+    cmp ax, 64                  ; (a clock set back: a game begun again)
+    jbe .dt
+.st1:
     mov ax, [ffq + FFQ_STEPS]
 .dt:
     mov [ffz_dt], ax
@@ -284,6 +301,36 @@ ffe_props:
     ret
 .vga:
     mov [ffz_pl + FFPL_LOOK], al
+    ; THE RINGS round the clock: they turn; and when it strikes, in the workshop's look, a
+    ; ring of light goes out through them, once
+    push ax
+    cmp word [ffs_state], FFST_FREEZE
+    je .rs
+    cbw
+    mov bx, ax
+    mov bl, [ffz_srd + bx]
+    mov cx, [ffz_d + bx]
+    mov ax, [ffz_dt]
+    mov dl, 16
+    mov si, ffz_sr
+    call ffz_turn
+.rs:
+    pop ax
+    or al, al
+    mov al, [ffz_sr + 2]
+    jnz .ri
+    mov cx, [ffz_tm + 2 * FFZT_RING]
+    jcxz .ri
+    mov bx, [ffz_d + FFZD_RING]
+    mov ax, bx
+    sub ax, cx
+    mov dl, 19
+    mul dl
+    xor dx, dx
+    div bx
+    add al, 16
+.ri:
+    mov [ffz_fr + 14], al
     mov al, [ffz_bk]
     mov [ffz_pl + FFPL_BACK], al
     ; what turns: all of it, but the barrel only while a song plays or is chosen; the
@@ -296,6 +343,10 @@ ffe_props:
 .bar:
     or al, 1 << 4
 .nbar:
+    cmp word [ffs_state], FFST_FREEZE ; (the table stopped, every wheel with it)
+    jne .go
+    xor ax, ax
+.go:
     mov [ffz_pl + FFPL_WAKE], ax
     mov al, 133
     mov bx, [ffz_tm + 2 * FFZT_WHIRL]
@@ -335,14 +386,17 @@ ffz_look_:
     mov al, 3                   ; time runs back
     cmp byte [ffz_bk], 0
     jne .r
+    xor al, al
+    cmp word [ffs_state], FFST_OVER
+    je .r
+    mov al, 4                   ; midnight, whatever song is on
+    cmp word [ffs_hour], 12
+    je .r
     mov al, 1                   ; Mountain King, Greensleeves
     cmp word [ffs_song], 2
     je .r
     inc ax
     cmp word [ffs_song], 3
-    je .r
-    mov al, 4                   ; midnight
-    cmp word [ffs_hour], 12
     je .r
     xor al, al
 .r:
@@ -387,6 +441,10 @@ ffz_clock:
     inc si
     cmp si, 2 * FFZH_N
     jb .h
+    cmp word [ffs_state], FFST_FREEZE
+    jne .bi
+    ret
+.bi:
     mov ax, dx                  ; the bird: out, or in, in a third of a second
     shl ax, 1
     shl ax, 1
@@ -414,8 +472,16 @@ ffz_clock:
 
 ; ffz_armed - ZF = 0: the catch would hold a ball (a save, or a turn back). Clobbers AX
 ffz_armed:
+    xor ax, ax
+    cmp [ffs_tilted], ax
+    jne .no
+    cmp word [ffs_state], FFST_OVER
+    je .no
     mov ax, [ffs_save_t]
     or ax, [ffs_back]
+    ret
+.no:
+    or ax, ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -430,12 +496,12 @@ ffz_frames:
     sub al, 12
 .hr:
     stosb
-    mov dl, [ffs_drops]         ; THE MICE: 0 its hole, 1 it looks, 2 it sniffs, 3 it
-    mov bx, 2 * FFZT_MOUSE      ; leaps
+    mov dl, [ffs_drops]         ; THE MICE (a bit: it is up): 0 its hole, 1 it looks, 2
+    mov bx, 2 * FFZT_MOUSE      ; it sniffs, 3 it leaps
     mov cx, [ffz_h + FFZH_NOSE]
 .m:
     shr dl, 1
-    jnc .up
+    jc .up
     xor al, al
     cmp word [ffz_tm + bx], 0
     je .m1
@@ -605,12 +671,20 @@ ffz_hand:
     and al, 3
     ret
 
-; ffz_want - AL = where she looks: 0 up, 1 across, 2 down. Clobbers AH, BX
-ffz_want:
-    xor al, al
+; ffz_asks - BX = the job she asks for, 5 none: at midnight, or a game over. ffz_want - AL =
+; where she looks: 0 up, 1 across, 2 down. Clobbers AH, BX
+ffz_asks:
+    mov bx, 5
     cmp word [ffs_mid], 0
     jne .r
+    cmp word [ffs_state], FFST_OVER
+    je .r
     mov bx, [ffs_ask]
+.r:
+    ret
+ffz_want:
+    xor al, al
+    call ffz_asks
     cmp bx, 5
     jae .r
     mov al, [ffz_wants + bx]
@@ -632,11 +706,15 @@ ffz_lamps:
     mov cl, [ffs_dest]
     mov bl, 1
     shl bl, cl                  ; BL = the lever the rail is set by
+    push bx
+    call ffz_asks
+    mov si, bx                  ; SI = the job asked for
+    pop bx
     mov al, 7                   ; THE LEVERS: those still to be struck blink - all, at
     cmp word [ffs_mid], 0       ; midnight - and else the one it is set by is lit
     jne .lv
     xor al, al
-    cmp word [ffs_ask], 1
+    cmp si, 1
     jne .lv
     mov al, [ffs_levs]
     not al
@@ -653,9 +731,11 @@ ffz_lamps:
     call ffz_want               ; WHAT SHE WANTS
     mov cl, al
     mov bl, 0
+    cmp word [ffs_state], FFST_OVER
+    je .wi1
     cmp al, 2
     jb .wi
-    cmp word [ffs_ask], 1       ; (the keys show themselves)
+    cmp si, 1                   ; (the keys show themselves)
     jne .wi1
 .wi:
     mov bl, 1
@@ -664,21 +744,17 @@ ffz_lamps:
 .wi1:
     mov al, bl
     stosb
-    mov cl, [ffs_song]          ; THE SONGS: the one that plays; the one picked blinks
-    mov al, 1
-    or cl, cl
-    jz .pick
-    dec cx
-    shl al, cl
-    jmp short .so
-.pick:
-    cmp byte [ffz_st], FFST_BOX
-    mov al, 0
-    jne .so
-    inc ax
+    mov al, 1                   ; THE SONGS: the one picked blinks; else the one that
+    cmp byte [ffz_st], FFST_BOX ; plays
+    jne .play
     mov cl, [ffs_pick]
     shl al, cl
     and al, dh
+    jmp short .so
+.play:
+    mov cl, [ffs_song]
+    shl al, cl
+    shr al, 1
 .so:
     stosb
     mov cl, [ffs_back]          ; TURNS BACK held
@@ -707,8 +783,11 @@ ffz_lamps:
     dec bx
     dec bx
     jns .j
+    push si
+    call ffz_asks
+    mov cx, bx
+    pop si
     mov bl, 1
-    mov cl, [ffs_ask]
     shl bl, cl
     and bl, dh
     and bl, 31
@@ -729,8 +808,9 @@ ffz_lamps:
     jae .k
     cmp word [ffs_mid], 0
     jne .ch
-    cmp word [ffs_ask], 0
-    jne .kd
+    call ffz_asks
+    or bx, bx
+    jnz .kd
 .ch:
     mov cx, [ffz_h + FFZH_100]
     mov bl, 001001b
@@ -785,7 +865,10 @@ ffz_lamps:
 ; everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffz_boxes:
+    cmp word [ffs_state], FFST_FREEZE
+    je .still
     call ffz_steps              ; the wheels and the barrel
+.still:
     mov di, FFZP_GREAT
     mov al, [ffz_s + 4 * 2 + 2]
     call .put
@@ -1030,7 +1113,7 @@ ffz_steps:
 .f1:
     mov cx, [ffz_d + FFZD_10]
     mov dx, 4
-    call .one
+    call ffz_turn
     inc bx
     inc bx
     cmp bx, 2 * (FFZT_WHEEL + 2)
@@ -1038,15 +1121,18 @@ ffz_steps:
     mov ax, [ffz_dt]
     mov cx, [ffz_d + FFZD_56]
     mov dl, 3
-    call .one
+    call ffz_turn
     cmp word [ffs_song], 0
     jne .b
     cmp byte [ffz_st], FFST_BOX
-    jne .r
+    je .b
+    ret
 .b:
     mov ax, [ffz_dt]
     mov cx, [ffz_d + FFZD_12]
-.one:                           ; the round at SI: AX steps on, CX a picture, DL of them
+; ffz_turn - the round at SI: AX steps on, CX a picture, DL of them; SI = the next. Clobbers
+; AX, DH
+ffz_turn:
     add ax, [si]
     cmp ax, cx
     jb .o2
@@ -1074,5 +1160,4 @@ ffz_steps:
 .o2:
     mov [si], ax
     add si, 4
-.r:
     ret

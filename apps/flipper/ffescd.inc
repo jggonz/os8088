@@ -21,7 +21,7 @@ ffs_path:   dw 0                ; the carried path: 0 the launch, 1 under the ma
 ffs_well:   dw 0                ; the catch: 1 it will spring, 2 time will turn back
 ffs_phase:  dw 0                ; the pendulum, 65,536 there and back
 ffs_gate:   dw 0                ; 0: the latch is across the left drop
-ffs_drops:  dw 0                ; bit i: mouse i is out
+ffs_drops:  dw 0                ; bit i: mouse i is up
 ffs_nudge_cool: dw 0
 ffs_rh:     dw 0                ; the ring: where the next place goes, how many there
 ffs_rn:     dw 0                ; are, how many are still to be gone back through
@@ -77,6 +77,8 @@ ffz_band:   db 0                ; the band the ball was in (ESim.band)
 ffz_r:      db 0
 ; the frame's
 ffz_dr:     dd 0, 0             ; where the ball is drawn, when that is not where it is
+ffz_vo:     dw 0                ; ffz_view's: a display's distance, and its line
+ffz_vq:     dw 0
 ffz_look:   db 0, 0             ; the CGA's colours as last told
 ffz_pl:     times FFPL_Q db 0   ; what the VGA's module is told (FFPL_*), and in it what
 ffz_fr:     times FFZ_NST db 0  ; every card shows by the state: the frames,

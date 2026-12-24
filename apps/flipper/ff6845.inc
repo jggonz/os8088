@@ -3466,6 +3466,10 @@ ffv_blit:
 .zl:
     sub ax, [es:bp + Z_XL]
 .zo:
+    mov cx, ax                  ; (a box beside all that the zone holds: another
+    add cx, byte FFCV_PAD       ; zone's lines are what it has of cover)
+    cmp cx, [es:bp + Z_STRIDE]
+    jae .zplain
     push ax
     push dx
     mov ax, [es:ffv_cvl]

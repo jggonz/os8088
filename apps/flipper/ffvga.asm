@@ -1513,6 +1513,10 @@ ffv_covzone:
 .left:
     sub cx, [bx + Z_XL]
 .at:
+    mov di, cx                  ; (a box beside all that the zone holds: another
+    add di, byte FFCV_PAD       ; zone's lines are what it has of cover)
+    cmp di, [bx + Z_STRIDE]
+    jae .none
 ..@ffv_t_cov2:
     mov [ffv_cvl], dx
     push ax

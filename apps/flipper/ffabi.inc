@@ -881,9 +881,9 @@ FFZ_GBALL   equ 5               ; top; the ball
 FFZ_GLAMP   equ 6               ; the lamps' groups
 FFZ_NLG     equ 8
 FFZ_GCYC    equ FFZ_GLAMP + FFZ_NLG ; what turns by the clock
-FFZ_NCYC    equ 10
+FFZ_NCYC    equ 9
 FFZ_GST     equ FFZ_GCYC + FFZ_NCYC ; what is shown by the state
-FFZ_NST     equ 14
+FFZ_NST     equ 15
 FFZ_NG      equ FFZ_GST + FFZ_NST
 FFZ_NLOOK   equ 5
 FFZB_LOOK0  equ FFZB_GRP + FFZ_NG * FFZU_SIZE
@@ -910,7 +910,7 @@ FFPL_BACK   equ FFPL_HEAT       ; byte: 1, what turns turns the other way
 FFPL_FR     equ FFPL_Q          ; FFZ_NST bytes: the frame each group by state shows
 FFPL_ON     equ FFPL_FR + FFZ_NST ; a byte a group of lamps, a bit each: lit...
 FFPL_WHITE  equ FFPL_ON + FFZ_NLG ; ...and, of the first two, white
-FFPL_ZSIZE  equ FFPL_WHITE + 2
+FFPL_ZSIZE  equ FFPL_WHITE + 2 + FFZ_NST % 2
 FFV_SKIN    equ 82h             ; FFV_POSE with AH this, the VGA's: AL = which ball
                                 ; is drawn from this image on, 0 or 1 (FLIPPER-
                                 ; SPEC 83; FFL_BALL1 is the second's frames, the

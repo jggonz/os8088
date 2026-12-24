@@ -1430,7 +1430,7 @@ def desc_chunk(card, cov=0):
     w = lambda off, v: struct.pack_into("<H", b, off, v)   # noqa: E731
     rowl = d["rowl"]
     w(A["FFP_TLINES"], d["tlines"]); w(A["FFP_VIEW"], d["view"]); w(A["FFP_ROWL"], rowl)
-    assert d["top"] % rowl == 0 and d["maxline"] % rowl == 0 and d["maxline"] == d["tlines"] - d["view"]
+    assert d["top"] % rowl == 0 and d["maxline"] % rowl == 0 and d["maxline"] <= d["tlines"] - d["view"]
     assert 0 < d["near"] < d["zt"] < d["zb"] < d["view"] - d["near"]
     for n in ("maxline", "top", "zt", "zb", "near", "edgeu", "edged", "cut", "keep", "show", "slack", "topg"):
         w(A["FFP_" + n.upper()], d[n])

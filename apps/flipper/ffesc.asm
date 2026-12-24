@@ -21,9 +21,6 @@ ffz_zero:                       ; (no words, no clips, no page: FFTH_WORDS is 0)
     xor dx, dx
 ffz_none:
     ret
-ffz_clippl:
-    stc                         ; (the ordinary camera)
-    ret
 ffz_target:                     ; (no show yet)
     xor ax, ax
     ret
@@ -34,6 +31,7 @@ ffz_init:
     mov word [ffe_tlist], ffz_tlist
 %endif
     mov byte [ffz_look], 0FFh
+    mov word [ffe_camh], ffz_view
     jmp ffz_vinit
 
 %include "ffesc.inc"            ; the model: its held states, the rail, its step
