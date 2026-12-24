@@ -322,7 +322,9 @@ FFL_KCB     equ 52              ; THE SPINE'S KEY SAMPLER (FLIPPER-SPEC 27): a
 FFL_SCS     equ 54              ; far proc, its offset and its code segment
 FFL_SDS     equ 56              ; (adjacent: one far pointer), entered with BX
                                 ; = the spine's data segment. It keeps every
-                                ; register; the engine calls it from its waits
+                                ; register; the engine calls it from its waits.
+                                ; Its offset 0: there is none (real mode has int
+                                ; 09h instead, FLIPPER-SPEC 100)
 FFL_POSE    equ 58              ; THE POSE STORE's segment (the 6845 cards;
                                 ; FFJ_STORE is an offset in it): the CGA's
                                 ; second claim, and on the Hercules a segment
@@ -1161,6 +1163,7 @@ FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game'
 FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
                                 ; be, 0: nothing (the button is never greyed)
 FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
+FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back (KB)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read

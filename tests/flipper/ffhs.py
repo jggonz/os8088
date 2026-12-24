@@ -21,7 +21,8 @@ the score, which are written into the model:
                 it, and another boot from that disk has them in the engine again
 
 --k640: 640K instead, whose bonus is its own. --options: the balls a game, the nudges a
-tilt takes, both sets of keys and the help pages' words for them (95.5). Exit status 1 when anything is wrong.
+tilt takes, both sets of keys and the help pages' words for them (95.5). --window: the
+window after each of four games, from the disk that ships. Exit status 1 when anything is wrong.
 """
 import argparse
 import struct
@@ -403,12 +404,75 @@ def run(card, stem):
     return not bad
 
 
+def window(card, stem):
+    """What the window says after each of four games (95.3), from the disk that ships, which has no
+    FLIPPER.CFG: the best, and under it the player's own; "Reload tables" is not grey for them; the
+    same once it is opened again."""
+    img = OUT / ("win-%s-%s.img" % (stem, card)); OUT.mkdir(parents=True, exist_ok=True)
+    img.write_bytes((B / {"640K": "640k-360.img", "EVENTHZN": "flipper360.img"}[stem]).read_bytes())
+    boot, eh = dict(machine=ffe1.MACHINE[card], quick=True), stem == "EVENTHZN"
+    sh = ffe1.syms("ffshell")
+
+    def lines(g, m):
+        """The two scores of the read-out as they are drawn: the page of the options, and back."""
+        seg = m.lin(g.word(g.at("ff_wds")), 0)
+        m.key("KeyO"); M.guest_sleep(m, 1)
+        m.bp_exec(seg + sh["ffw_dmd.score"], seg + sh["ffw_dmd.put"])
+        m.key("Escape"); out = {}
+        while True:
+            assert m.wait_stop(60) == "breakpoint", "the read-out is not drawn"
+            q = m.regs()
+            if (q["cs"] << 4) + q["ip"] != seg + sh["ffw_dmd.score"]:
+                break
+            out[q["bx"] & 255] = (m.read(seg + q["si"], 6).split(b"\0")[0].decode(), q["dx"] << 16 | q["ax"])
+            m.run()
+        m.bp_exec(); m.run(); M.guest_sleep(m, 1)
+        return [out[k] for k in sorted(out)]
+    print("==== %s, %s: the window" % (stem, card))
+    with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
+        r = Run(ui, card, stem)
+        g, m, best, got = r.g, r.m, [] if eh else [(640000, "BEST")], None
+        for n, (score, name) in enumerate(((123456, "ABC"), (50000, "DEF"), (800000, "GHI"), (300, None))):
+            r.launch(); r.begin()
+            r.lose(ffs_ball=3, ffs_score=score)
+            score = r.d("ffs_score")
+            if name:
+                r.until(lambda: r.b("ffn_on") == 3, "the letters are asked for", 900)
+                for c in name:
+                    r.tap("Key" + c)
+                r.tap("Enter"); best.append((score, name))
+            r.frame(8)
+            best = sorted(best, reverse=True)[:3]
+            m.run(); m.key("Escape"); M.guest_sleep(m, 9); g.rebase()
+            grey = m.read(m.lin(g.word(g.at("ff_wds")), 0) + sh["ffw_bflg0"] + 4, 2) != b"\0\0"
+            r.say("game %d: \"Reload tables\" is not grey as the window comes back" % (n + 1), not grey)
+            top = (best[0][1], best[0][0])
+            if (score, name) != best[0]:
+                want = [top, (name if (score, name) in best else "LAST", score)]
+            else:
+                want = [top, (best[1][1] if best[1][1] != "BEST" else "2ND", best[1][0])] if len(best) > 1 else [("LAST", score), top]
+            r.shot("window-%s-%d" % (stem, n + 1))
+            got = lines(g, m)
+            r.say("...and it says %s" % " / ".join("%s %s" % (a, commas(b)) for a, b in want), got == want, got)
+        m.pause(); m.flush(1, str(img)); m.run()
+        bad = r.bad
+    with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
+        r = Run(ui, card, stem)
+        want = [(best[0][1], best[0][0]), (best[1][1] if best[1][1] != "BEST" else "2ND", best[1][0])]
+        got = lines(r.g, r.m)
+        r.say("opened another day: the first two of the three", got == want, got)
+        bad += r.bad
+    print("  %s, %s: the window is %s" % (stem, card, "right" if not bad else "WRONG, %d" % bad))
+    return not bad
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*")
     ap.add_argument("--k640", action="store_true")
     ap.add_argument("--options", action="store_true", help="the balls, the tilt and the flippers' keys instead")
+    ap.add_argument("--window", action="store_true", help="what the window says of the scores, game after game")
     a = ap.parse_args()
     ffe1.build()
-    ok = [(options if a.options else run)(c, "640K" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
+    ok = [(options if a.options else window if a.window else run)(c, "640K" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
     sys.exit(0 if all(ok) else 1)

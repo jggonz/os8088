@@ -2016,10 +2016,13 @@ ffe_kwait:
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
 ; remembered for the next frame's keys. Keeps every register
 ffe_ksamp:
+    cmp word [ffe_l + FFL_KCB], 0
+    je .r                       ; (real mode: int 09h has the presses, 100)
     push bx
     mov bx, [ffe_l + FFL_SDS]
     call far [ffe_l + FFL_KCB]
     pop bx
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2643,7 +2646,7 @@ FFE_SMIN    equ 2               ; steps an image has whatever they take: it move
 FFE_OWMAX   equ 8               ; ...and those it may owe: the rest is lost, as it was
 FFE_OWIMG   equ 3               ; ...of which the next one pays this many
 FFE_HOTN    equ 8               ; images after a strike that have nothing in them to spare
-FFE_SMARG   equ 1400            ; PIT counts before the present an image is to be ready
+FFE_SMARG   equ 2400            ; PIT counts before the present an image is to be ready
 ffe_play:
     mov ax, [ffs_x + 1]         ; where the ball was: whole square units
     mov [ffe_ox], ax
