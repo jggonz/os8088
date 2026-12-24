@@ -75,6 +75,8 @@ def colours(a):
         rec = dict(name=r["name"], start=r["start"], n=r["n"], ms=r["ms"], k=len(r["frames"]), at=put(r["frames"], r["n"]), zone=r["zone"], kind=a["kinds"][r["name"]])
         if r.get("on"):
             rec.update(on=put([r["on"]], r["n"]), off=put([r["off"]], r["n"]))
+            if r.get("half"):                    # (the lamps that have a third state: a job begun)
+                rec.update(half=put([r["half"]], r["n"]))
         assert r["start"] >= 96 and (r["zone"] is None) == (r["start"] < 192), r["name"]
         runs.append(rec)
     names = {r["name"]: r for r in runs}

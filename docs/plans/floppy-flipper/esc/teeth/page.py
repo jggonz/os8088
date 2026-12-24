@@ -11,11 +11,11 @@ import numpy as np  # noqa: E402
 import sheet as S  # noqa: E402
 from PIL import Image  # noqa: E402
 
-KEYS = ("o", "cut", "gap")
-NAMES = dict(o="As it is", cut="Fine cut", gap="Broad teeth")
+KEYS = ("o", "cut", "one")
+NAMES = dict(o="As it is", cut="Fine cut", one="One speed")
 TEXT = dict(o="The arms turn and the teeth stand. A tick is exactly one tooth, so a tooth on, they look as they did.",
-            cut="Every tooth turns. Five fine teeth where there were four, on a deeper rim: a tick takes them a tooth and a quarter, exactly as far as the arms go.",
-            gap="Today's teeth stay as painted. One gap in four is filled, so each arm ends in a broad tooth, and that goes round with it.")
+            cut="Fine cut, mended. Each tooth has a shaded flank now, and hands over to the next place through a blend, so it no longer blinks; the tooth that grew and shrank is gone. The rim still seems to go slower than the arms.",
+            one="As many arms as teeth, sixteen on the big wheels, so rim and arms take the same step and turn as one piece. The wheels look different: more and slimmer arms, fewer and broader teeth, and they go round half as fast as the arms do today.")
 
 
 def main():
@@ -25,9 +25,10 @@ def main():
     opts = []
     for k in KEYS:
         d = D[k]
-        assert all(d[q] == o[q] for q in ("runs", "pal", "low_art")), k
+        assert d["low_art"] == o["low_art"] and [r for r in d["runs"] if r["name"] != "train"] == [r for r in o["runs"] if r["name"] != "train"], k
+        tr = {s["id"]: fr(s["runs"].get("train", next(r for r in d["runs"] if r["name"] == "train"))) for s in d["scenes"]}
         at = np.flatnonzero(d["ix"] != o["ix"]).astype(np.uint32)
-        opts.append(dict(k=k, name=NAMES[k], text=TEXT[k], at=S.enc(at), px=S.enc(d["ix"].ravel()[at])))
+        opts.append(dict(k=k, name=NAMES[k], text=TEXT[k], train=tr, at=S.enc(at), px=S.enc(d["ix"].ravel()[at])))
     scenes = {s["id"]: dict(label=s["label"], art=s["art"], low=s["art_low"] or o["low_art"], runs={n: fr(r) for n, r in s["runs"].items()}) for s in o["scenes"]}
     runs = [dict(name=r["name"], start=r["start"], n=r["n"], zone=r["zone"], kind=o["kinds"][r["name"]], on=r.get("on"), off=r.get("off"), **fr(r)) for r in o["runs"]]
     floor = [dict(speed=170, pts=[[150, 190], [138, 262], [141, 340], [148, 400], [146, 470], [160, 560], [158, 640]]),

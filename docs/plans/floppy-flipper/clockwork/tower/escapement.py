@@ -19,6 +19,8 @@ What is done here beside the kit:
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import base64  # noqa: E402
+import json  # noqa: E402
 import math  # noqa: E402
 import sys  # noqa: E402
 
@@ -103,6 +105,19 @@ class Escapement(TK.Tower):
         self.n1, self.n2, self.n3 = (E.fbm(np.random.default_rng(SEED + q), b, o) for q, (b, o) in enumerate(((70, 5), (22, 4), (7, 3))))
         self.may = []                                                  # (world mask, ramps): what may be used where
         self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (109, 167, 136, 190), (266, 220, 320, 338), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638), (36, 316, 132, 376)]
+
+    def save(self, outdir):
+        """And beside a lamp run's `on` and `off`, where it has one, its `half`: begun and not done."""
+        idx = super().save(outdir)
+        p = os.path.join(outdir, self.name + ".json")
+        with open(p) as f:
+            doc = json.load(f)
+        for r in doc["runs"]:
+            if "half" in self.runs[r["name"]]:
+                r["half"] = base64.b64encode(np.array([E.dac(c) for c in self.runs[r["name"]]["half"]], np.uint8).tobytes()).decode()
+        with open(p, "w") as f:
+            json.dump(doc, f, separators=(",", ":"))
+        return idx
 
     def index(self, gain=0.9):
         rgb = E.reduce2(self.rgb)
@@ -2169,8 +2184,12 @@ PICTURES = ("""
 """)
 
 
+HALF = [(56, 98, 156), (158, 52, 44), (56, 142, 102), (158, 98, 64), (158, 126, 44)]
+
+
 def jobs(t):
-    """The night's work: five pictures in an arc over the turn-backs. One lights for each job done."""
+    """The night's work: five pictures in an arc over the turn-backs. One lights for each job done; a job begun and not done is
+    at its middle colour, HALF: the lamp's own hue, midway to the eye between dark and lit. No look changes any of the three."""
     sl = E.mwin(98, 500, 222, 584)
     X, Y = E.XM[sl], E.YM[sl]
     d = np.minimum(E.sd_pline(X, Y, lines(JOBS)) - 12.0, E.sd_pline(X, Y, lines([(134, 555), (160, 562), (186, 555)])) - 12.5)
@@ -2185,6 +2204,7 @@ def jobs(t):
     t.zone = "low"
     i = t.lamprun("jobs", 5, [(110, 176, 255), (255, 96, 74), (120, 240, 170), (255, 170, 120), (255, 214, 96)],
                   [(20, 34, 72), (66, 20, 22), (18, 52, 44), (70, 38, 26), (66, 46, 20)], [[1.0 if k <= f else 0.0 for k in range(5)] for f in range(-1, 5)], 420)
+    t.runs["jobs"]["half"] = HALF
     t.zone = None
     for k, c in enumerate(JOBS):
         w = E.bwin([c], 12, "w")
