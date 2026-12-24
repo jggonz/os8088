@@ -52,8 +52,8 @@ scroll rows (640 x 1.56 is 998.4). Its two claims can part at line 660, 664, 668
 
 | plate | raw | zlib-9 | LZ4, `tools/os88lz.py` | Event Horizon's zlib-9 / LZ4 |
 |---|---|---|---|---|
-| CGA | 51,200 | **18,459** | 23,910 | 16,986 / 20,881 |
-| Hercules, in two halves | 80,000 | **32,682** | 41,432 | 24,942 / 31,592 |
+| CGA | 51,200 | **18,437** | 23,890 | 16,986 / 20,881 |
+| Hercules, in two halves | 80,000 | **32,588** | 41,333 | 24,942 / 31,592 |
 
 The Hercules's is dearer because its edges are drawn at its own resolution everywhere; no one part is to blame
 (taking the clock out whole saves 1.3KB, the works 1.2KB, all the iron's dots 0.6KB).
@@ -129,6 +129,9 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 
 - **`trapbox` is two things in one box**: the trapdoor in the rail and, 30 lines under it, the mouth in the music box's lid. They open and shut
   together. What lies between them is the same in both poses.
+- **The arrows under the rail are not the same on the two.** The CGA has the VGA's five, in green. On the Hercules rail, sleepers and
+  arrows are the one white, so there are three, solid, their points out in the alley and one corner under the wire.
+- **The wheel under the junction is the VGA's alone**: on the small cards it closes up the one clear gap beside the siding's wire.
 - **`spin` is a paddle wheel on the music box's own drum**, at the drum's slope: `escapement.py`'s `paddle()`, pixel for pixel.
 - **A mouse's `in` is an empty hole.** The VGA has a fifth picture, `stir` (only a dim shape in the hole), which the cards do not.
 - **The songs' lamps are in the box's front**, drawn after its works.

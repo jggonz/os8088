@@ -26,7 +26,7 @@ were at commit `b9be671ec`, and want that commit to run again. `sheet.py` and `m
    the alley, each between two sleepers. Tried and left: whole between the wires (they look like the rail's own), and only
    just touching it (they do not look under it).
 
-On the Hercules the arrows are the weakest part: five of them and the sleepers are all white lines.
+On the Hercules five arrows among the sleepers were clutter, all of it white: there are three, solid, half out from under the wire.
 
 ## For the engine
 
