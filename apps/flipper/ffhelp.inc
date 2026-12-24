@@ -150,7 +150,7 @@ ffv_v_help:
 
 ; -----------------------------------------------------------------------------
 ; fhp_mend - the cover's fine map made again, as FFV_INIT made it. (A table
-; with no cover: [ffv_near] is 0, and ffv_covinit has nothing to do.)
+; with no cover: [ffv_cvb] is 0, and ffv_covinit has nothing to do.)
 ; Clobbers everything but DS
 ; -----------------------------------------------------------------------------
 fhp_mend:
@@ -161,11 +161,7 @@ fhp_mend:
 %else
     mov es, [ffv_img0]
 %endif
-    mov bx, [ffv_near]
-    or bx, bx
-    jz .m
-    sub bx, FFCV_NEAR
-.m:
+    mov bx, [ffv_cvb]
     call ffv_covinit
     pop ax
     mov [ffv_ounder], al

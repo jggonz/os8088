@@ -380,7 +380,8 @@ class Help:
         v = m.read(g.vbase, len(s["mod"]))
         cov = g.v["ffv_cov"]
         if v[cov:] != s["mod"][cov:]:
-            self.fail("%s: the cover's map is not what it was" % what)
+            d = [i for i in range(cov, len(v)) if v[i] != s["mod"][i]]
+            self.fail("%s: the cover's map is not what it was: %d bytes, from its byte %d to %d" % (what, len(d), d[0] - cov, d[-1] - cov))
         if self.card == "vga":
             now = self.vram()
             n = [sum(a != b for a, b in zip(x, y)) for x, y in zip(s["vram"], now)]

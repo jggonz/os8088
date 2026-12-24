@@ -47,6 +47,7 @@ ffv_ounder: db 0                ; ...and the ball on the glass was
 ffv_cyn:    dw 0                ; the near map's first line, and the lines it
 ffv_cyh:    dw 0                ; has rows for (FFCOV_NEAR)
 ffv_near:   dw 0                ; the near map, in the block's segment
+ffv_cvb:    dw 0                ; ...and the block there (ffhelp.inc makes the map again)
 ffv_cze:    dw ffv_cz           ; the zones' end
 ffv_cz:     times FFCV_ZONES * Z_SIZE db 0
 ffv_cvl:    dw 0
@@ -73,6 +74,7 @@ ffv_covinit:
     cld
     mov byte [ffv_cvmask], 0
     mov byte [ffv_ounder], 0
+    mov [ffv_cvb], bx
     or bx, bx
     jnz .some
 .r0:

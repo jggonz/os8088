@@ -155,6 +155,8 @@ def sprites(card):
         for rid, k in BOXES:
             r = prop_(rid)
             pics = [card_prop(card, plate, rid, n, (r.get("places") or [(0, 0)])[k]) for n in r["poses"]]
+            for p in pics if card == "cga" and rid == "fling1" else ():
+                p[:, 231] = plate[:, 231]              # (one column, and its box would write the lower display's last byte)
             assert (pics[0] == plate).all(), "%s's `%s` is not the %s plate" % (rid, r["poses"][0], card)
             out.append(dict(K.boxed(card, pics, plate), drv=("EVENT", 0), cls=CLASSES.get(rid, r["cls"]), name=rid + "." * k))
         assert len(out) == A["FFZP_N"] and [f["name"] for f in out].index("lever0") == A["FFZP_LAMP"]

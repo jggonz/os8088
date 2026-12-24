@@ -306,7 +306,7 @@ class Rig:
 
     def stage(self, f):
         if "x" in f:                               # (ESim.loose's)
-            self.put("ffs_state", b"\0\0"); self.put("ffs_clip", b"\0\0"); self.put("ffz_band", b"\0"); self.put("ffe_tjk", b"\1")
+            self.put("ffs_state", b"\0\0"); self.put("ffs_clip", b"\0\0"); self.put("ffz_band", b"\0"); self.put("ffe_tjk", b"\1"); self.put("ffs_level", b"\0\0")
         for n, v in f.items():
             if n == "ask":
                 self.put("ffzw_turn", b"\0\0"); self.put("ffzw_m", b"\xff")
@@ -492,7 +492,100 @@ def look(pic, g, m, card, st, now):
     if card == "vga":                              # (an index is one colour, and two are two)
         cols = {int(v): set(int(q) for q in o[want == v].ravel()) for v in np.unique(want)}
         return sum(len(v) != 1 for v in cols.values()) + (len(set(map(frozenset, cols.values()))) != len(cols))
-    return int(((o != want) & (o != 9)).sum())
+    w = (o != want) & (o != 9)
+    if w.any() and os.environ.get("FF_DOTS"):
+        ys, xs = np.nonzero(w)
+        print("      dots x %s, rows %s: %s for %s" % (sorted(set(xs.tolist()))[:9], sorted(set(ys.tolist()))[:9], o[w][:6], want[w][:6]))
+    return int(w.sum())
+
+
+# --------------------------------------------------------------------------
+# the rule against the web page's, in node
+# --------------------------------------------------------------------------
+NODE = r"""
+"use strict";
+const fs = require("fs"), [web, inp, out] = process.argv.slice(2);
+let D;
+globalThis.window = globalThis;
+globalThis.Flip = {data: (id, d) => { D = d; }, table: () => {}};
+for (const f of ["../sim/ffsim.js", "shell/kit.js", "site/escapement.js"]) (0, eval)(fs.readFileSync(require("path").join(web, f), "utf8"));
+(async () => {
+  const I = JSON.parse(fs.readFileSync(inp)), g = await globalThis.Escapement.Game.load(D);
+  let told = [];
+  g.sound = (...m) => told.push(m);
+  g.start(false);
+  told = [];
+  const S = g.S, res = [];
+  for (const im of I) {
+    const f = im.stage;
+    if (f) {
+      if ("x" in f) S.loose(f.x, f.y, f.vx, f.vy);
+      for (const n in f) if (n === "turn") g.turn = f.turn; else { if (n === "ask") { g.turn = 0; g.msg = null; } if (n === "score") { g.best = f.score; g.beaten = true; } S[n] = Array.isArray(f[n]) ? f[n].slice() : f[n]; }
+      if ("night" in f) S.row = Math.min(S.night, 6) - 1;
+    }
+    told = [];
+    g.run((4 + 1e-9) / 140, im.keys);
+    g.drawDots();
+    let h = "";
+    for (let q = 0; q < 1536; q += 4) h += String.fromCharCode(48 + (g.dots.d[q] << 6 | g.dots.d[q + 1] << 4 | g.dots.d[q + 2] << 2 | g.dots.d[q + 3]));
+    res.push({page: g.page, told, d: h, s: [S.state, S.x, S.y, S.score]});
+  }
+  fs.writeFileSync(out, JSON.stringify(res));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+def page():
+    """The story at the page's 140 steps a second, played by esim.js under web/tables/escapement/table.js: every image's dots,
+    clip and sounds against eshow.py's."""
+    import json
+    import subprocess
+    import tempfile
+    ims, F = story("vga")
+    _, bank, _, _, _ = SH.music()
+    fxn = list(bank.sfx)
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "p.js").write_text(NODE)
+        (d / "in.json").write_text(json.dumps([dict(keys=im["keys"], stage=im["stage"]) for im in ims]))
+        subprocess.run(["node", str(d / "p.js"), str(SH.DIR.parent / "web"), str(d / "in.json"), str(d / "out.json")], check=True)
+        got = json.loads((d / "out.json").read_text())
+    bad, near, pages, sounds = [], {}, {}, 0
+    for i, (im, q) in enumerate(zip(ims, got)):
+        if q["s"] != list(im["state"][:4]):
+            bad.append((i, "the model's part", q["s"], im["state"][:4]))
+            break
+        dots = bytes(ord(c) - 48 for c in q["d"])
+        name = "clip " + im["clip"][0] if im["clip"] else im["page"]
+        want = [F[im["dots"]]] if im["clip"] else [F[b] for b in im["both"]]
+        pages[name] = pages.get(name, 0) + 1
+        px = lambda b: [v >> k & 3 for v in b for k in (6, 4, 2, 0)]      # noqa: E731
+        off = min(sum(a != b for a, b in zip(px(dots), px(w))) for w in want)
+        if q["page"] == name and off:
+            near[name] = max(near.get(name, 0), off)
+        if q["page"] != name or off > 6:           # (a bar's end: the page's length is not a whole dot's)
+            bad.append((i, "the display", (q["page"], off), name))
+        h, t = im["heard"], q["told"]
+        fx = [fxn[m[1]] for m in t if m[0] == "fx"]
+        mine = [h["fx"]] if h["fx"] else []
+        # (which of a key's two flippers is heard is the camera's, and a game's is not a page's)
+        same = {"flipl": 0, "fliptop": 0, "flipr": 1, "flipclaw": 1}
+        if [same.get(v, v) for v in fx] != [same.get(v, v) for v in mine]:
+            bad.append((i, "the effect", fx, mine))
+        st = [m[1] for m in t if m[0] == "sting"]
+        cut = [("stop" if m[1] is None else m[1]) + (" now" if m[0] == "cut" and m[1] == "midnight" else "") for m in t if m[0] in ("cut", "song")]
+        fit = [m[3] for m in t if m[0] == "cut"] + [m[1] for m in t if m[0] == "fit"]
+        if h["cut"] == "midnight now":               # (it is cut in at once, over the sting of the job that brought it)
+            st = []
+        if st[-1:] != ([h["sting"]] if h["sting"] else []) or cut[-1:] != ([h["cut"]] if h["cut"] else []) or fit and fit[-1] != h["fit"]:
+            bad.append((i, "the music", (st, cut, fit), (h["sting"], h["cut"], h["fit"])))
+        sounds += bool(fx or st or cut)
+    print("==== the rule against the web page's own, 140 steps a second: %d images, %d pages and clips, %d images with a sound; %d not the same"
+          % (len(got), len(pages), sounds, len(bad)))
+    print("     a page's dots otherwise, at most: %s" % near)
+    for b in bad[:12]:
+        print("     image %d, %s: the page's %s, the rule's %s" % b)
+    return not bad
 
 
 if __name__ == "__main__":
@@ -501,7 +594,10 @@ if __name__ == "__main__":
     ap.add_argument("--secs", type=float, default=0)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--story", action="store_true")
+    ap.add_argument("--page", action="store_true", help="the rule against the web page's, in node; no emulator")
     a_ = ap.parse_args()
+    if a_.page:
+        sys.exit(0 if page() else 1)
     if a_.story:
         for c in a_.cards:
             tell(c, a_.secs, a_.seed)

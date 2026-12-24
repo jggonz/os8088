@@ -4385,7 +4385,7 @@ cleared, the start address 0, R5 as the mode leaves it. Shutting is
 `FFV_SHOW` at the line the view was at, from the picture in RAM, and the
 ball's old footprint forgotten, so the next image draws it whole.
 
-**VGA.** A page is 200 lines at line 600, over the compose buffer, the save
+**VGA.** A page is 200 lines at line 619, the memory's last (600 until ESCAPEMENT: 116.1), over the compose buffer, the save
 areas and the pose store. **All 64,000 bytes of those lines go to one claim,
 taken when H is pressed and given back when help shuts.** A VGA game has
 about 147KB free on a 640KB machine and six of its eight claims, so the
@@ -6929,13 +6929,9 @@ high. A cell is two WORLD lines: `ffsim.py`'s row is y x 54,613 >> 25.)
 
 ### 110.2 The help pages of a tall table
 
-A page is 200 lines drawn at VRAM line 600 (66.3), and 640 + 200 is past the memory's end
-(819). **It stays at 600.** On a 640-line table its first 40 lines lie over the TABLE's
-last, and they are kept in the claim with the rest and put back: `fhp_keep` takes lines 600
-to 799 whatever they are. The screen is black while a page is made, so nobody sees it. One
-rule comes of it: **a page's picture may not be of a line from 600 down** (it would be of
-the page itself), and the tool that writes such a table's pages must refuse one.
-ESCAPEMENT has no pages yet; H finds no chunk and does nothing.
+A page is 200 lines at the END of the VGA's memory, lines 619 to 818 (66.3), so on a 640-line
+table its first 21 lie over the TABLE's last. They are kept in the claim with the rest and
+put back. 116.1 has the rule that comes of it.
 
 ### 110.3 The sound's bank
 
@@ -7070,3 +7066,125 @@ the answer, not what an image costs.
 
 Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
 CGA 317.5 / 238, Hercules 371.5 / 321.
+
+## 115. ESCAPEMENT's show: words, clips, music, sounds, attract
+
+What is said and heard, and when, is `esc/eshow.py`'s, a port in whole steps of the web page's
+(`web/tables/escapement/table.js`), which came of `esc/clips/ECLIPS.md` and `esc/music/EMUSIC.md`.
+`tests/flipper/ffs3.py --page` holds the two together: 7,351 images of one game, dot for dot (a
+bar's end within 6 dots) and sound for sound. The guest's is `ffescw.inc` (displays), `ffescs.inc`
+(sound), `ffescq.inc` (attract), `ffescb.inc` (the numbers); the data `tools/ffescshow.py` makes.
+What it shares with 640K's - a blink, a leg, how a show begins and leaves - is `ffshow.inc`, macros.
+
+### 115.1 The displays
+
+Both displays show one canvas. In this order, what stands: the game's end (its best, OVER and HIGH in
+turn, 4 s each); a tilt; in the music box the song picked; in the cup what it gives; waiting,
+the opening's three pages 2.4 s each, or the pull; a MESSAGE; at midnight the strokes; else the
+job's bar, the job in words and the night's work in turn.
+
+- **A message** (`SAYS` in `eshow.py`) is a page, its half seconds, a rank and what follows. The
+  newest takes the place of the one that is up, unless that ranks higher and has been up under a
+  second. Its time is spent only while it is seen: not under a clip, not while the table is stopped.
+  At midnight only the strokes and what midnight, a tilt and the cup say.
+- **The latch and the hour.** The third mouse may do a job and shut the latch at once: the
+  hour is said first, then the latch, then the job.
+- **Fifty pages** (`clips/escenes.json`), 4,660 bytes: ops as 640K's (86). A value has a number,
+  `FFWV_*`; one that is no engine word is the table's to answer (`FFTH_ASK`).
+- **The ten clips** (`clips/ECLIPS.md`), 24,258 bytes, play only while the MODEL holds the
+  ball, and say how far they are by the model's own clock (twelfths of a second since the
+  hold began). A clip is never late and never cut. Time running back turns its eleven round and round.
+- The view while a clip is up is `ffz_clippl`'s and `ffz_view`'s (114).
+
+One thing is the page's and looks odd: `+ TURN BACK` is said when three are held already, though none is given.
+
+### 115.2 The sound
+
+The bank, 15 songs and stings, 80 effects are `esc/music`'s, packed by its own `emusic.py`: 12,488
+bytes behind the collision map, whose chunk is 63,688 bytes of the 64,256 it may be.
+
+- **THE FITTING CANNOT BE WRONG.** A fitted song's order tables lie one behind another and
+  the sequencer takes table `[fs_fit]`, unchecked: 2 to a song that has two would play what
+  lies behind it. So the tool gives every fitted song `FFZM_NFIT` tables, three, the last
+  one twice, and refuses a bank where a song has another number; the engine is only ever
+  given 0 to 2. It costs 300 bytes.
+- **The cut and its fitting are one answer.** `FFE_FRAME` returns SI high: a song's number, with
+  `FFUC_CUT` (from the next bar) or `FFUC_NOW` (at once), or `FFUC_STOP`; AH is the fitting that goes
+  with it, set in the same frame and before the cut. Event Horizon and 640K answer 0FFh there and are
+  as they were.
+- **The strength.** BH had the priority, 0 to 7; its high five bits are now an effect's strength
+  in fours (WINDING grows with the pull). 0 is the effect's own.
+- **Midnight wins** over the music box: a song chosen then is remembered and plays when it is over.
+  Midnight plays in the dress of the song it came from.
+- **A turn back** plays the backwards sting of the last song played, `sback0` to `sback2`.
+- **Seven have no event**: a flipper's key down (which of the two on a key: the one in the view),
+  up, the first launch, the winding every 16 steps, a joint of the rail every 24 units.
+
+`tests/flipper/ffs5.py` holds the guest's sequencer to `emusic.py`'s `ESeq`, both arms; `ffs3.py`
+what the engine asks of it at every frame to the rule.
+
+### 115.3 Scores, letters, the game's end
+
+The engine's own (95): the three best, the letters given with the flippers or typed, the settings
+file. ESCAPEMENT has no bonus, so nothing is counted out; GAME OVER's clip plays, then the letters,
+then its pages. `ffhs.py --esc`, `ffe18.py --esc`.
+
+### 115.4 Attract
+
+`esc/ATTRACT.md`: Event Horizon's rule and engine over 640 lines, and each leg of the pan an
+hour of the night's work, from seven to twelve. The model's own state is dressed up (as 64.7), so
+the hands, the owl and the job lamps need nothing. The 26 lamps are the show's: `ffz_lamps` packs
+`[ffzq_lit]` while `[ffe_attr]` is not 0. A game waits 12 images at least, and the state is a new
+game's as the view leaves. The pan never holds for the palette: it is in the gap twelve images.
+
+### 115.5 Measured
+
+One game of `ffs3.py`, played by the story's keys, on the test engine; late frames of all, and
+images in which the words were over half a second behind:
+
+@@TABLE@@
+
+A replay's image has its four steps whatever they cost (99), so these are the most there would be.
+
+| what it adds | bytes in the file | in memory |
+|---|---|---|
+| the pages and the clips | 22,424 | 28,918, on the VGA with the second ball's, the ring cards behind the picture |
+| the bank and the songs | 6,872 | 10,301, behind the map |
+| the code | 4,834 | 6,079 |
+| attract; the pages of help | 130; 2,564 | 130; none until H |
+
+ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has: **it needs the closer packing
+that is on its way before `escape-360.img` can be built, with the package or without.** The rows use a
+720KB disk, `escape-t720.img`.
+
+**The Hercules's cover ends at line 648.** The clips lie behind the picture's second claim there, so the
+first is 656 lines and the cover's map in 64,000 bytes, and 1,048 were too many: a ball under the left
+rail's last bend, 1,628 dots of it, is drawn over it on that card.
+
+## 116. ESCAPEMENT's help pages
+
+`esc/ehelp.py`: seven pages in the form of 640K's (66.8), 3,391 bytes: the keys; the night's work;
+the clock and the mice; the rail and its levers; the cup, the latch and time turned back; midnight;
+where the shots are.
+
+### 116.1 Where they live on the VGA
+
+A 640-line table leaves 179 lines of the memory's 819, and a page is 200. The page is therefore as far
+down as the memory goes, line 619 (`HP_PAGE`), for every table: 21 of ESCAPEMENT's own lines are under
+it while help is up, and come back from the claim. (Line 600 would have cost 40. A page of 179 lines would
+have been a form of its own.) Two rules, and the tool refuses a page that breaks either:
+
+- **No picture may be of line 619 or below**, which is the page itself.
+- **A page's pictures are of ONE END.** The palette is split (111), so the page names its end in the
+  high four bits of its look, `LOW` 1 or `TOP` 2, and may show that end's lines and the gap's. As a
+  page turns the other end's bank goes in, in two windows, the screen black; as help shuts, the bank the
+  game had. The runs of the end in view begin at their first frame, which nobody can see.
+
+Its four colours are entries of the table's own that both ends have: 0, 20, 39, 31.
+
+A fault this found, for a cover of more than two zones (114): `fhp_mend` took the cover's block to
+begin 36 bytes before the near map, and made the map again from the wrong place. `[ffv_cvb]` says where
+the block is.
+
+`tests/flipper/ffs4.py --pages` opens help from four states and holds every page, on the glass and in
+the card's memory, to `sim/ffhelp.py`'s own drawing, every colour to its end's.

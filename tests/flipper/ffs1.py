@@ -47,8 +47,8 @@ def build():
 MACHINE = dict(vga="os8088_xt_vga_720b", cga="os8088_5150_cga_720b_gla", herc="os8088_5150_herc_sb_720_gla")
 
 
-def boot(card, ram=None):
-    return os88ui.boot("build/os8088-%d.img" % (720 if card == "herc" else 360), apps=str(B / "escape-t720.img"), machine=MACHINE[card],
+def boot(card, ram=None, img=None):
+    return os88ui.boot("build/os8088-%d.img" % (720 if card == "herc" else 360), apps=str(img or B / "escape-t720.img"), machine=MACHINE[card],
                        quick=True)
 
 
@@ -192,6 +192,21 @@ class Picture(ffe1.Picture):
         return int(bad.sum()), int((bad & zoned & foreign).sum()), {}
 
 
+def boxes(pic, obs, older, st):
+    """A ring card's glass where a box has just changed, before the beam, after it or as it went by: -> the pixels that are
+    neither the one pose's nor the other's, in the view of either image."""
+    best = 1 << 30
+    for v in (older, st):
+        off = None
+        for p in (older, st):
+            o, e = pic.undisplay(obs.copy(), pic.expect(dict(v, pose=p["pose"])), v["cam"])
+            y, x = (pic.yoff if pic.card == "herc" else None) or (0, 0)
+            w = o[y:y + e.shape[0], x:x + e.shape[1]] != e
+            off = w if off is None else off & w
+        best = min(best, int(off.sum()))
+    return best
+
+
 def follow(g, pic, n, act=None, shots=None):
     """n images, both their refreshes judged. act(i): called before image i. -> (judged, wrong, the other
     end's, images whose view the palette held, late)."""
@@ -216,8 +231,17 @@ def follow(g, pic, n, act=None, shots=None):
             pic.wrong(obs, pic.expect(st))
         w, q, at = pic.judge(obs, st)
         where = pic.where
-        if w and older:                            # (the emulator's frame may end just after the stop)
-            w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
+        if w:                                      # (the emulator's frame may end just after the stop)
+            now = g.state()
+            if older:
+                w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
+            if g.card != "vga":
+                for a, b in ((older, now), (older, st), (st, now)):
+                    if w and a:
+                        w = min(w, boxes(pic, obs, a, b))
+            elif w and now["show"] != st["show"]:  # (a colour told since is on the glass already)
+                pic.told.append((now["show"], now["frames"]))
+                w, q, at = min((w, q, at), pic.judge(obs, st), key=lambda v: v[0])
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())

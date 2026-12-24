@@ -151,6 +151,8 @@ class Show:
                 w, q, _ = self.pic.judge(obs, s)
                 if w:
                     w, q, _ = min((w, q, 0), self.pic.judge(obs, st), key=lambda v: v[0])
+                    if w and card != "vga":
+                        w = ffs1.boxes(self.pic, obs, st, s)
                 glass += 1
                 if w:
                     wrong += 1
@@ -298,8 +300,9 @@ class Help(ffe11.Help):
         if self.card == "vga":                     # THE COLOURS: every pixel's, as its end of the table has it
             end = {self.eh.LOW: "low", self.eh.TOP: "top"}[look[0] >> 4]
             o = np.stack([(obs >> 18) & 63, (obs >> 10) & 63, (obs >> 2) & 63], -1)[:200, :320].astype(np.uint8)
-            exp = self.pic.base[end][want]
-            for _, s, c, zone, fr in self.pic.runs:
+            ends, turn = self.pic.colours(self.g.state()["show"])
+            exp = ends[end][want]
+            for s, c, zone, fr in turn:
                 q = (want >= s) & (want < s + c)
                 if zone in (None, end) and q.any():
                     i = want[q] - s
@@ -391,11 +394,12 @@ def pages(card):
 def same(h, s, what):
     """ffe11's, on the VGA, where the runs of the end in view begin again with its bank (FLIPPER-SPEC 116.1)."""
     g = h.g
-    keep, runs = s["mod"], [("ffv_zrn", A["FFZ_MAXRUN"] * 10), ("ffv_zgw", A["FFZ_MAXRUN"] * 8), ("ffv_zsrc", 2), ("ffv_zleft", 1), ("ffv_now", 2)]
-    now, b = h.m.read(g.vbase, g.v["ffv_end"]), bytearray(keep)
-    for n, c in runs:
+    keep, now = s["mod"], h.m.read(g.vbase, g.v["ffv_end"])
+    b, marks = bytearray(keep), sorted(v for n, v in g.v.items() if "." not in n)
+    for n in ("ffv_zrn", "ffv_zgw", "ffv_zsrc", "ffv_zleft", "ffv_now"):
         a = g.v[n]
-        b[a:a + c] = now[a:a + c]
+        z = next(v for v in marks if v > a)
+        b[a:z] = now[a:z]
     s["mod"] = bytes(b)
     h.same(s, what)
     s["mod"] = keep
