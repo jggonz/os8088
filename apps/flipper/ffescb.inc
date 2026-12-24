@@ -48,6 +48,8 @@ FFWV_J3     equ 094h
 FFWV_J4     equ 095h
 FFWV_JOB    equ 096h            ; (words from here)
 FFWV_SONG   equ 097h
+FFWV_COUNT  equ 098h            ; never shown: a "word" that is another when DID or NEED is
+FFWV_WHEN   equ 099h            ; ...when NIGHT or HOUR is
 
 ; --- its songs (esc/music/emusic.py's SONGS). The first three are the box's, PICK's 0 to
 ; 2, and have an order table for each of FFZM_NFIT fittings: the lid down, the song's

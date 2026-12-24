@@ -39,7 +39,7 @@ ffg_run:
     je .same
     push ax
     mov bx, FFG_CNEW
-    call ffg_turn
+    call ffg_time
     pop ax
     jc .r
     call ffg_new
@@ -52,7 +52,7 @@ ffg_run:
     call ffg_next               ; -> SI = the op that is next; CF = 1: no more
     jc .drawn
     call ffg_cost
-    call ffg_turn
+    call ffg_time
     jc .back
     call ffg_sig
     call ffg_keep
@@ -66,7 +66,7 @@ ffg_run:
     mov byte [ffg_y], 0
 .send:
     mov bx, FFG_CSEND
-    call ffg_turn
+    call ffg_time
     jc .done
     mov dh, [ffg_y]
     mov ch, 4
@@ -135,24 +135,6 @@ ffg_run:
 .lx:
     mov byte [ffg_more], 0
     jmp .done
-
-; ffg_turn - ffg_time's, for the next thing of a page that is being made: AND ITS TURN
-; COMES after FFG_WAITS images that had a little time and never enough for it. (The
-; engine's own turn, whether there is time or not, is for images that have none: with a
-; thousand counts left in every image a big line waited for seconds, on a Hercules)
-FFG_WAITS   equ 10
-ffg_turn:
-    call ffg_time
-    jnc .has
-    inc byte [ffg_waits]
-    cmp byte [ffg_waits], FFG_WAITS
-    jae .has
-    stc
-    ret
-.has:
-    mov byte [ffg_waits], 0     ; (CF = 0)
-    clc
-    ret
 
 ; ffg_time - BX = the counts a thing may take: CF = 1, the image has not got them
 ; (what it had when it came, less what has gone). Clobbers AX, DX
@@ -1180,7 +1162,6 @@ ffg_t0:     dw 0                ; the clock as this image's part began
 ffg_op:     dw 0
 ffg_pgo:    dw 0                ; the pages, in the clips' segment
 ffg_k:      dw 0
-ffg_waits:  db 0, 0             ; images the next thing of a page has had too little in
 ffg_f3:     dw 0                ; the module's letters (FFV_DTEXT 7)
 ffg_f5:     dw 0
 ffg_dbl:    dw 0
