@@ -96,3 +96,25 @@ the lamp); the display does not say so: the lid's clip and the choice of a song 
 - The fifth job of a night: MIDNIGHT's freeze comes first, as before.
 - **Every job**: its page is to be seen within a second of the moment it is done, whatever clip or page is up. Check
   the mice (taken by the mouse run, under its clip), the clock (struck, or by a ride) and the signals too.
+
+**Built, in the model, the pages and the web page. The engine follows this:**
+
+- `HOLD_WAKE` 168 / 144 / 120 steps, added to `timer` in `grab`, after `job`, if that job was finished there and `mid` is 0.
+- `awake` is the LAST page, number 51 (50 from 0): THE MUSIC / WAKES / {HOUR} O'CLOCK / {POINTS}. No new value, no new sprite. 4,768 bytes packed, all 51.
+- A flag of the display's, `wake`: GRAB clears it, JOB said while the state is `ST_BOX` sets it. While it is set the lid's clip is counted from
+  `HOLD_BOX + HOLD_WAKE - timer`.
+- JOB in the box says `awake` in place of `oclock`, for 1.2 s from the end of the clip; then `song1` to `song3` as ever; `job` waits until the ball is out.
+- **A job's page (`oclock`, `oclock2`, `awake`) has rank 9**, not 8, so that it takes the place of `again` and `up` at once. A page of rank 9 less
+  than a second old had swallowed it whole.
+- **The mouse run**: when the mouse it takes ends the job, the clip `run` gives way to the page at its 8th frame (0.67 s), and the ball is out at 1.17 s.
+  Before, the page came with the ball.
+- One song of two, if it is the job she asks for: GRAB says `job3` (rank 4, 2 s), seen when the ball is out.
+- The signals, the winding keys, the board, the clock struck and both rides said it at once already. The sting, the hour hand and the lamp came
+  at the entry already.
+- **ONE ball wakes the music, on EVERY night** (a rule: new). The owner meant the LAMP: it went on blinking after the box had
+  taken a ball, until the song was over. Measured on the VGA's engine (night 1, music asked for): the lamp is lit and
+  steady from the entry on, all through the song. But from night 3 the job wanted 2, the box is shut while its song
+  plays, and she went on asking: half a minute of a lamp that says "do it" at a door that is locked. So N_MUSIC is 1
+  in every row of NIGHTS; the other jobs go on growing with the nights. "1 OF 2" above falls away for the box.
+- The same trap elsewhere? A job that is asked for and CANNOT be gone on with just now (the mice while they are away
+  after the third) is worth a look: what does its lamp say then?
