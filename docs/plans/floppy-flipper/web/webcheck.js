@@ -31,7 +31,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
   const own = () => { window.own = id => ({
     "event-horizon": {names: () => FFSim.EV_NAMES, bot: (g, s) => new EventHorizon.Robot(g.S, s), want: g => g.want(), sent: g => !g.S.gate || g.S.vy < 0 || g.S.y < g.S.T.plunger.rest_y - 2000,
       poke: (g, k) => { if (!g.S.fin) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); }},
-    "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
+    "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER || g.show || g.coming ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
       poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); }},
     escapement: {names: () => ESCAPE.EV_NAMES, bot: (g, s) => new Escapement.Robot(g.S, s), want: g => g.want(), sent: g => g.S.state !== ESCAPE.ST_WAIT,
       poke: (g, k) => { if (!g.S.mid) [() => g.job(2), () => g.intoBox(), () => g.toMidnight(), () => g.turnBack()][k % 4](); }}})[id]; };
