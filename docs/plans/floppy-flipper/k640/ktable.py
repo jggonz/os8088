@@ -182,8 +182,6 @@ def compile_table(L=None):
         kick=dict(x=f8(B["kick_at"][0]), y=f8(B["kick_at"][1] * ASPECT)),
         displays=[list(d) for d in B["displays"]],
     )
-    if B["retry"]:                                         # a rule and no place: ksim.py's RETRY
-        table["retry"] = 1
     return table, blobs, B, F, rm
 
 
@@ -249,6 +247,8 @@ def picture(table, blobs, B, rm, path):
 
 def main():
     table, blobs, B, F, rm = compile_table()
+    if B["retry"]:
+        raise SystemExit("ktable: E (RETRY) is a rule that ksim.py has not got yet: TUNING.md 5")
     faults = klayout.space_check(B)
     t, raw = save(table, blobs, os.path.join(HERE, "k640.table"))
     picture(table, blobs, B, rm, os.path.join(HERE, "k640-collision.png"))

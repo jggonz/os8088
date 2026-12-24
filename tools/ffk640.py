@@ -1079,11 +1079,18 @@ def look_colours(look):
     sc = [s for s in rec["scenes"] if s["id"] == scene][0]
     part = lambda n: remap(base64.b64decode(sc["runs"][n]["frames"][0]), v)           # noqa: E731
     runs = {n: (1000, [part(n)]) for n in RUN_ORDER}
-    off = b"".join(part(n) for n in LAMP_ORDER)
+    asleep = {n: runs[n][1][0] for n in runs}
+    if scene == "saver":                           # (in it a run is awake while it is touched: the VIDEO card's own; FLIPPER-SPEC 104)
+        runs = {n: (r["after"][v]["ms"], [hx(f) for f in r["after"][v]["frames"]]) for n, r in b["runs"].items()}
+    if scene == "saver":                           # (its own program's light blinks in it: a lamp's dark is its dimmest frame)
+        dim = lambda n: remap(bytes(map(min, *(base64.b64decode(f) for f in 2 * sc["runs"][n]["frames"]))), v)      # noqa: E731
+    else:
+        dim = part
+    off = b"".join(dim(n) for n in LAMP_ORDER)
     lit = b"".join(hx(b["lamps"][n][v]["on"]) for n in LAMP_ORDER)
     keep = 1.0 if scene == "saver" else 0.0
     on = bytes(round(o + (w - o) * keep) for o, w in zip(off, lit))
-    return (remap(base64.b64decode(sc["art"]), v), remap(pal[240:288], v), runs, {n: runs[n][1][0] for n in runs}, on, off,
+    return (remap(base64.b64decode(sc["art"]), v), remap(pal[240:288], v), runs, asleep, on, off,
             v in ("mono", "vga"), VIDEO.index(v))
 
 

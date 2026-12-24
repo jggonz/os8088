@@ -30,7 +30,7 @@
     SLIP: 72, CAUGHT: 73, SPRING: 74, TURNBACK: 75, FORWARD: 76, TILTWARN: 77, LOST: 78};
   var EV_NAMES = {};
   Object.keys(EV).forEach(function (k) { EV_NAMES[EV[k]] = k; });
-  var STROKES = 12, SCORE_MAX = 9999999, RING = 164, ON_RAIL = 0xC000, NIGHTS = 6;
+  var STROKES = 12, ASKED = 8, SCORE_MAX = 9999999, RING = 164, ON_RAIL = 0xC000, NIGHTS = 6;
   var N_SAVE = 5, N_LATCH = 6, N_SLIP = 7, N_BACKS = 8, N_HOLD = 9, N_MID = 10, N_SWING = 11;
 
   function r14(v) { return (v + 8192) >> 14; }
@@ -133,6 +133,7 @@
     this.tenth = this.K.TENTH;
     this.score = 0;
     this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
     this.night = 1;
     this.back = 1;
     this.dest = 0;
@@ -743,19 +744,20 @@
   }
 
   function job(S, i) {
-    var K = S.K, N;
+    var K = S.K, N, asked;
     if (S.mid) { stroke(S); return; }
     N = K.NIGHTS[S.row];
     if (S.did[i] >= N[i]) return;
     S.did[i] += 1;
     if (S.did[i] < N[i]) return;
-    pts(S, 10000);
+    asked = S.ask === i ? ASKED : 0;
+    pts(S, asked ? 20000 : 10000);
     S.hour += 1;
     S.done += 1;
     if (N[N_BACKS] === 1 || (S.done & 1) === 0) {
       if (S.back < N[N_HOLD]) S.back += 1;
     }
-    S.emit(EV.JOB, i);
+    S.emit(EV.JOB, i | asked);
     S.bird_t = K.BIRD_T;
     S.emit(EV.CUCKOO);
     if (S.done < 5) {
@@ -764,6 +766,7 @@
       S.mid = 1;
       S.mid_t = N[N_MID];
       S.hour = 12;
+      if (S.drops !== 7) S.mice_t = 1;
       S.emit(EV.MIDNIGHT);
       S.freeze(K.HOLD_MIDNIGHT, CL_MIDNIGHT);
     }
@@ -778,7 +781,7 @@
       pts(S, 5000);
       S.latch_t = K.NIGHTS[S.row][N_LATCH];
       S.gate = 0;
-      S.mice_t = K.MICE_T;
+      S.mice_t = S.mid ? 1 : K.MICE_T;
       S.emit(EV.LATCHED);
     }
   }
@@ -902,7 +905,7 @@
           S.tilted = 0;
           S.tilt_m = 0;
           S.saved = 0;
-          if (S.ball === 3) {
+          if (S.ball === S.balls) {
             S.state = ST_OVER;
             S.clip = CL_GAMEOVER;
             S.emit(EV.GAMEOVER);
@@ -1001,7 +1004,7 @@
   }
 
   root.ESCAPE = {ESim: ESim, erules: erules, job: job, nightfall: nightfall, EV: EV, EV_NAMES: EV_NAMES, CLIP_NAMES: CLIP_NAMES, CLIP_FRAMES: CLIP_FRAMES,
-    JOB_AT: JOB_AT, SEG_TRAP: SEG_TRAP, RING: RING, NIGHTS: NIGHTS, STROKES: STROKES,
+    JOB_AT: JOB_AT, SEG_TRAP: SEG_TRAP, RING: RING, NIGHTS: NIGHTS, STROKES: STROKES, ASKED: ASKED,
     ST_PLAY: ST_PLAY, ST_WAIT: ST_WAIT, ST_CARRY: ST_CARRY, ST_DRAINED: ST_DRAINED, ST_OVER: ST_OVER, ST_RAIL: ST_RAIL,
     ST_BOX: ST_BOX, ST_FREEZE: ST_FREEZE, ST_CATCH: ST_CATCH, ST_BACK: ST_BACK,
     K_LEFT: K_LEFT, K_RIGHT: K_RIGHT, K_PLUNGE: K_PLUNGE, K_NL: K_NL, K_NR: K_NR, K_NU: K_NU};

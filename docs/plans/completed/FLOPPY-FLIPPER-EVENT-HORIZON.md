@@ -1,7 +1,7 @@
 # Event Horizon - the design brief (first draft)
 
 **Status (2026-12-23): built, and played by the owner on VGA and CGA. Story A1 of
-[FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md).** What follows is the brief as it
+[FLOPPY-FLIPPER-PLAN.md](../FLOPPY-FLIPPER-PLAN.md).** What follows is the brief as it
 was argued; positions and rules moved in play, and what the table does now is
 `floppy-flipper/sim/RULES.md` and FLIPPER-SPEC. Of the brief:
 
@@ -19,13 +19,13 @@ Event Horizon is the first Floppy Flipper table: an original deep-space table
 built around a black hole. It is the general idea of one, not any film, book
 or game.
 
-![The first-draft layout, glass displays](floppy-flipper/eh-layout-glass.png)
+![The first-draft layout, glass displays](../floppy-flipper/eh-layout-glass.png)
 
 `docs/plans/floppy-flipper/ehlayout.py` holds the draft positions and draws
 this diagram from them; the concept art reads the same positions. There are
 two layouts in it, because the display's placement is undecided (section 3):
 this one, **glass**, and
-[**edge**](floppy-flipper/eh-layout-edge.png). The diagrams are planning
+[**edge**](../floppy-flipper/eh-layout-edge.png). The diagrams are planning
 pictures, not assets. They are drawn to the table's true shape: a pixel on a
 320x200 screen is 1.2 times as tall as it is wide.
 
@@ -261,18 +261,18 @@ resolution and under the real palette rules.
 The four camera framings on VGA, each a 320x200 screen shown at its true
 shape:
 
-![The four framings, VGA](floppy-flipper/art/eh-views.png)
+![The four framings, VGA](../floppy-flipper/art/eh-views.png)
 
 The palette cycles running in the HOLE framing (the accretion disk, the chase
 lights, the star twinkle). Nothing in this animation redraws a pixel:
 
-![Palette cycles](floppy-flipper/art/eh-cycle.gif)
+![Palette cycles](../floppy-flipper/art/eh-cycle.gif)
 
 The same framings reduced for CGA and for Hercules:
 
-![The four framings, CGA](floppy-flipper/art/eh-cga-views.png)
+![The four framings, CGA](../floppy-flipper/art/eh-cga-views.png)
 
-![The four framings, Hercules](floppy-flipper/art/eh-herc-views.png)
+![The four framings, Hercules](../floppy-flipper/art/eh-herc-views.png)
 
 Other files in `floppy-flipper/art/`: the whole table (`eh-vga.png`, and
 `eh-vga-true.png` at its true shape), the plate with no sprites
@@ -311,13 +311,13 @@ The display's height options, each with a ball for scale. From the left: the
 64x32 the first art used; 64x24; 64x16; 64x32 with dots one line tall; and
 64x32 with a dark line under each row of dots.
 
-![Display height options](floppy-flipper/art/eh-display-options.png)
+![Display height options](../floppy-flipper/art/eh-display-options.png)
 
 The whole table with 64x24 displays, which the artist preferred: score,
 status line and bar still read as three rows, and each display gives 16 lines
 back to the floor.
 
-![The four framings with 64x24 displays](floppy-flipper/art/eh-views-64x24.png)
+![The four framings with 64x24 displays](../floppy-flipper/art/eh-views-64x24.png)
 
 Also in that pass: the glass displays moved to x 88-216, the only 8-pixel
 boundary that clears both slingshots; the upper flipper went in; the
@@ -328,15 +328,15 @@ read is solid ink or dropped. The plate now packs to 42,343 bytes for VGA,
 17,432 for CGA and 24,614 for Hercules.
 
 **The ball** has its own study:
-[floppy-flipper/ball/BALL-STUDY.md](floppy-flipper/ball/BALL-STUDY.md).
+[floppy-flipper/ball/BALL-STUDY.md](../floppy-flipper/ball/BALL-STUDY.md).
 Event Horizon's candidate is the survey probe, a steel sphere with a lit band
 and a red lens:
 
-![The probe, ten frames at each speed](floppy-flipper/ball/strip-probe.png)
+![The probe, ten frames at each speed](../floppy-flipper/ball/strip-probe.png)
 
 The probe on the table, crossing the accretion disk:
 
-![The probe over the table art](floppy-flipper/ball/over-table-1.png)
+![The probe over the table art](../floppy-flipper/ball/over-table-1.png)
 
 ## 11. A sketch of the rules script
 

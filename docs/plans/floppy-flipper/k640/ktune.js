@@ -16,6 +16,7 @@
 "use strict";
 var fs = require("fs"), path = require("path");
 var FF = require("../sim/ffsim.js").FFSim, K640 = require("./ksim.js").K640;
+require("./page/kretry.js");
 var dir = process.argv[2], mode = process.argv[3] || "both", rate = +(process.argv[4] || 140), first = +(process.argv[5] || 1), games = +(process.argv[6] || 40);
 var D = JSON.parse(fs.readFileSync(path.join(dir, "table.json"), "utf8")), T = D.table, eh = D.kind === "eh", K = D.K[rate], E, ST_PLAY = 0, ST_OVER = 4;
 T.data = {};

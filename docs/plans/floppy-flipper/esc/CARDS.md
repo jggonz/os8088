@@ -52,8 +52,8 @@ scroll rows (640 x 1.56 is 998.4). Its two claims can part at line 660, 664, 668
 
 | plate | raw | zlib-9 | LZ4, `tools/os88lz.py` | Event Horizon's zlib-9 / LZ4 |
 |---|---|---|---|---|
-| CGA | 51,200 | **18,484** | 23,950 | 16,986 / 20,881 |
-| Hercules, in two halves | 80,000 | **32,811** | 41,568 | 24,942 / 31,592 |
+| CGA | 51,200 | **18,437** | 23,890 | 16,986 / 20,881 |
+| Hercules, in two halves | 80,000 | **32,588** | 41,333 | 24,942 / 31,592 |
 
 The Hercules's is dearer because its edges are drawn at its own resolution everywhere; no one part is to blame
 (taking the clock out whole saves 1.3KB, the works 1.2KB, all the iron's dots 0.6KB).
@@ -66,7 +66,7 @@ Fifty props, 56 sprites of the 104. The first pose is the plate, exactly; it is 
 ![the CGA's poses](out/props/CONTACT-cga.png)
 ![the Hercules's poses](out/props/CONTACT-herc.png)
 
-**Where they fit.** CGA: 38,170 bytes, a claim of its own. Hercules: 33,792 behind the ball's blur frames (room
+**Where they fit.** CGA: 37,992 bytes, a claim of its own. Hercules: 33,760 behind the ball's blur frames (room
 34,512, if this ball's frames are Event Horizon's size) and 27,840, the four flippers AND `great`, behind the regions
 grid (room 51,681). So `great` must be the fifth sprite and go where a flipper goes, or it is the first to stand still.
 Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the same picture once.
@@ -85,7 +85,7 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `fling0` | always; EV WHEEL(0) hurries it | f0 f1 f2 f3 | 72, 508: 40 x 32 | 1120 | 1920 | 10 a second in view; 0.05 s a pose for 0.5 s after a hit |
 | `fling1` | always; EV WHEEL(1) hurries it | f0 f1 f2 f3 | 228, 486: 36 x 28 | 1008 | 1440 | 10 a second in view; 0.05 s a pose for 0.5 s after a hit |
 | `points` | rail points | left right | 168, 247: 56 x 17 | 416 | 728 | when thrown |
-| `trapbox` | the music box's trap | open shut | 72, 217: 24 x 13 | 96 | 128 | a lever, a song |
+| `trapbox` | the music box's trap | open shut | 72, 217: 24 x 46 | 440 | 680 | a lever, a song |
 | `trapclaw` | the owl's trap, and its arrow in the floor | shut open | 264, 204: 36 x 38 | 544 | 728 | a lever |
 | `mouse` | mouse n; EV MOUSE(n) | look in sniff leap | 152, 164: 24 x 21, at 3 places | 432 | 2400 | look and sniff every second or so; leap when caught |
 | `latch` | LATCHED UNLATCHED | open shut | 0, 465: 40 x 43 | 560 | 896 | when the mice are all caught, and 6 to 15 s later |
@@ -93,11 +93,11 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `watch` | the catch's watch | up left down right dead | 44, 586: 32 x 22 | 660 | 1440 | a pose 0.08 s while a ball is held and time runs back |
 | `plunger` | the charge, in thirds | k0 k1 k2 | 296, 603: 20 x 37 | 384 | 576 | a launch |
 | `vane` | EV VANE | a b blur | 176, 175: 20 x 17 | 240 | 420 | 0.8 s when a ball goes by |
-| `spin` | EV SPIN | flat edge half | 24, 278: 16 x 14 | 126 | 216 | 0.6 s when a ball goes by |
+| `spin` | EV SPIN | flat edge half | 32, 278: 12 x 17 | 144 | 216 | 0.6 s when a ball goes by |
 | `owl` | what is asked for: 0 up, 1 across, 2 down; EV HOOT | you shut half up across down | 272, 243: 48 x 33 | 840 | 1440 | when she asks for another; a blink every 4 s |
 | `cuckoo` | EV CUCKOO; the bird is there | shut ajar half out | 24, 100: 44 x 21 | 800 | 1280 | a job done, and 20 s later |
 | `hour` | g.hour, 7 to 12 | h7 h8 h9 h10 h11 h12 | 216, 64: 36 x 54 | 2484 | 3888 | a job done |
-| `barrel` | a song plays | b0 b1 b2 | 48, 263: 72 x 40 | 1008 | 1512 | 8 a second while a song plays |
+| `barrel` | a song plays | b0 b1 b2 | 52, 261: 60 x 31 | 540 | 960 | 8 a second while a song plays |
 | `great` | always: it ticks | t0 t1 t2 | 52, 365: 68 x 54 | 2856 | 4488 | one tick in 0.56 s |
 | `arm0` | the lever last struck is 0 | over up | 56, 326: 20 x 15 | 140 | 240 | when a lever is hit |
 | `arm1` | the lever last struck is 1 | up over | 80, 322: 20 x 15 | 140 | 200 | when a lever is hit |
@@ -105,17 +105,17 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `lever0` | the rail is set for it | off on | 48, 344: 24 x 21 | 240 | 336 | now and then |
 | `dest0` | the same, down by the display | off on | 244, 447: 20 x 16 | 140 | 280 | now and then |
 | `wish0` | she wants the clock | off on | 140, 110: 28 x 16 | 224 | 288 | now and then |
-| `song0` | the song that is picked, or plays | off on | 60, 309: 24 x 17 | 140 | 160 | now and then |
+| `song0` | the song that is picked, or plays | off on | 56, 294: 20 x 15 | 140 | 160 | now and then |
 | `back0` | turn backs held > 0 | off on | 124, 546: 20 x 18 | 140 | 200 | now and then |
 | `lever1` | the rail is set for it | off on | 72, 341: 24 x 20 | 216 | 336 | now and then |
 | `dest1` | the same, down by the display | off on | 264, 447: 20 x 16 | 140 | 280 | now and then |
 | `wish1` | she wants the box, the mice | off on | 120, 258: 32 x 16 | 192 | 240 | now and then |
-| `song1` | the song that is picked, or plays | off on | 84, 302: 24 x 17 | 140 | 192 | now and then |
+| `song1` | the song that is picked, or plays | off on | 76, 287: 24 x 15 | 96 | 160 | now and then |
 | `back1` | turn backs held > 1 | off on | 148, 553: 24 x 18 | 192 | 192 | now and then |
 | `lever2` | the rail is set for it | off on | 96, 337: 24 x 20 | 216 | 336 | now and then |
 | `dest2` | the same, down by the display | off on | 284, 447: 24 x 16 | 140 | 280 | now and then |
 | `wish2` | she wants the levers, the keys | off on | 120, 336: 32 x 16 | 192 | 240 | now and then |
-| `song2` | the song that is picked, or plays | off on | 108, 295: 24 x 17 | 140 | 160 | now and then |
+| `song2` | the song that is picked, or plays | off on | 100, 280: 24 x 15 | 112 | 160 | now and then |
 | `back2` | turn backs held > 2 | off on | 176, 546: 20 x 18 | 140 | 200 | now and then |
 | `job0` | job 0 is done; blinking, it is the one asked for | off on | 108, 525: 24 x 17 | 112 | 192 | now and then |
 | `job1` | job 1 is done; blinking, it is the one asked for | off on | 128, 518: 24 x 17 | 112 | 160 | now and then |
@@ -124,9 +124,17 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `job4` | job 4 is done; blinking, it is the one asked for | off on | 188, 525: 24 x 17 | 112 | 192 | now and then |
 | `keyl` | keys 0 to 2: want winding; EV KEY | off on | 28, 352: 12 x 12, at 3 places | 72 | 216 | now and then |
 | `keyr` | keys 3 to 5 | off on | 292, 397: 12 x 9, at 3 places | 180 | 144 | now and then |
-| **all 56 sprites** | | | | **38170** | **61632** | |
+| **all 56 sprites** | | | | **37992** | **61600** | |
 <!-- end of the table -->
 
+- **`trapbox` is two things in one box**: the trapdoor in the rail and, 30 lines under it, the mouth in the music box's lid. They open and shut
+  together. What lies between them is the same in both poses.
+- **The arrows under the rail are not the same on the two.** The CGA has the VGA's five, in green. On the Hercules rail, sleepers and
+  arrows are the one white, so there are three, solid, their points out in the alley and one corner under the wire.
+- **The wheel under the junction is the VGA's alone**: on the small cards it closes up the one clear gap beside the siding's wire.
+- **`spin` is a paddle wheel on the music box's own drum**, at the drum's slope: `escapement.py`'s `paddle()`, pixel for pixel.
+- **A mouse's `in` is an empty hole.** The VGA has a fifth picture, `stir` (only a dim shape in the hole), which the cards do not.
+- **The songs' lamps are in the box's front**, drawn after its works.
 - **The hour has six places, not twelve**: a night goes from seven to twelve and MISSED from twelve to seven.
 - **The pendulum has seven places** and only what is below its case moves: the case, a fan of brass ribs, hides the top of
   the rod. That halves the box. Its outermost places are at 0.86 of the swing (5 pixels short of the model's bob), which keeps its box off the owl's trapdoor. `p3` is the middle and comes first.
@@ -138,7 +146,7 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 ### What stands still here
 
 The gear floor; the wheels under the bells, behind the clock and behind the owl; the clock's rim and the rings round it;
-the shafts, the lead screw, the rodding to the points; the chevrons on the ramp, the lane and the claw's way; the minute hand; the works in
+the shafts, the lead screw, the screw that drives the music box, the arrows under the rail, the rodding to the points; the chevrons on the ramp, the lane and the claw's way; the minute hand; the works in
 the owl's breast and the cuckoo's window; the lamps in the catch's lining; the lantern. If the Hercules is short of room, in this order: `great`; the
 pendulum's `p1` and `p5` (2,016); the owl's `half` (240).
 

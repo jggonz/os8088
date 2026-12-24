@@ -435,7 +435,8 @@ ff_shplay:
     mov [ff_nomus], al
     mov al, [ff_sh + FFSB_CFG + FFY_SET]
     mov ah, al                  ; (the high byte: the options, FFYO_*)
-    and ax, (0F0h << 8) | FFS_RATE2 | FFS_FINE
+    and ax, (0F0h << 8) | FFS_FINE
+    or ax, [ff_sh + FFSB_RATE]  ; (the ball's rate: the shell knows this machine)
     mov [ff_set], ax
     call ff_shselrec            ; the table selected: the file a launch reads
     jc .r

@@ -139,7 +139,7 @@ def layout(name=None):
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
-        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and touches neither is served again, once a ball
+        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and touches neither is served again, once a ball (page/kretry.js)
         nub=None,                                        # a rubber pointing stick on the keyboard, under the gap: ((x, line), radius)
     )
     name = name or os.environ.get("K640_LAYOUT") or TAKEN

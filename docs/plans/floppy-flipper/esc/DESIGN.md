@@ -33,13 +33,13 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 | pendulum | a solid bob | on a circle of 76 true units, +-0.5 rad, period 2 s and less each night. The bounce takes the bob's own speed into account |
 | wheels | two round walls that turn | they drag what touches them round, and kick |
 | owl's head, cups, cuckoo | kickers | the cuckoo is there only while it is out |
-| mice | three drop targets on a board | a blow anywhere on the board takes the nearest that is up |
+| mice | three drop targets on a board: a clock-case pillar, a hole for each | a blow anywhere on the board takes the nearest that is up |
 | run | a hole at the head of the left alley | carried under the machine 1.17 s (its clip), out at (20, 178); takes a mouse |
-| music box | its lid and its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
+| music box | an oak cabinet: a mouth in its lid under the trapdoor, which opens and shuts with it; its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
 | latch | a wall over the left drop | shut for a time when the three mice are caught |
 | catch | the foot of the left drop | armed (ball save, or a turn back held) it holds the ball where it is seen; a save springs it up the lane; a turn back holds 0.9 s and then time runs back |
 | turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture; 4.60 s in whole frames): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
-| vane, spinner, `round` | gates that only notice | |
+| vane, spinner, `round` | gates that only notice | the spinner is a paddle wheel on the music box's own drum: SPIN turns both for 0.75 s (the VGA's `barrel` run, a whole turn), unless a song is turning them already |
 
 **The base's own**, kept from Event Horizon's model: gravity, bounce, flippers'
 swing, speed limit, nudge and tilt, the integer formats, 140 / 120 / 100 steps a
@@ -52,11 +52,12 @@ second.
 
 - **Jobs** in any order; the owl looks at the one asked for (up, across, down);
   a knock on her head asks for the next still open.
-- **A job done:** 10,000, the hour, a turn back (nights 1 and 2: every job; later
+- **A job done:** 20,000 if it was the one she asked for, else 10,000 ([ROUND7.md](ROUND7.md)); the hour, a turn back (nights 1 and 2: every job; later
   every second), the cuckoo out for 20 s. **The cuckoo hit:** 10,000 and the
   ball save set again for 15 s.
 - **A song:** scores double for its 30 s.
-- **Midnight:** 45 s on night 1, five fewer each night, not under 25; its clock
+- **Midnight** ("HIT THE LIGHTS": what gives a stroke is lit, nothing else is; the mice are out, and come
+  straight back): 45 s on night 1, five fewer each night, not under 25; its clock
   stops while the ball waits or is held. Strokes: a lever, a key, a mouse, the
   ramp, the siding, the box, the run, the strike, the rides round the clock; one
   each 0.4 s at most. Twelve: 100,000, the turn backs filled, the next night.

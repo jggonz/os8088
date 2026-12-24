@@ -2,7 +2,7 @@
 """Event Horizon's first-draft layout: the positions, and a diagram of them.
 
 A PLANNING file, not an asset. It is the one place the draft positions in
-docs/plans/FLOPPY-FLIPPER-EVENT-HORIZON.md are written down, so the diagram and
+docs/plans/completed/FLOPPY-FLIPPER-EVENT-HORIZON.md are written down, so the diagram and
 the concept art (ehart.py) cannot disagree. Import LAYOUTS, or run it:
 
     python3 docs/plans/floppy-flipper/ehlayout.py      # writes both diagrams

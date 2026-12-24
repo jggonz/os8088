@@ -105,7 +105,7 @@
 ; (fd_tick 210, an empty fd_write 240). A pair of characters is 2.5k to
 ; draw; fd_clear and two lines of ten are 32k.
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md section 8):
 ;   fd_nmap   apps/video/vdec.inc vd_nmap (SPEC.md 98.1.3.2.4), the Video
 ;             Player's decoder, at its MINIMAL size: the list map, the six
 ;             poke lists and SLICE and RUN, each with its skip segments and

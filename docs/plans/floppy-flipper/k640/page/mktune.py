@@ -53,7 +53,7 @@ def main(work):
             K={r: {k: q for k, q in v["K"][r].items() if q != base["K"][r][k]} for r in v["K"]},
             props=[p for p, q in zip(v["props"], base["props"]) if p != q])
     s = mkpage.page(tune=json.dumps(dict(changes=klayout.ABOUT, sets=out, clash=klayout.CLASH), separators=(",", ":")).replace("</", "<\\/"),
-                    script=rd(HERE, "ktune.page.js"), html=rd(HERE, "ktune.page.html"))[0]
+                    script=rd(HERE, "kretry.js") + rd(HERE, "ktune.page.js"), html=rd(HERE, "ktune.page.html"))[0]
     with open(os.path.join(UP, "k640-tuning.html"), "w", encoding="utf-8") as f:
         f.write(s)
     print("k640-tuning.html: %d bytes, %d tables, of them %d bytes" % (len(s.encode()), len(out), sum(len(json.dumps(v)) for v in out.values())))

@@ -25,6 +25,7 @@ tilt takes, both sets of keys and the help pages' words for them (95.5). --windo
 window after each of four games, from the disk that ships. Exit status 1 when anything is wrong.
 """
 import argparse
+import os
 import struct
 import subprocess
 import sys
@@ -298,7 +299,7 @@ def engine_part(r):
 
 
 def cfgfile(img):
-    p = OUT / "read.cfg"
+    p = OUT / ("read-%d.cfg" % os.getpid())
     subprocess.run(["mcopy", "-o", "-i", str(img), "::SYSTEM/APPDATA/FLIPPER.CFG", str(p)], check=True)
     return p.read_bytes()
 
@@ -365,12 +366,12 @@ def options(card, stem):
 def disk(card, stem, bits=0):
     """The game and a table, with the settings file as it was before (680 bytes)."""
     OUT.mkdir(parents=True, exist_ok=True)
-    img, fft = OUT / ("%s-%s.img" % (stem, card)), B / (stem + ".FFT")
+    img, fft = OUT / ("%s-%s-%d.img" % (stem, card, os.getpid())), B / (stem + ".FFT")   # (rows run side by side)
     subprocess.run(["python3", "tools/os88disk.py", "-o", str(img), "--size", "360", "--folder", "SYSTEM/APPDATA", str(fft), str(B / "flipper.o88")],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     rec = stem.ljust(8).encode() + struct.pack("<II", fft.stat().st_size, OLDBEST) + b"A TABLE".ljust(16, b"\0")
     c = (b"FFY\1" + bytes([0, 1, 2 | bits, 0]) + stem.ljust(8).encode() + rec).ljust(680, b"\0")
-    p = OUT / "old.cfg"; p.write_bytes(c)
+    p = OUT / ("old-%d.cfg" % os.getpid()); p.write_bytes(c)
     subprocess.run(["mcopy", "-o", "-i", str(img), str(p), "::SYSTEM/APPDATA/FLIPPER.CFG"], check=True)
     return img
 

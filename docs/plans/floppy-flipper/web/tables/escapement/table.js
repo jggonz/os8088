@@ -3,7 +3,8 @@
  * The rules are ../../../esc/esim.js's, which is before this in the file, and none is written again here. What each run of
  * colours shows is the played page's (../../../clockwork/tower/play.src.html, pose() and lamps()); which clip is up is the
  * model's own word for it; which page of words, ../../../esc/clips/ECLIPS.md's table; which sound, ../../../esc/music/sfx.map,
- * and what the music does EMUSIC.md's "What the engine does".
+ * and what the music does EMUSIC.md's "What the engine does". The show between games is ../../../esc/ATTRACT.md's, by eshow.py's
+ * bytes, and the help pages are ehelp.py's.
  *
  * THE PALETTE IS SPLIT (FLIPPER-SPEC 111): entries 192 to 255 and art 48 to 63 are one thing in the top 200 lines and
  * another from line 424 on, and nothing between uses them. The game rewrites them as the view crosses the gap; here the
@@ -11,17 +12,20 @@
  */
 (function (root) {
   "use strict";
-  const E = root.ESCAPE, EV = E.EV, {W, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots} = root.FlipKit, H = 640;
+  const E = root.ESCAPE, EV = E.EV, {W, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, rules, lampShow, helpPages, helpKeys, helpDraw} = root.FlipKit, H = 640;
   const {ST_PLAY, ST_WAIT, ST_CARRY, ST_DRAINED, ST_OVER, ST_RAIL, ST_BOX, ST_FREEZE, ST_CATCH, ST_BACK} = E;
-  const RATE = 140, GAP = 312, HALF = 0.164;       // steps a second; a line between the ends; the displays' half blink
+  const RATE = 140, IMAGE = 35, GAP = 312, HALF = 0.164;       // steps a second; a line between the ends; the displays' half blink
   const FLOOR = 0xC000;                            // (a place kept for time running back is on the rail from here up: esim.js ON_RAIL)
   const JOBS = ["WIND THE SPRING", "SET THE SIGNALS", "WAKE THE MUSIC", "CATCH THE MICE", "START THE CLOCK"], SONGS = ["GRANDFATHER'S", "MOUNTAIN KING", "GREENSLEEVES"], TUNES = ["clock", "king", "green"];
   const [N_SAVE, N_LATCH, N_BACKS, N_MID] = [5, 6, 8, 10];       // a night's numbers (esim.js)
 
-  // ---- the robot: esc/echecks.py's Clumsy, which flips when the ball is over a flipper and misses one arrival in seven --------------
+  // ---- the robot: esc/echecks.py's Clumsy, which flips when the ball is over a flipper and misses one arrival in three --------------
+  /* What it misses is a ball that comes fast. One that lies or rolls on a flipper (LIE steps of it) it always strikes, somewhere on
+   * the outer half: watched as it rolled off, that was a third of all the balls it lost, and people remarked on it. */
+  const LIE = 14, MISS = 0.33;
   class Robot {
     constructor(S, seed) {
-      this.S = S; this.r = seed * 7919 + 1; this.hold = [0, 0, 0, 0]; this.rest = [0, 0, 0, 0]; this.th = [8, 8, 8, 8]; this.mute = [0, 0, 0, 0]; this.near = [0, 0, 0, 0]; this.wait = 0; this.pull = 0;
+      this.S = S; this.r = seed * 7919 + 1; this.hold = [0, 0, 0, 0]; this.rest = [0, 0, 0, 0]; this.th = [8, 8, 8, 8]; this.mute = [0, 0, 0, 0]; this.near = [0, 0, 0, 0]; this.lain = [0, 0, 0, 0]; this.at = [0.6, 0.6, 0.6, 0.6]; this.wait = 0; this.pull = 0;
       this.F = S.FL.map(f => ({x: f.px / 256, y: f.py / 256, len: f.len / 256, dir: f.dir, key: f.key, c: Math.cos(f.rest * Math.PI / 512), s: Math.sin(f.rest * Math.PI / 512)}));
     }
     rnd() { this.r = (Math.imul(this.r, 1103515245) + 12345) & 0x7FFFFFFF; return (this.r >> 8) / 0x800000; }
@@ -38,12 +42,14 @@
       const x = S.x / 256, y = S.y / 256;
       for (const i of [2, 3, 0, 1]) {
         const f = this.F[i], rx = x - f.x, ry = y - f.y, near = st === ST_PLAY && Math.hypot(rx, ry) < f.len + 40;
-        if (near && !this.near[i]) this.mute[i] = this.rnd() < 0.14;
+        if (near && !this.near[i]) { this.mute[i] = this.rnd() < MISS; this.at[i] = 0.5 + this.rnd() * 0.4; }
         this.near[i] = near;
+        const u = rx * f.c + ry * f.s, h = (ry * f.c - rx * f.s) * f.dir, on = near && u > 0 && u < f.len + 5 && h > 0 && h < 15;
+        this.lain[i] = on ? this.lain[i] + 1 : 0;
         if (this.hold[i] > 0) { k |= f.key; if (--this.hold[i] === 0) { this.rest[i] = 12; this.th[i] = 2 + this.rnd() * 20; } continue; }
         if (this.rest[i] > 0) { this.rest[i]--; continue; }
+        if (this.lain[i] > LIE && u > f.len * this.at[i]) { k |= f.key; this.hold[i] = 24; continue; }
         if (!near || this.mute[i]) continue;
-        const u = rx * f.c + ry * f.s, h = (ry * f.c - rx * f.s) * f.dir;
         if (u > 4 + this.rnd() * 14 && u < f.len + 5 && h > 0 && h < 14 + this.th[i]) { k |= f.key; this.hold[i] = 24; }
       }
       return k;
@@ -75,23 +81,30 @@
       g.along = []; for (const p in t.piece_first) for (let i = t.piece_first[p], at = 0; i <= t.piece_last[p]; i++) { g.along[i] = at; at += t.segs[i].len; }      // how far up its piece each segment of the rail begins
       g.height = H; g.buf = new Uint8Array(W * H); g.pal = new Float32Array(768); g.lutTop = new Uint32Array(256); g.lutLow = new Uint32Array(256);
       g.dots = new Dots(); g.cam = new Camera(H); g.sound = () => {}; g.best = 0; g.seen = {clips: {}, pages: {}, looks: {}, sfx: {}, songs: {}};
-      g.reset(true);
+      g.beat = lampShow(D.show.chunk); g.tube = new Uint8Array(W * VIEW); g.book = helpPages(D.help, D.help.rows[1], D.help.rows[0]);
+      g.reset(true); g.enter();
       return g;
     }
 
     // ------------------------------------------------------------------------------------------------- the game ---
     reset(robot) {
       const at = this.cam.at;
-      this.S = new E.ESim(this.D.table, this.D.K, this.D.TAB);
+      this.S = new E.ESim(this.D.table, this.D.K, this.D.TAB); rules(this.S, this.rules);
       this.robot = !!robot; this.bot = new Robot(this.S, (Date.now() & 0xFFFF) | 1);
       this.cam = new Camera(H); this.cam.at = at;
       this.now = 0; this.owed = 0; this.latch = 0; this.prev = 0; this.at = {}; this.phase = {}; this.bird = 0; this.vy = 0; this.hitAt = -9;
       this.ball = new Rolling(this.D.ball.poles, this.D.ball.start);
       this.msg = null; this.shown = null; this.turn = 0; this.page = ""; this.lit = 0; this.beaten = false;
-      this.last = 0; this.ask = null; this.joint = -1; this.later = false;
+      this.last = 0; this.ask = null; this.joint = -1; this.later = false; this.show = this.coming = this.help = null;
       this.sound("song", TUNES[0], 0);
     }
-    start(robot) { this.reset(robot); }
+    /* A game asked for from the show: all is as a new game has it as the view LEAVES, and it begins when the view is at the ball
+     * and the show has had its images to be out of the way. The show's song goes on till then. */
+    start(robot) {
+      if (!this.show) { this.reset(robot); return; }
+      this.hush(() => this.reset(robot)); this.coming = {t: 0};
+    }
+    hush(f) { const s = this.sound; this.sound = () => {}; try { f(); } finally { this.sound = s; } }
     since(k) { return this.at[k] === undefined ? 99 : (this.S.t - this.at[k]) / RATE; }          // seconds
     /* what the ball was doing when the table was stopped, or is doing */
     get doing() { const S = this.S; return S.state === ST_FREEZE ? S.fz_st : S.state; }
@@ -100,15 +113,22 @@
     /* `dt` seconds of play with `keys` down */
     run(dt, keys) {
       const S = this.S;
+      if (this.help) { this.idle(dt); return; }    // the game stands, and the colours turn
+      if (this.show) { this.tickShow(dt); return; }
+      if (this.coming) {
+        this.idle(dt); this.coming.t += dt; this.latch = 0; this.cam.tick(dt, () => this.look_());
+        if (this.cam.at === this.foot() && this.coming.t * IMAGE >= this.D.show.wait) { this.coming = null; this.sound("song", TUNES[0], 0); }
+        return;
+      }
       this.owed += dt * RATE;
       let n = Math.floor(this.owed);
       this.owed -= n;
       if (this.latch & ~keys && n) { this.step(keys | this.latch); n--; }       // a tap shorter than a refresh still counts
       if (n >= 0) this.latch = 0;
       while (n-- > 0) this.step(keys);
-      this.now += dt;
-      if (S.state !== ST_FREEZE) {                 // the table stopped: every wheel with it
-        for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * (S.state === ST_BACK ? -1 : 1);
+      if (S.state === ST_FREEZE) this.now += dt;   // the table stopped: every wheel with it
+      else {
+        this.idle(dt, S.state === ST_BACK ? -1 : 1);
         const to = S.bird_t ? 3 : 0; this.bird += Math.sign(to - this.bird) * Math.min(Math.abs(to - this.bird), dt * 9);
       }
       this.words(dt);
@@ -116,8 +136,12 @@
       this.cam.tick(dt, () => this.look_());
       if (this.ask) { const [f, s] = this.ask; this.sound("fx", f, s); this.seen.sfx[this.D.sound.sfx[f]] = 1; this.ask = null; }
     }
+    idle(dt, way = 1) {                            // what only turns
+      this.now += dt;
+      for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * way;
+    }
     pace(n) {                                      // how fast a run that turns goes now
-      if (n === "barrel") return this.S.song || this.doing === ST_BOX ? 1 : 0;
+      if (n === "barrel") return this.S.song || this.doing === ST_BOX || this.since("SPIN") < 0.75 ? 1 : 0;      // the spinner is on the drum's arbor: a ball that goes by turns both
       return n === "vane" ? Math.max(0.12, 2.5 - 1.4 * this.since("VANE")) : 1;
     }
 
@@ -152,7 +176,7 @@
     cut(s, flags, fit) { this.sound("cut", s, flags, fit); this.seen.songs[s + fit] = 1; }       // a song and its dress in one message
     want() {                                       // what should be playing: a song, or "" for silence
       const S = this.S;
-      return S.state === ST_OVER ? "eattract" : S.mid ? "midnight" : this.doing === ST_BOX ? "" : TUNES[this.last];
+      return S.state === ST_OVER || this.show || this.coming ? "eattract" : S.mid ? "midnight" : this.doing === ST_BOX ? "" : TUNES[this.last];
     }
     tune() {                                       // for a sound that has only now been turned on
       const w = this.want();
@@ -182,7 +206,7 @@
       switch (name) {
         case "SERVE": this.turn = 0; if (this.msg && this.msg.page !== "saved") this.msg = null; break;
         case "LAUNCH": this.msg = null; if (S.clip === 1) this.say("job", 2.5, 1); break;
-        case "JOB": if (S.done < 5) this.say(N[N_BACKS] === 1 || !(S.done & 1) ? "oclock" : "oclock2", 2.5, 8, {HOUR: S.hour}, ["job", 2.5, 1]); break;
+        case "JOB": if (S.done < 5) this.say(N[N_BACKS] === 1 || !(S.done & 1) ? "oclock" : "oclock2", 2.5, 8, {HOUR: S.hour, POINTS: commas((a & E.ASKED ? 20000 : 10000) * dbl)}, ["job", 2.5, 1]); break;
         case "HOOT": this.say("hoot", 1, 5, null, ["job", 2.5, 1]); break;
         case "MIDNIGHT": this.msg = null; this.say("mstart", 2, 9, {SECS: N[N_MID] / 10}); break;
         case "RUNS": this.msg = null; this.say("up", 3, 9, null, ["job", 2.5, 1]); break;
@@ -244,8 +268,10 @@
       return k < c.n ? [c, Math.max(0, k)] : st === ST_BOX || st === ST_OVER ? null : [c, c.n - 1];
     }
     pageNow() {                                    // a page's name, or the message that is up
-      const S = this.S, st = S.state, m = this.msg;
-      if (st === ST_OVER) { const t = this.since("GAMEOVER") % (this.beaten ? 12 : 8); return t < 4 ? this.beaten ? "newhigh" : "over" : t < 8 && this.beaten ? "over" : "high"; }
+      const S = this.S, st = S.state, m = this.msg, A = this.D.show;
+      if (this.show) { const p = A.pages[this.show.page] || "three"; return p === "high" && !this.best ? "atitle" : p; }       // (no best yet: the name again)
+      if (this.coming) return "open1";
+      if (st === ST_OVER) { const n = this.beaten ? 12 : 8, t = this.since("GAMEOVER") % (n + 4 * this.board.has); return t >= n ? "three" : t < 4 ? this.beaten ? "newhigh" : "over" : t < 8 && this.beaten ? "over" : "high"; }
       if (S.tilted) return "tilted";
       if (st === ST_BOX) return "song" + (S.pick + 1);
       if (st === ST_CATCH) return S.well === 1 ? "caught" : "turnback";
@@ -268,10 +294,12 @@
     drawDots() {
       const c = this.clip();
       if (c) { this.dots.d.set(c[0].px.subarray(c[1] * 1536, c[1] * 1536 + 1536)); this.shown = c[0]; this.page = "clip " + c[0].name; this.seen.clips[c[0].name] = 1; return; }
-      const p = this.pageNow(), m = typeof p === "string" ? null : p;
+      const p = this.pageNow(), balls = this.S.balls, m = typeof p === "string" ? null : p;
+      if (p === "three" ? this.board.three(this.dots.d) : this.board.draw(this.dots.d)) { this.shown = p; this.page = "board"; return; }
       let name = m ? m.page : p;
       if (name === "job") name += Math.min(4, this.S.ask) + 1;
-      const P = this.D.pages.pages[name];
+      let P = this.D.pages.pages[name];
+      if (P && balls !== 3) P = {...P, elements: P.elements.map(e => e.s ? {...e, s: e.s.replace("{BALL} OF 3", "{BALL} OF " + balls)} : e)};       // (the words are a game of three's)
       if (!P) throw Error("no page " + name);
       this.shown = p; this.page = name; this.seen.pages[name] = 1;
       for (const w of this.dots.page(P, this.D.fonts, this.D.pages.sprites, m && m.v ? {...this.values(), ...m.v} : this.values(), !(Math.floor(this.now / HALF) & 1))) (this.wide || (this.wide = {}))[w] = 1;
@@ -299,7 +327,11 @@
         case "trapbox": return +(S.dest === 0 && !S.song);
         case "trapclaw": return +(S.dest === 1);
         case "hand": return S.hour % 12;
-        case "mouse0": case "mouse1": case "mouse2": { const i = +n[5]; return S.drops >> i & 1 ? (now * 1.3 + i * 0.37) % 1 < 0.25 ? 2 : 1 : this.since(n) < 0.45 ? 3 : 0; }
+        case "mouse0": case "mouse1": case "mouse2": {        // up: he looks, and sniffs; caught: he leaps, and is only a stir in the hole as he goes, and as he comes back
+          const i = +n[5], hit = this.since("MOUSE" + i);
+          if (S.mid && S.drops >> i & 1) return now % 0.5 < 0.25 ? 3 : 1;      // midnight: he flashes white, a light like the others
+          return S.drops >> i & 1 ? this.since("MICE") < 0.15 ? 4 : (now * 1.3 + i * 0.37) % 1 < 0.25 ? 2 : 1 : hit < 0.45 ? 3 : hit < 0.6 ? 4 : 0;
+        }
         case "arms": return S.dest;
         case "rods": { const t = this.since("LEVER"); return t < 0.7 ? 1 + Math.min(5, t / 0.7 * 6 | 0) : 0; }
         case "well": return S.state === ST_BACK ? 2 + Math.floor(now * 12) % 4 : this.doing === ST_CATCH ? S.well === 2 ? 2 + Math.floor(now * 9) % 4 : 1 : this.since("SPRING") < 0.4 ? 6 : +this.armed();
@@ -309,16 +341,20 @@
       return -1;
     }
     lamps(n) {                                     // a run of lamps: is the i-th lit?
-      const S = this.S, now = this.now, bl = now % 0.5 < 0.25, over = S.state === ST_OVER, ask = over || S.mid ? -1 : S.ask, want = ask < 0 ? S.mid ? 0 : -1 : E.JOB_AT[Math.min(4, ask)];
+      const S = this.S, now = this.now, bl = now % 0.5 < 0.25, over = S.state === ST_OVER, ask = over || S.mid ? -1 : S.ask, want = ask < 0 ? -1 : E.JOB_AT[Math.min(4, ask)];
+      /* AT MIDNIGHT "HIT THE LIGHTS" is true (esc/ROUND7.md): what gives a stroke flashes, and nothing else does. The levers, the keys
+       * and the mice themselves; her three eyes, at the clock, the music box and the levers; and the arrows always run, to the ramp, the
+       * siding, the mouse run and round the clock. The cups, and the five lamps of the night's work, are dark. */
+      if (this.show) return i => (this.show.lit[n] || {})[i] || 0;                  // (the show's own: ATTRACT.md, "The lamps")
       switch (n) {
-        case "wish": return i => i === want && bl && (i < 2 || ask === 1);
+        case "wish": return i => S.mid ? bl : i === want && bl && (i < 2 || ask === 1);
         case "levers": return i => S.mid || ask === 1 && !(S.levs >> i & 1) ? bl : i === S.dest;
         case "dest": return i => i === S.dest;
-        case "jobs": return i => S.mid ? now % 0.6 < 0.3 : S.did[i] >= this.night[i] || i === ask && bl;
+        case "jobs": return i => !S.mid && (S.did[i] >= this.night[i] || i === ask && bl);
         case "songs": return i => this.doing === ST_BOX ? S.pick === i && bl : S.song === i + 1;
         case "back": return i => i < S.back;
         case "keys": return i => this.since("KEY" + i) < 0.4 || (S.mid || ask === 0) && (Math.floor(now * 3) + i) % 3 === 0;
-        case "cups": return i => this.since("CUP" + i) < 0.2;
+        case "cups": return i => !S.mid && this.since("CUP" + i) < 0.2;
       }
       return null;
     }
@@ -350,7 +386,7 @@
 
     // --------------------------------------------------------------------------------------------- the picture ---
     covered(x, y) { const i = y * W + x; return this.cover[i >> 3] & 128 >> (i & 7); }      // the rail, the owl's head, the cuckoo's roof
-    ballSeen() { const S = this.S, st = this.doing; return !(st === ST_BOX || st === ST_OVER || st === ST_DRAINED || st === ST_CARRY && S.path); }
+    ballSeen() { const S = this.S, st = this.doing; return !(this.show || this.help || st === ST_BOX || st === ST_OVER || st === ST_DRAINED || st === ST_CARRY && S.path); }
     onFloor() { const S = this.S, st = this.doing; return st === ST_PLAY || st === ST_BACK && S.ringb[S.rh] < FLOOR; }
     stamp(px, o, w, h, x0, y0, add, under) {
       for (let j = 0; j < h; j++) { const y = y0 + j; if (y < 0 || y >= H) continue; for (let i = 0; i < w; i++) { const c = px[o + j * w + i], x = x0 + i; if (c !== 255 && x >= 0 && x < W && !(under && this.covered(x, y))) this.buf[y * W + x] = add + c; } }
@@ -365,10 +401,12 @@
         if (f < 0) this.stamp(B.blur, k * 320, 20, 16, x - q[0], y - q[1], 64, this.onFloor()); else this.stamp(B.frames, f * 208, 16, 13, x - 8, y - 6, 64, this.onFloor());
       }
       this.colours();
+      if (this.help) { const n = this.help.page; helpDraw(this.book, n, this.tube, this.buf, this.book.looks[n].slice(1)); }
     }
     paint(out) { const b = this.buf, cut = GAP * W; let l = this.lutTop; for (let i = 0; i < b.length; i++) { if (i === cut) l = this.lutLow; out[i] = l[b[i]]; } }
 
     // ---------------------------------------------------------------------------------------------- the camera ---
+    foot() { return this.D.table.displays[1][1] - 14; }      // the foot of the table, and the lower display whole over it, its name too
     look_() {                                      // the owner's DEAD ZONE, a clip's display first (sim/CLIPS-RULE.md)
       const S = this.S, C = this.cam, st = this.doing, T = this.D.table, l = line(S.y);
       const next = st === ST_CARRY ? line((S.path ? T.under : T.launch).at(-1)[1]) : st === ST_BOX ? line(T.drawer[1]) : l;      // where the ball is, or will come out
@@ -376,7 +414,7 @@
         const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer);
         return t < 0 ? C.held(next) : C.to(t);
       }
-      if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(T.displays[1][1] - 14);      // the foot of the table, and the lower display whole over it, its name too
+      if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(this.foot());
       if (st === ST_CATCH) return C.held(l);
       C.follow(l, (st === ST_PLAY ? S.vy : st === ST_BACK ? S.dy : S.v / 8 * T.segs[S.seg].uy / 16384) * 4 / 307.2);      // loose, riding or going back: a ball that moves
     }
@@ -389,11 +427,68 @@
       return on >= 8 && on < VIEW - 8 || left > 4 * (off(q) / 24 + 6) ? q : -1;
     }
 
+    // ----------------------------------------------------------------------------------- between games: the show ---
+    /* THE TOWER DREAMS OF A NIGHT'S WORK (esc/ATTRACT.md, FLIPPER-SPEC 115.4): the view goes up and down the table, and each leg of
+     * it is an hour, from seven to twelve. It is the model's own state that is dressed up, and no step is taken: so what the hands,
+     * the owl's eyes, the look and the pendulum make of an hour is what a game has them make. Image by image, 35 a second, as the
+     * engine's; only the view's place between two images is the page's. */
+    enter() {
+      const over = this.S.state === ST_OVER, score = this.S.score, cam = Math.round(this.cam.at), A = this.D.show;
+      this.hush(() => this.reset(true));
+      this.S.score = score; this.S.state = ST_WAIT;                                          // (the last game's score stands)
+      this.showFor = A.legs * (this.cam.foot / A.speed + A.hold) / IMAGE;                    // every hour, once
+      this.show = {at: 0, owed: 0, cam, from: cam, dir: cam > 0 ? -1 : 1, hold: cam > 0 ? 0 : A.hold, end: true, leg: 0, page: 0, turn: A.page, lit: {}};
+      this.cam.at = cam;
+      if (!over) this.sound("song", "eattract", 0);                                          // (a game that is over plays it already)
+      this.hour(0);
+    }
+    hour(n) {                                      // so many jobs done, in their order, and the next one asked for
+      const S = this.S;
+      this.show.leg = n; S.done = S.ask = n; S.hour = 7 + n; S.back = Math.min(3, n); S.did = [0, 1, 2, 3, 4].map(i => i < n ? this.night[i] : 0);
+    }
+    image() {
+      const S = this.S, w = this.show, A = this.D.show, foot = this.cam.foot;
+      w.at++; w.from = w.cam;
+      if (w.hold) w.hold--;
+      else {
+        w.cam += w.dir * A.speed;
+        if (w.cam <= 0 || w.cam >= foot) { w.cam = w.cam <= 0 ? 0 : foot; w.dir = -w.dir; w.hold = A.hold; }
+      }
+      for (const g of this.beat) if (w.at >= g.pay) {
+        const m = g.steps[Math.floor((w.at + g.phase) / g.period) % g.steps.length];
+        g.lamps.forEach((x, j) => { const [name, i] = A.lamps[x]; (w.lit[name] || (w.lit[name] = {}))[i] = m >> j & 1; });
+      }
+      if (!--w.turn) { w.turn = A.page; w.page = (w.page + 1) % (A.pages.length + this.board.has); }         // (behind the last, the three best scores)
+      S.t += S.K.STEPS; S.phase = S.phase + S.K.STEPS * this.night[11] & 0xFFFF;
+      const end = w.cam === 0 || w.cam === foot;   // the hour changes as the view comes to rest, never while it moves
+      if (end && !w.end) this.hour((w.leg + 1) % A.legs);
+      w.end = end;
+    }
+    tickShow(dt) {
+      const w = this.show;
+      this.idle(dt);
+      for (w.owed += dt * IMAGE; w.owed >= 1; w.owed--) this.image();
+      this.cam.at = w.from + (w.cam - w.from) * w.owed;
+    }
+
+    // ------------------------------------------------------------------------------------------- the help pages ---
+    /* The game's own (esc/ehelp.py; FLIPPER-SPEC 116), but for what the first says of the keys: those are this page's. A page's
+     * pictures are of one end of the table, which its look names, and have that end's colours. */
+    openHelp(keys) { helpKeys(this.book, keys, 2); this.help = {page: this.helpAt || 0}; }
+    closeHelp() { this.helpAt = this.help.page; this.help = null; }
+    turnHelp(by) { const n = this.book.pages.length; this.help.page = (this.help.page + by + n) % n; }
+    paintTube(out) {
+      if (!this.help) return false;
+      const l = this.book.looks[this.help.page][0] >> 4 === 2 ? this.lutTop : this.lutLow;
+      for (let i = 0; i < this.tube.length; i++) out[i] = l[this.tube[i]];
+      return true;
+    }
+
     // --------------------------------------------------------------------------------------------- for testing ---
     /* The panel's buttons go through the model's own rules: what they raise is answered as a step's events are. */
     raise(f) { const S = this.S; S.ev = []; f(S); this.answer(); S.ev = []; }
     loose(x, y, vx = 0, vy = 0) {                  // the ball put somewhere on the table, in play
-      if (this.S.state === ST_OVER) this.reset(this.robot);
+      if (this.S.state === ST_OVER || this.show || this.coming) this.reset(this.robot);
       const S = this.S;
       S.tilted = S.tilt_m = S.charge = 0; S.loose(x * 256, Math.round(y * 307.2), vx, vy); this.ball.x = null; this.msg = null;
     }
@@ -404,25 +499,27 @@
     strokes() { if (!this.S.mid) this.toMidnight(); const S = this.S; S.strokes = 11; }       // (the next thing hit is the twelfth)
     turnBack() { this.inPlay(); const S = this.S; if (S.rn < 60) { this.later = true; return; } this.later = false; S.back = Math.max(1, S.back); this.raise(q => q.turn_back()); }
     shutDrop() { this.inPlay(); this.raise(S => { S.drops = 0; S.gate = 0; S.latch_t = this.night[N_LATCH]; S.mice_t = S.K.MICE_T; S.emit(EV.LATCHED); }); }
-    arm(save) { const S = this.S; this.inPlay(); if (save) S.save_t = this.night[N_SAVE]; else { S.save_t = 0; S.back = Math.max(1, S.back); } }
+    arm(save) { this.inPlay(); const S = this.S; if (save) S.save_t = this.night[N_SAVE]; else { S.save_t = 0; S.back = Math.max(1, S.back); } }
     intoCatch(save) { this.loose(22, 570, 0, 200); const S = this.S; S.gate = 1; S.latch_t = 0; this.arm(save); }
     intoBox() { this.inPlay(); const S = this.S; S.song = S.song_t = 0; S.dest = 0; S.state = ST_RAIL; S.seg = S.T.segs.findIndex(g => g.fwd === E.SEG_TRAP); S.s = S.T.segs[S.seg].len - 200; S.v = 2400; }
     setNight(n) { this.inPlay(); const S = this.S; S.night = n; E.nightfall(S); S.back = Math.min(S.back, this.night[9]); this.msg = null; this.say("job", 2.5, 1); }
   }
   Object.assign(Game.prototype, {                  // what the page asks of any table (README.md)
-    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return this.S.state === ST_OVER; }, score() { return this.S.score; }
+    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return this.S.state === ST_OVER; }, score() { return this.S.score; }, busy() { return !!this.clip(); }
   });
 
   // ---- the words beside the picture ----------------------------------------------------------------------------------
   const SAY = ["Grandfather's Clock", "In the Hall of the Mountain King", "Greensleeves"], left = (S, N, i) => ` ${Math.min(S.did[i], N[i])} of ${N[i]}.`;
   const DO = [
-    (S, N) => "Wind the spring: hit the brass keys in the side walls." + left(S, N, 0),
+    (S, N) => "Wind the spring: hit the brass winding keys in both side walls." + left(S, N, 0),
     (S, N) => "Set the signals: hit each lever under the music box." + left(S, N, 1),
     S => S.song ? "Wake the music again: get the ball into the music box when this song is over." : S.dest === 0 ? "Wake the music: shoot the ramp. The rail goes to the music box." : "Wake the music: hit the left lever, then shoot the ramp.",
     (S, N) => "Catch the mice: hit their board, left of the pendulum, from the owl's claw." + left(S, N, 3),
     (S, N) => "Start the clock: send the ball round over it, or hit it past the pendulum." + left(S, N, 4)];
   function goal(g) {
     const S = g.S, st = S.state, N = g.night;
+    if (g.show) return "Press a key to play.";
+    if (g.coming) return "The ball is coming.";
     if (st === ST_OVER) return "Game over. Press a key to play again.";
     if (S.tilted) return "Tilted. The flippers are dead until the next ball.";
     if (st === ST_WAIT) return "Hold Launch or a flipper, then let go to send the ball.";
@@ -430,27 +527,29 @@
     if (st === ST_BOX) return `Pick a song with the flippers: ${SAY[S.pick]}.`;
     if (st === ST_CATCH) return S.well === 1 ? "Caught. The spring sends the ball back up." : "Caught. Time is about to turn back.";
     if (st === ST_BACK) return "Time runs back. Get ready: you have the ball again when it stops.";
-    if (S.mid) return `Midnight. Hit levers, keys, mice, the ramp or the music box: ${E.STROKES - S.strokes} more ${S.strokes === E.STROKES - 1 ? "stroke" : "strokes"} in ${Math.ceil(S.mid_t / 10)} seconds.`;
+    if (S.mid) return `Midnight. Hit the lights: ${E.STROKES - S.strokes} more ${S.strokes === E.STROKES - 1 ? "stroke" : "strokes"} in ${Math.ceil(S.mid_t / 10)} seconds.`;
     if (st === ST_RAIL) return "On the rail. Flip left for the music box, right for the owl and the clock.";
-    return DO[Math.min(4, S.ask)](S, N);
+    return DO[Math.min(4, S.ask)](S, N) + " It pays double.";
   }
 
   root.Flip.table("escapement", {
     load: D => Game.load(D),
     accent: ["#a4511a", "#5e2c0b"],
-    act: {name: "Launch", bit: 4, keys: ["Space", "ArrowDown"], does: "hold and let go to launch. A flipper key does it too", short: "LAUNCH", tip: ""},
+    act: {name: "Launch", bit: 4, keys: ["Space", "ArrowDown"], does: "hold and let go to launch. A flipper key does it too", short: "LAUNCH", tip: ": hold, let go"},
     any: g => g.S.state === ST_WAIT ? 4 : 0,
     flippers: ["left and top flippers", "right flipper and the owl's claw"],
     touch: "Hold Launch, or either half, and let go to send the ball.",
-    about: "<p>A pinball table in a clock tower that has stopped at seven. The owl who lives there wants five jobs done. Each one moves the clock on an hour. At twelve you have to strike midnight.</p>",
+    about: "<p>A pinball table in a clock tower. The tower's clock stands at seven. Five jobs take it to midnight: each one done moves it on an hour. Then you have to make it strike twelve.</p>",
     play: ["Hold a flipper key and let go. The ball goes up the shaft and drops over the clock.",
-      "The owl looks at the job she wants, and the display names it: the spring, the signals, the music, the mice or the clock. You can do them in any order. Knock on her head and she asks for another.",
+      "The tower's clock stands at seven. Five jobs take it to midnight: each one done moves it on an hour.",
+      "Do them in any order. The one the owl asks for pays double: the displays name it. Knock on her head and she asks for another.",
+      "Wind the spring: hit the brass winding keys in both side walls. Set the signals: hit all three levers under the music box. Wake the music: get the ball into the music box. Catch the mice: hit their board, left of the pendulum. Start the clock: send the ball round over it, or hit it from below.",
       "Shoot the ramp to put the ball on the rail. The three levers under the music box set where the rail goes: to the music box, to the owl's claw or round the clock.",
       "Each job done brings out the cuckoo and gives you a turn back. Lose a ball while you have one, and time runs back until the ball is yours again.",
       "A song in the music box doubles every score for 30 seconds. Pick it with the flippers.",
       "Catch all three mice and the drop on the left is shut for a while.",
-      "With all five jobs done it is midnight. Hit twelve things in 45 seconds, almost any of them, for 100,000 and a new night. Each night is a little harder."],
-    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of 3"], ["Night", String(S.night)], ["Jobs", S.done + " of 5"], ["Turn backs", String(S.back)]]; },
+      "With all five jobs done it is midnight. Hit the lights: levers, winding keys, mice, the ramp and the siding, the music box, the clock. Each is a stroke. Twelve in 45 seconds pay 100,000 and begin a new night, a little harder."],
+    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of " + S.balls], ["Night", String(S.night)], ["Jobs", S.done + " of 5"], ["Turn backs", String(S.back)]]; },
     goal,
     test(box, g, add) {
       add("Do a job", ["Spring", "Signals", "Music", "Mice", "Clock"].map((n, i) => [n, () => g.job(i)]));

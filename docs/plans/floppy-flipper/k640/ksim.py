@@ -248,7 +248,6 @@ class KSim(ffsim.Sim):
         self.tilted = 0
         self.last_bonus = 0
         self.bonus_hold = 0
-        self.clean = 0                                   # RETRY (a table that has it): this fall, neither bottom flipper has touched the ball
 
     def steps_a_frame(self):
         return self.K["STEPS_TURBO"] if self.turbo else self.K["STEPS"]
@@ -568,13 +567,9 @@ class KSim(ffsim.Sim):
         if b != self.band:
             self.band = b
             self.fside = [0, 0, 0, 0]
-            self.clean = 1 if b == 3 and self.vy > 0 else 0
         if b == 3:
-            v = (self.vx, self.vy, self.x, self.y)
             self.flipper_hit(0)
             self.flipper_hit(1)
-            if v != (self.vx, self.vy, self.x, self.y):
-                self.clean = 0
         elif b:
             self.flipper_hit(b + 1)
         # 5. what the ball is over, and the round things that are only there
@@ -944,7 +939,7 @@ def krules(S, keys):
                 turbo_off(S)
             if S.mode == BOOTED and not S.tilted:
                 S.emit(EV_SAVED)                         # while os8088 runs a lost ball is served again
-            elif (S.save_t or S.T.get("retry") and S.clean and not S.saved) and not S.tilted:
+            elif S.save_t and not S.tilted:
                 S.save_t = 0
                 S.saved = 1
                 S.emit(EV_SAVED)

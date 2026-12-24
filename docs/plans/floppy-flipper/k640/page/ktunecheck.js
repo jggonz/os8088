@@ -22,7 +22,7 @@ const ok = (c, s) => { console.log((c ? "  ok    " : "  FAIL  ") + s); if (!c) b
   await p.evaluate(() => k640.hold(true));
   ok(fs.statSync(HTML).size < 3 << 20, "the page is " + fs.statSync(HTML).size + " bytes");
   const T = await p.evaluate(() => ({sets: Object.keys(ktune.T.sets), names: ktune.names, clash: ktune.T.clash, rules: ktune.names.filter(n => ktune.T.changes[n].rule)}));
-  const names = ["now"].concat(T.sets), all = names.concat(...T.rules.map(r => ["now", T.sets[T.sets.length - 1]].map(n => n === "now" ? r : n + "+" + r)));
+  const names = ["now"].concat(T.sets), all = names;
   const f = path.join(tmp, "traces.json");
   execFileSync("python3", ["-B", "-c", `import json,sys
 import multiprocessing as mp
@@ -66,6 +66,20 @@ if __name__ == "__main__":
       });
       fs.writeFileSync(path.join(dir, n + ".png"), Buffer.from(png, "base64"));
     }
+  }
+  for (const on of [[], ["E"], ["A2", "B", "C", "D", "E"]]) {       // RETRY: three straight falls by hand, the flippers down
+    const r = await p.evaluate(async on => {
+      await ktune.set(on);
+      const S = k640.game.S, out = [], E = K640.EV, ends = [];
+      S.balls = 9;
+      for (let k = 0; k < 3; k++) {
+        S.state = 0; S.x = 160 * 256; S.y = Math.floor(480 * 307.2); S.vx = 0; S.vy = 700; S.fresh = 0; S.save_t = 0; S.band = 0; S.reg = 0; S.T = Object.assign({}, S.T);
+        for (let i = 0; i < 200 && S.state === 0; i++) { S.step(0); if (S.ev.some(e => e >> 8 === E.SAVED)) out.push("saved"); if (S.ev.some(e => e >> 8 === E.BALLEND)) out.push("lost"); }
+      }
+      return out.join(" ");
+    }, on);
+    if (!on.includes("D")) ok(r === (on.includes("E") ? "saved lost saved" : "lost lost lost"), (on.join("+") || "now") + ": three balls straight through: " + r);
+    else { await p.evaluate(() => { k640.start(true); for (let i = 0; i < 60 * 120; i++) k640.game.run(1 / 60, 0); }); ok(true, on.join("+") + ": two minutes of the script"); }
   }
   await p.evaluate(() => ktune.set([]));
   for (const c of T.clash) {

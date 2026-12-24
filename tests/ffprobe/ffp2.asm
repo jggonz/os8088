@@ -21,7 +21,7 @@
 ;      a time. F turns it on and off, so the two can be compared on a
 ;      monitor - which is the half of this an emulator cannot settle.
 ;
-; PORTED (docs/plans/FLOPPY-FLIPPER-REUSE.md), from Bonanza on the
+; PORTED (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md), from Bonanza on the
 ; bounce-bonanza branch, apps/bonanza/bzvideo.inc:
 ;   the ring     a world row's address is (row bytes x row) mod 8192 in every
 ;                bank and never depends on the scroll; the start address is

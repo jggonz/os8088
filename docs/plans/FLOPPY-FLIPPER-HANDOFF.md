@@ -36,7 +36,8 @@ below may be those before it.
   `sim/checks.py`, `sim/trace_check.js`, `web/webcheck.js`.
 - **Browser page:** https://claude.ai/artifact/DnVbKFGitZDdUn2jaXs57c, public, every
   table on one page (the owner, 2026-12-23: "Page can replace the public one").
-  It is `docs/plans/floppy-flipper/web/site/`'s three files as they are, built by
+  It is `docs/plans/floppy-flipper/web/site/`'s files as they are, ESCAPEMENT's too (the owner,
+  2026-12-24: no second page for it), built by
   `web/mkpage.py` and checked by `web/webcheck.js`; `web/README.md` is how a table is
   added. The page before it was `sim/flipper.html`.
 - **Reports:** `docs/reports/FLIPPER-OCCLUSION-2026-12-22.md`,
@@ -182,18 +183,27 @@ On `floppy-flipper`; each has its FLIPPER-SPEC section.
 - **What the tests reach** (97): staged states, a coverage list, a whole game by keys, and the
   game on 86Box's XT, 5150, 286 and 386. An EGA was black and plays now.
 
-**In hand:** "ball every refresh" chosen by the machine's own speed, and the scroll by lines
-at every refresh on CGA and Hercules (99). The 640K session is at the flippers' feel on a slow
-VGA (the frames of a strike); the clockwork session is putting ESCAPEMENT into the engine
-(110 and up).
+- **Every refresh by the machine** (101): the window times the machine, and the box says what will
+  happen; the view moves by lines there too. A 4.77 MHz machine stays at half refresh, a 286 does not;
+  between them it is by the card. `tests/flipper/ffrate.py` is the bench.
+- **The disk** (102): 32 to 37KB off each 360KB disk, launches as quick.
+- **"Reload tables"** (85.5) takes a disk changed before the press. The window shows the player's own
+  score under the best (95.3), and no table brings a best score of its own.
+- **The page** has the three best with initials, the bonus counted and the options (96).
+
+**Red, and known:** `flipper-displays-herc`, `flipper-k640-displays-herc`, `flipper-k640-sound-herc` (a Hercules
+at 4.77 MHz: the display's lines wait while the view goes after the ball; held by the owner), and
+`flipper-played-herc` in one run of two or three.
+
+**In other hands:** ESCAPEMENT, by its own session (110 and up).
 
 **The owner's answers of 2026-12-23:** no video game on the display, no demos and no second
 player for the first release; the hole's ring blinks fast and the newest message replaces the
 last, as the game has it; rules stay code in each table's file; the game does not ship until
 the tables are done and it has videos and a manual.
 
-**Room is short:** the 360KB disks are at 350 (Event Horizon) and 351 (640K) of 354 clusters,
-the test engine near its 65,024 bytes.
+**Room:** the 360KB disks are at 319 (Event Horizon) and 317 (640K) of 354 clusters; the test
+engine is near its 65,024 bytes.
 
 **Still nobody's:** an EGA arm of its own; a real 5150, a real 6845 and a real EGA; anybody
 listening to the sound; the extra ball, the mystery award and the moon as a jackpot, which
@@ -234,26 +244,18 @@ See the round above.
   script has no lock.
 - On CGA a lamp on the view's edge rows can show two poses for one
   refresh while the view scrolls (12 of 286 images).
-- The window: 9.0 s to open against 7.0 before; coming back from a game
-  2.3 to 3.4 s; EGA not looked at; best scores are
-  per disk; no scroll bar past 8 tables; a real game over has not been
-  driven through it by a test.
+- The window: scores are per disk; no scroll bar past 8 tables.
 - The camera's rule lets the ball's line leave the view for 8 to 10 frames
   in one staged case (the owner: least important).
 - A ball rolling back down the ramp is on the floor's rules up to 12 units
   before it has re-crossed the sill (model; hidden by the cover's trim).
-- Not run anywhere: EGA, a real 5150, 86Box after the last
-  three rounds.
+- Not run anywhere: a real 5150, a real EGA, kern_mega since the scores round.
 
-## Planned, not started
+## Planned, not done
 
-- The EGA arm (86Box only).
-- The other tables. A sister session is taking a second table, 640K, to
-  production under `docs/plans/floppy-flipper/k640/` with engine hooks of
-  its own and FLIPPER-SPEC sections from 70 up; this document does not
-  cover it.
-- The window's attract picture, table scores across disks.
-- The final test pass (the soak rows and `test-full`, once, at the end).
+- An EGA arm of its own: an EGA plays the CGA's picture.
+- ESCAPEMENT, by its own session (FLIPPER-SPEC 110 and up); then tables after it.
+- Shipping: videos and a manual first (the owner).
 
 ## Decided by the owner, for reference
 
