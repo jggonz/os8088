@@ -53,7 +53,7 @@
 ;
 ; The including file defines: FV_KIND, FV_RB (ring bytes a row), FV_LEFT
 ; (blank bytes before the picture), FV_RL and FV_LSH (lines a row), FV_ROWS
-; (rows shown) and FV_R7 (the sync's row that centres them), FV_TLINES,
+; (rows shown) and FV_R7 (the sync's row that centres them),
 ; FV_CRTC, FV_R5 (R5 as the mode leaves it),
 ; FV_SLACK (rows the slack takes), FV_RH and FV_BH (a roll and a blur
 ; frame's lines), FV_TOPG, FV_VRPORT, FV_VRBITS, FV_REFP.
@@ -77,7 +77,6 @@ FV_HLEAD    equ 2304            ; counts ahead of the beam a box must start (it
 FV_HSLK     equ (FV_RING / FV_RB - FV_ROWS) * FV_RL ; lines the ring has over
 FV_CAP      equ FV_RING / FV_RB ; the rows the ring has room for, each whole
 FV_AHD      equ (FV_CAP - FV_ROWS) / 2 ; rows kept ready on a standing view's sides
-FV_TROWS    equ FV_TLINES / FV_RL
 FV_XBAND    equ 8               ; lines a band of a flipper's box
 FV_XPOOL    equ 1600            ; ...and the bytes all their spans have
 FV_XCOST    equ 3000            ; PIT counts one is given
@@ -127,6 +126,11 @@ ffv_v_init:
     mov bx, [es:di + FFL_DESC]  ; the table's cover (FLIPPER-SPEC 60): its
     push es                     ; block rides the picture's first band,
     mov es, [es:di + FFL_EDS]   ; FFP_COV says where
+    mov ax, [es:bx + FFP_TLINES] ; (and its height: FLIPPER-SPEC 110)
+    mov [ffv_tln], ax
+    mov cl, FV_LSH
+    shr ax, cl
+    mov [ffv_trw], ax
     mov bx, [es:bx + FFP_COV]
     pop es
     mov [ffv_cvl], bx
@@ -632,9 +636,9 @@ ffv_ahead:
 .rdn:                           ; the rows below: AX, CX. CF = 1: none
     mov ax, [ffv_vhi]
     lea cx, [bx + FV_CAP]
-    cmp cx, FV_TROWS
+    cmp cx, [ffv_trw]
     jbe .d1
-    mov cx, FV_TROWS
+    mov cx, [ffv_trw]
 .d1:
     sub cx, ax
     jbe .none
@@ -998,7 +1002,7 @@ ffv_src:
     jb .lo
     sub ax, dx                  ; (the second claim: the Hercules's lower half)
     mov es, [ffv_img1]
-    mov dx, FV_TLINES
+    mov dx, [ffv_tln]
     sub dx, [ffv_split]
 .lo:
     sub dx, ax
@@ -2876,7 +2880,7 @@ ffv_v_ballc:
     mov [ffv_sy], ax            ; the sprite's own first line
     mov dx, ax
     add dx, [ffv_sh]
-    cmp dx, FV_TLINES
+    cmp dx, [ffv_tln]
     jbe .y2
     jmp .placed
 .y2:
@@ -3878,6 +3882,8 @@ ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
 ffv_look:   db 0                ; ...of the look last told
 ffv_cset:   dw 0                ; the CGA's 3D8h and 3D9h owed to the sync (0: not)
 ffv_split:  dw 0
+ffv_tln:    dw 0                ; the table's lines on this card, and its rows
+ffv_trw:    dw 0
 ffv_ball0:  dw 0
 ffv_ball1:  dw 0
 ffv_bluro:  dw 0

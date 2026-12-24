@@ -365,7 +365,8 @@ def cost(card, steps=4096):
                 if n_ == "s1" and t0 is not None and kind == "free" and "f1" in at and at.get("ball", 0) > t0:
                     at["s0"] = t0
                     for k, a, b in SPANS:
-                        sub[k].append(at[b] - at[a])
+                        if a in at and b in at:   # (a move in one piece passes no "mv")
+                            sub[k].append(at[b] - at[a])
                 if n_ == "s0":
                     t0, kind, at = h["cycles"], "held", {}
                 elif n_ == "ball" and kind == "held":

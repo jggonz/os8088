@@ -25,6 +25,14 @@
 ;                  ([ffp_sb1], [ffp_sg1])
 ; =============================================================================
 
+%define FS_SOFT ffk_soft
+%define FS_NOSIDES ffk_nosides1
+%define FS_BAND ffk_band
+%define FS_BL ffk_bl
+%define FS_BH ffk_bh
+%define FS_R ffk_r
+%include "ffstep.inc"
+
 ; -----------------------------------------------------------------------------
 ; ffk_patches - the end of KSim.cell: cell SI, DI is free in the map. -> AL =
 ; the door's byte, or a standing chip's ([ffs_hitdrop] = which), or 0. ZF by
@@ -588,26 +596,7 @@ ffp_pc_hit:
 ; ball moved out by d along the normal when that is over 0. CX = r, [ffp_dx],
 ; [ffp_dy], [ffp_nx], [ffp_ny]
 ffk_off:
-    push cx
-    FP_DOT [ffp_dx], word [ffp_nx], [ffp_dy], word [ffp_ny]
-    call ffp_r14
-    pop cx
-    sub cx, ax
-    jle .r
-    mov byte [ffp_clean], 0
-    mov si, ffs_x
-    mov ax, [ffp_nx]
-    call .m
-    mov si, ffs_y
-    mov ax, [ffp_ny]
-.m:
-    imul cx
-    call ffp_r14
-    cwd
-    add [si], ax
-    adc [si + 2], dx
-.r:
-    ret
+    FS_OFF
 
 ; ffp_disc_hit - KSim.disc_hit(p, r, E_KICK, kick): BX = a pair of dwords, CX =
 ; r, DX = the kick. CF = 1: the ball was on it, and is put off it
@@ -668,16 +657,7 @@ ffp_ball_step:
     mov [ffp_m], ax
     jmp .mvq
 .szl:                           ; v -= shr(v, DRAG_SH), toward zero, both
-    mov cl, [ffq + FFQ_DRAG_SH]
-    mov ax, si
-    FP_SHRZ
-    sub si, ax
-    mov [ffs_vx], si
-    mov ax, di
-    FP_SHRZ
-    sub di, ax
-    FP_SIZE
-    mov [ffs_vy], di
+    FS_DRAG
     cmp ax, [ffq + FFQ_VMAX]
     ja .slim
     mov [ffp_m], ax
@@ -703,147 +683,8 @@ ffp_ball_step:
     mov [ffp_m], ax
     mov si, [ffs_vx]
     mov di, [ffs_vy]
-    ; --- 3. the move (FP_MFAST's way first), and a chip touched goes -----------
-.mv:
-..@ffp_t_mv:
-    cmp ax, [ffq + FFQ_SUB_V]
-    jg .two
-.mvq:
-    call ffp_mfastw
-    jc .m1
-    jmp .free
-.m1:
-    jz .m2
-    mov ax, [ffs_vx]
-    mov dx, [ffs_vy]
-    xor cl, cl
-    call ffp_move
-.m2:
-    call ffk_soft
-    jmp short .fl
-.two:
-    sar si, 1
-    sar di, 1
-    call ffp_mfast0
-    jnc .half
-    jz .h1
-    mov ax, [ffs_vx]
-    sar ax, 1
-    mov dx, [ffs_vy]
-    sar dx, 1
-    mov cl, 1
-    call ffp_move
-.h1:
-    call ffk_soft
-.half:                          ; the second half, on the velocity as the first
-    mov ax, [ffs_vx]            ; left it
-    mov si, ax
-    sar ax, 1
-    sub si, ax
-    mov ax, [ffs_vy]
-    mov di, ax
-    sar ax, 1
-    sub di, ax
-    push si
-    push di
-    call ffp_mfast1
-    pop dx
-    pop ax
-    jnc .fl
-    jz .h2
-    mov cl, 1
-    call ffp_move
-.h2:
-    call ffk_soft
-    ; --- 4. the flippers of the band the ball is in ------------------------------
-.fl:
-..@ffp_t_flip0:
-    mov al, [ffs_x + 3]
-    or al, [ffs_y + 3]
-    jz .free1
-    jmp .nband                  ; (off any flipper's box)
-.free:
-..@ffp_t_flip0f:
-.free1:
-    mov dx, [ffs_y + 1]         ; DX = its line, whole units
-    cmp dx, [ffk_bl]
-    jae .low
-    cmp dx, [ffp_fband + 2 * 8 + 2]
-    jbe .up
-    cmp dx, [ffp_fband + 3 * 8]
-    jb .nband
-    cmp dx, [ffp_fband + 3 * 8 + 2]
-    ja .nband
-    mov al, 2                   ; (the middle flipper's: 3)
-    mov bp, 3
-    mov si, ffp_fband + 3 * 8
-    jmp short .one
-.up:
-    cmp dx, [ffp_fband + 2 * 8]
-    jb .nband
-    mov al, 1                   ; the upper one's: 2
-    mov bp, 2
-    mov si, ffp_fband + 2 * 8
-.one:
-    cmp al, [ffk_band]
-    je .o1
-    push ax
-    call ffk_nosides1
-    pop ax
-    mov [ffk_band], al
-.o1:
-    mov cx, [ffs_x + 1]         ; its columns, before the call
-    cmp cx, [si + 4]
-    jb .oaway
-    cmp cx, [si + 6]
-    ja .oaway
-    mov si, bp
-    shl si, 1
-    call ffp_flipper_hitb       ; (its own test is the exact one)
-    jmp short .fdone
-.oaway:
-    cmp byte [ffp_fsz], 0       ; (no side to forget: the usual step writes
-    jne .fdone                  ; nothing)
-    shl bp, 1
-    mov word [ds:bp + ffs_fside], 0
-    mov byte [ffp_fsz], 1       ; (the band's only one)
-    jmp short .fdone
-.nband:
-    cmp byte [ffk_band], 0
-    je .fdone
-    call ffk_nosides1
-    jmp short .fdone
-.low:
-    cmp dx, [ffk_bh]            ; (under both boxes: no side of either's, as
-    ja .nband                   ; ffp_flipper_hitb's callers must know)
-    cmp byte [ffk_band], 3
-    je .l1
-    call ffk_nosides1
-    mov byte [ffk_band], 3
-.l1:
-    mov cx, [ffs_x + 1]
-    cmp cx, [ffp_fband + 6]     ; the left one's columns
-    ja .l2
-    cmp cx, [ffp_fband + 4]
-    jb .l2
-    xor si, si
-    call ffp_flipper_hitb
-    jmp short .l3
-.l2:
-    mov word [ffs_fside], 0
-.l3:
-    mov cx, [ffs_x + 1]         ; (it may have moved the ball)
-    cmp cx, [ffp_fband + 8 + 4]
-    jb .l4
-    cmp cx, [ffp_fband + 8 + 6]
-    ja .l4
-    mov si, 2
-    call ffp_flipper_hitb
-    jmp short .fdone
-.l4:
-    mov word [ffs_fside + 2], 0
-.fdone:
-..@ffp_t_flip1:
+    ; --- 3. the move, and a chip touched goes; 4. the flippers of the ball's band --
+    FS_MOVE
     ; --- 5. what the ball is over, and the round things that are only there -----
     cmp word [ffp_vdirty], 0100h ; THE USUAL STEP: the velocity as the limit
 ..@ffp_t_cl:                    ; (a mark of its own: the flags are kept)
@@ -872,39 +713,7 @@ ffp_ball_step:
     cmp al, FFKR_BUG
     ja .r
     jmp short .body
-.grid:                          ; AX = a regions' cell -> AL, its id
-    cmp ah, 150
-    jae .goff
-    mov bl, ah                  ; (row >> 1) x 80 + (column >> 1)
-    xor bh, bh
-    shl bx, 1
-    mov bx, [ffp_r160 + bx]
-    shr bx, 1
-    xor ah, ah
-    add bx, ax
-    mov es, [ffe_l + FFL_MAP1]
-    mov al, [es:bx + FFT_REGO]
-    ret
-.goff:
-    xor al, al
-    ret
-.cls:
-    cmp byte [ffp_clean], 0     ; (still where the move found it free)
-    je .look
-    mov ax, [ffp_ckey]
-.lfree:
-    mov [ffp_rkey], ax
-    call .grid
-    jmp short .have
-.look:
-    call ffp_look               ; (put off a face: a free cell of the floor's, and
-    jnc .lfree                  ; the pinch below is answered with it)
-    mov word [ffp_rkey], 0FFFEh
-    mov si, ffs_x
-    call ffp_at
-    call ffp_region
-.have:
-    mov [ffk_r], al
+    FS_CELLS 150
 .body:
     mov al, [ffk_r]
     cmp al, FFKR_PC

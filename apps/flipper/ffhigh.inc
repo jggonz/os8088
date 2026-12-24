@@ -114,6 +114,8 @@ ffn_end:
 
 ; ffn_wait - the letters are the next thing. Clobbers AX
 ffn_wait:
+    cmp word [ffth + FFTH_WORDS], 0 ; (a table whose displays say nothing yet has none
+    je ffn_none                 ; to ask for them on)
 %ifdef FF_TEST
     cmp byte [ffn_auto], 0      ; (the test engine: when its host says so)
     je ffn_none
@@ -122,9 +124,7 @@ ffn_wait:
     mov [ffn_t0], ax
     mov byte [ffn_new], 0
     mov byte [ffn_on], 2
-%ifdef FF_TEST
 ffn_none:
-%endif
     ret
 
 ; -----------------------------------------------------------------------------

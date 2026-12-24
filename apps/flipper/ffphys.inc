@@ -97,15 +97,17 @@ ffp_cxrow:
     inc di
 .r:
     mov [ffp_rowu], di          ; (the row before it is held to the grid)
-    cmp di, 300
+    FP_ROWS di
     jb .in
-    mov di, 299
+    mov di, [ffp_rows]
+    dec di
 .in:
     clc
     ret
 .far:
     mov word [ffp_rowu], 0FFFFh
-    mov di, 299
+    mov di, [ffp_rows]
+    dec di
     clc
     ret
 .out:
@@ -227,7 +229,7 @@ ffp_mhit:
     jb .r
     inc di
 .r:
-    cmp di, 300
+    FP_ROWS di
     jae .fail
     mov bx, [ffp_mst]
     mov ax, si
@@ -417,7 +419,7 @@ ffp_region:
     rcr ax, 1
     add bx, ax
     js .off
-    cmp bx, FFT_REGB
+    cmp bx, [ffp_regb]
     jae .off
     mov es, [ffe_l + FFL_MAP1]
     add bx, [ffth + FFTH_REGO]  ; (behind a table's second map, or alone)
@@ -1116,14 +1118,14 @@ ffp_flipper_hitb:
     FP_R14D
     push cx
     sub cx, dx                  ; CX = ty
-%macro FP_GRIP 0
+%macro FP_GRIP 1
     FP_ABS
     cmp ax, [ffp_grl]
     jae .exact2
     mov si, ax
     and si, [ffp_gr3]
     shl ax, 1
-    add ax, si
+%1  add ax, si                  ; (FRIC_N 1: sub, ffp_setup's)
     shl ax, 1                   ; AH = the shift's answer, AL = twice the rest
     cmp al, 12
     jb .exact2
@@ -1135,10 +1137,10 @@ ffp_flipper_hitb:
     sub ax, dx
 %endmacro
     mov ax, bx
-    FP_GRIP
+    FP_GRIP ..@ffp_grx:
     mov bx, ax
     mov ax, cx
-    FP_GRIP
+    FP_GRIP ..@ffp_gry:
     add sp, 4
     sub [ffs_vx], bx
     sub [ffs_vy], ax
@@ -1223,13 +1225,14 @@ ffp_flipper_hitb:
     neg ax
     ret
 .grip:                          ; AX = shr(AX x FRIC_N, 7), toward zero. FRIC_N is
-    or ax, ax                   ; 2 or 3 on every card and is an addition: a shift
+    or ax, ax                   ; 1, 2 or 3 and is an addition or less: a shift
     js .gneg                    ; of a word under 32,768 while |AX| is under
     cmp ax, [ffp_grl]           ; [ffp_grl] (ffp_setup: 0 for any other FRIC_N)
     jae .gmul
     mov dx, ax
     and dx, [ffp_gr3]
     shl ax, 1
+..@ffp_grz:
     add ax, dx
     shl ax, 1
     mov al, ah
@@ -1409,7 +1412,7 @@ ffp_look:
     jb .r
     inc di
 .r:
-    cmp di, 300
+    FP_ROWS di
     jae .no
     mov ax, [ffs_x + 1]
     cmp byte [ffs_x + 3], 0
@@ -1687,7 +1690,7 @@ ffp_take_free:
 ; under the grid. Clobbers AX, BX
 ffp_key:
     mov ax, [ffp_rowu]
-    cmp ax, 300
+    FP_ROWS ax
     jb .k
     mov ax, 0FFFFh
     jmp short .s
@@ -2001,8 +2004,16 @@ ffp_setup:
     mov cx, FFE_NFLMAX
     rep stosw
     mov ax, [ffq + FFQ_FRIC_N]  ; the grip's (.grip): FRIC_N 2 or 3 is an
-    dec ax                      ; addition, for a speed 3 x of which is a word
-    dec ax                      ; under 32,768
+    mov cl, 01h                 ; addition, for a speed 3 x of which is a word
+    dec ax                      ; under 32,768. 1 IS A SUBTRACTION, 2x - x: the
+    dec ax                      ; same code with its ADDs made SUBs, written here
+    jns .g1                     ; at every launch (FLIPPER-SPEC 110.1)
+    mov cl, 29h
+    mov ax, 1
+.g1:
+    mov [..@ffp_grx], cl
+    mov [..@ffp_gry], cl
+    mov [..@ffp_grz], cl
     xor dx, dx
     mov bx, dx
     cmp ax, 1
@@ -2035,16 +2046,41 @@ ffp_setup:
     mov ax, [ffq + FFQ_SUB_V]
 .v2:
     mov [ffp_vlim], ax
+    ; THE MAP'S ROWS are the table's height's, a row two lines (FLIPPER-SPEC 110):
+    ; written into the hot path's compares (FP_ROWS), and kept for the rest
+    mov bx, [ffe_l + FFL_HEAD]
+    mov ax, [bx + FFT_H]
+    shr ax, 1
+    cmp ax, FFE_MAXROW          ; (bytes off a disk)
+    jbe .hr
+    mov ax, FFE_MAXROW
+.hr:
+    mov [ffp_rows], ax
+    mov si, ffp_rwt
+    mov cx, FFP_NRW
+.hw:
+    mov bx, [si]
+    mov [bx], ax
+    inc si
+    inc si
+    loop .hw
+    mov cl, 3                   ; (the regions': a row of 80 for every two of these)
+    shl ax, cl
+    mov bx, ax
+    shl ax, 1
+    shl ax, 1
+    add ax, bx
+    mov [ffp_regb], ax
     ; the rows the gate's patch (1) and the drop bank (2) are on
     mov di, ffp_rowf
-    mov cx, 150
+    mov cx, FFE_MAXROW / 2
     xor ax, ax
     rep stosw
     mov bx, [ffo + FFO_GATE + FFH_CY0]
     mov cx, [ffo + FFO_GATE + FFH_CH]
     jcxz .rf2
 .rf1:
-    cmp bx, 300
+    cmp bx, [ffp_rows]
     jae .rf2
     or byte [ffp_rowf + bx], 1
     inc bx
@@ -2054,7 +2090,7 @@ ffp_setup:
 .rf3:
     cmp bx, [ffo + FFO_BANK + 6]
     jae .rt0
-    cmp bx, 300
+    cmp bx, [ffp_rows]
     jae .rt0
     or byte [ffp_rowf + bx], 2
     inc bx
@@ -2177,5 +2213,14 @@ ffp_grl:    dw 0                        ; .grip's: speeds an addition does for
 ffp_gr3:    dw 0                        ; FFFFh with FRIC_N 3
 ffp_vlim:   dw 0                        ; the usual speed's end
 ffp_mst:    dw 0                        ; ffp_mhit: where the move's start is kept
+ffp_rows:   dw 0                        ; the map's rows, and the regions grid's bytes
+ffp_regb:   dw 0
+FFP_NRW     equ ffp_nrw_
+ffp_rwt:                                ; where FP_ROWS' constants are
+%assign ffp_i_ 0
+%rep FFP_NRW
+    dw ..@ffp_rw_%[ffp_i_]
+%assign ffp_i_ ffp_i_ + 1
+%endrep
 ffp_fkeys:  db 0                        ; the flippers' keys at the last look
     align 2, db 0

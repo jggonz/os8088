@@ -88,6 +88,17 @@
 %%d:
 %endmacro
 ; -----------------------------------------------------------------------------
+; FP_ROWS - a row against the map's rows, which are the table's height's (FLIPPER-
+; SPEC 110): a constant, for the hot path, that ffp_setup writes into the place this
+; notes. The number here is Event Horizon's
+; -----------------------------------------------------------------------------
+%assign ffp_nrw_ 0
+%macro FP_ROWS 1
+    cmp %1, strict word 300
+..@ffp_rw_%[ffp_nrw_] equ $ - 2
+ %assign ffp_nrw_ ffp_nrw_ + 1
+%endmacro
+; -----------------------------------------------------------------------------
 ; FP_MFAST - THE MOVE'S USUAL CASE, in registers: SI = dx, DI = dy, the floor
 ; (level 0). The ball goes to the new place and CF = 0 when that place is a
 ; FREE cell that neither the plunger gate's patch nor the drop bank can be on;
@@ -123,7 +134,7 @@
     jb %%r
     inc di
 %%r:
-    cmp di, 300
+    FP_ROWS di
     jae %%by
     mov ax, si
     cwd

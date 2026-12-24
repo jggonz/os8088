@@ -1257,16 +1257,18 @@ ff_band:
     inc byte [ff_nband]
     mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
     add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
-    cmp ax, 600                 ; its last line at the glass's foot - the
-    ja .no                      ; fourth leaves the view the game starts on
+    mov es, [ff_eds]            ; its last line at the glass's foot - the
+    mov bx, [ff_ehead]          ; fourth, which ends at the table's height,
+    cmp ax, [es:bx + FFT_H]     ; leaves the view the game starts on
+    ja .no
     sub ax, 200
     jnc .peek
     xor ax, ax
 .peek:
     FF_VCALL FFV_PEEK
+.no:
     push ds
     pop es
-.no:
     clc
     ret
 
