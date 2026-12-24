@@ -15,6 +15,9 @@ place where that file left a choice and the model made one.
 | `ktrace.py`, `ktrace.js` | make and check: 160,000 steps (two of 60,000 at 140 a second, 20,000 each at 120 and 100), 28 integers and the events after every step, identical. Between them every event of DESIGN 6 occurs; the recorder refuses if not |
 | `kchecks.py` | the proof: writes `kchecks.txt` and `kcheck-*.png`. About three minutes on 4 cores |
 
+[TUNING.md](TUNING.md) is a round of possible changes to the layout, none of them taken; `ktune.py` and `ktune.js`
+play any layout about a hundred times faster than `kchecks.py`.
+
 After moving anything in `klayout.py`: `ktable.py`, `kchecks.py`, then
 `ktrace.py --find` (a trace's games are other games whenever a wall moves) and
 `ktrace.py && node ktrace.js`.

@@ -58,7 +58,7 @@ if __name__ == "__main__":
       fs.mkdirSync(dir, {recursive: true});
       const png = await p.evaluate(() => {                 // the table alone, a dot a pixel, every card in
         const g = k640.game, c = document.createElement("canvas"), x = c.getContext("2d");
-        k640.start(false); g.run(0.05, 0); [0, 1, 2, 3, 4].forEach(i => g.setCard(i, 3)); g.S.state = 1; for (let i = 0; i < 90; i++) g.run(1 / 60, 0);
+        k640.start(false); g.run(0.05, 0); [0, 1, 2, 3, 4].forEach(i => g.setCard(i, 3)); g.S.state = 1; g.render(); for (let i = 0; i < 90; i++) g.run(1 / 60, 0);
         c.width = 320; c.height = 600;
         const im = x.createImageData(320, 600);
         g.render(); g.paint(new Uint32Array(im.data.buffer)); x.putImageData(im, 0, 0);

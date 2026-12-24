@@ -24,26 +24,26 @@ would save it. Two players:
 And a sweep that plays no game: 64 ways to bring the ball to each bottom
 flipper, a flip at every step, about 5,000 shots a flipper.
 
-| the table as it is, at 140 / 120 / 100 steps a second | 640K | Event Horizon |
+| | 640K as it is | Event Horizon |
 |---|---|---|
 | the opening between the resting bottom flippers, for a ball of 16 | 27.2 | 19.2 |
-| the sweep, all rates: comes straight down between them, left flipper's shots, right's | 5.1%, 8.9% | 3.1%, 3.7% |
-| the sweep: no key saves it, or one does for under 150 ms | 2.8%, 0.9% | 0.7%, 0.3% |
-| the careful player's balls lost in the middle, a minute | 0.13 / 0.18 / 0.27 | 0.06 / 0.05 / 0.05 |
+| the sweep: comes straight down between them, of the left flipper's shots and the right's | 5.1%, 8.9% | 3.1%, 3.7% |
+| the sweep: a key saves it for under 150 ms, or never | 2.8%, 0.9% | 0.7%, 0.3% |
+| the careful player's balls lost in the middle, a minute, at 140 / 120 / 100 steps a second | 0.13 / 0.18 / 0.25 | 0.04 / 0.04 / 0.09 |
 
 **So the owner is right.** The hole is 8 wider, and a player who misses nothing
-loses three to five times as many balls down the middle as on Event Horizon.
-On that table such a player loses balls in the outlanes, not in the middle.
+loses three to five times as many balls down the middle as on Event Horizon,
+where it loses them in the outlanes.
 
 **What sends the ball back.** Of 1,000 balls the script sends up, the lip (the
 processor's drawn out corner) brings back 76. Only the bug brings back as many.
-But only 5 of those 76 go straight through the gap. The bug sends 14 through,
-a ball that struck nothing 9, the memory chips 9, the tray 8. So the lip is
+But only 6 of those 76 go straight through the gap. The bug sends 14 through,
+a ball that struck nothing 9, the tray 9, the memory chips 8. So the lip is
 what one sees, and **the width of the gap is what loses the ball**. The board's
-foot and TURBO's duct are small: 4 and under 1.
+foot sends 4 and TURBO's duct under 1.
 
-Of the balls the script loses, about 3 in 10 are such balls: sent up, and lost
-on the way back with no flipper between.
+A third of the balls the script loses in the middle are such balls: sent up,
+and lost on the way back with no flipper between.
 
 `python3 kchecks.py up` prints these figures for the table as it stands, beside
 Event Horizon's, and fails if the sweep gets worse than it is now.
@@ -54,78 +54,126 @@ Event Horizon's, and fails if the sweep gets worse than it is now.
 |---|---|---|
 | **A** | bottom flippers 2 nearer each side: 23.2 between them | half way |
 | **A2** | 4 nearer each side: 19.2 | Event Horizon's own; not with A |
-| **B** | the processor 8 to the right, and the lip gone | |
-| **C** | the loading tray 10 shorter; the speaker 12 across the radius, not 15, and 5 left and 6 down | |
+| **B** | the processor 9 to the right, and the lip gone; the memory board's foot 2 lines lower | |
+| **C** | the loading tray 10 shorter; the speaker 12 in radius, not 15, and 5 left and 6 lines down | |
 | **D** | a red rubber pointing stick on the keyboard, under the middle of the gap | an extra |
 | **E** | RETRY: a ball that falls between the flippers and touches neither is served again, once a ball | an extra, and **a rule, not a layout** |
 
-![A](tuning/a.png)
+![A and A2](tuning/a.png)
 ![B](tuning/b.png)
 ![C](tuning/c.png)
 ![D](tuning/d.png)
 
 ### The figures
 
-All three rates together, unless three are given (140 / 120 / 100).
+One figure is all three rates together; three are 140 / 120 / 100.
 
-@@TABLE@@
+| | straight down, the sweep: left / right % | the script: a ball, median s | it loses a minute | the careful player loses a minute | falls down the channel no key saves, % (limit 2.5) | shortest bus drop, ms |
+|---|---|---|---|---|---|---|
+| now | 5.1 / 8.9 | 90 / 108 / 61 | 0.48 | 0.20 (0.14 / 0.18 / 0.27) | 0.9 / 0.5 / 2.0 | 457 / 450 / 260 |
+| A | 4.2 / 5.7 | 151 / 170 / 137 | 0.25 | 0.09 (0.05 / 0.06 / 0.15) | 0.9 / 0.5 / 0.7 | 471 / 483 / 400 |
+| A2 | 2.5 / 3.1 | 308 / 265 / 164 | 0.17 | 0.05 (0.01 / 0.04 / 0.10) | 0.5 / 0.4 / 0.6 | 671 / 583 / 440 |
+| B | 5.3 / 9.3 | 67 / 63 / 41 | 0.75 | 0.35 (0.26 / 0.19 / 0.60) | 3.2 / 4.0 / 4.6 | 371 / 600 / 240 |
+| C | 5.3 / 10.8 | 66 / 83 / 66 | 0.52 | 0.16 (0.13 / 0.16 / 0.19) | 2.8 / 2.7 / 1.8 | 457 / 450 / 260 |
+| D | 3.1 / 6.8 | 92 / 136 / 71 | 0.43 | 0.12 (0.09 / 0.09 / 0.18) | 0.7 / 0.2 / 1.0 | 457 / 450 / 260 |
+| E | 5.1 / 8.9 | 85 / 110 / 63 | 0.47 | 0.20 (0.14 / 0.20 / 0.26) | 0.9 / 0.5 / 2.0 | 457 / 450 / 260 |
+| A+B | 4.2 / 5.9 | 104 / 119 / 88 | 0.43 | 0.14 (0.09 / 0.11 / 0.22) | 2.5 / 2.8 / 2.6 | 500 / 633 / 460 |
+| A+C | 4.2 / 7.6 | 119 / 120 / 92 | 0.34 | 0.11 (0.08 / 0.12 / 0.12) | 3.1 / 2.1 / 1.2 | 471 / 483 / 400 |
+| A2+B | 3.0 / 3.1 | 218 / 223 / 103 | 0.24 | 0.08 (0.03 / 0.07 / 0.14) | 1.1 / 1.0 / 2.2 | 514 / 750 / 480 |
+| A2+C | 2.6 / 4.4 | 207 / 250 / 175 | 0.18 | 0.05 (0.02 / 0.03 / 0.10) | 1.5 / 2.2 / 0.8 | 671 / 583 / 440 |
+| A+B+C | 4.2 / 7.7 | 94 / 91 / 81 | 0.47 | 0.14 (0.11 / 0.11 / 0.20) | 3.3 / 3.2 / 2.6 | 500 / 633 / 460 |
+| **A2+B+C** | 3.1 / 4.3 | 174 / 212 / 108 | 0.28 | 0.10 (0.04 / 0.07 / 0.18) | 1.1 / 1.1 / 1.9 | 514 / 750 / 480 |
+| A2+B+D | 1.8 / 2.4 | 214 / 215 / 103 | 0.25 | 0.06 (0.02 / 0.05 / 0.11) | 0.7 / 0.5 / 0.8 | 886 / 933 / 580 |
+| A2+B+C+D | 1.8 / 3.4 | 176 / 217 / 103 | 0.28 | 0.06 (0.02 / 0.03 / 0.12) | - | 886 / 933 / 580 |
+| A2+B+C+E | 3.1 / 4.3 | 174 / 198 / 108 | 0.28 | 0.09 (0.04 / 0.07 / 0.18) | 1.1 / 1.1 / 1.9 | 514 / 750 / 480 |
+| Event Horizon | 3.1 / 3.7 | 125 / 55 / 121 | 0.51 | 0.24 (0.22 / 0.22 / 0.30) | - | - |
 
-**How far to trust them.** Each line is 60 to 160 games a rate; the careful
+What a minute of play has, the script and the careful player, and what the shots reach:
+
+| | disks read | chips | processor struck | slots from below | speaker | capacitors | of the right flipper's flips, reach the chips | the middle's |
+|---|---|---|---|---|---|---|---|---|
+| now | 1.3 / 1.9 | 3.9 / 3.7 | 2.2 / 2.6 | 3.4 / 3.3 | 4.3 / 4.9 | 2.6 / 2.9 | 28% | 13% |
+| A | 1.7 / 2.1 | 4.5 / 3.8 | 2.2 / 2.4 | 3.2 / 3.4 | 4.8 / 4.9 | 2.6 / 2.9 | 27% | 13% |
+| A2 | 1.5 / 2.0 | 4.2 / 3.5 | 2.2 / 2.4 | 3.2 / 3.4 | 4.8 / 4.8 | 2.5 / 2.8 | 27% | 13% |
+| B | 1.3 / 1.8 | 4.4 / 4.2 | 2.1 / 2.1 | 3.9 / 4.0 | 2.6 / 3.0 | 3.3 / 3.5 | 26% | 19% |
+| C | 1.3 / 1.9 | 4.2 / 4.1 | 2.2 / 2.3 | 3.1 / 3.5 | 3.5 / 4.3 | 2.6 / 2.9 | 35% | 15% |
+| D | 1.3 / 2.0 | 3.8 / 3.6 | 2.3 / 2.6 | 3.3 / 3.3 | 4.3 / 5.0 | 2.6 / 2.8 | 28% | 13% |
+| A+B | 1.5 / 2.0 | 4.5 / 4.0 | 2.1 / 2.2 | 3.7 / 3.8 | 2.8 / 3.3 | 3.2 / 3.6 | 25% | 19% |
+| A+C | 1.4 / 2.1 | 4.5 / 4.2 | 2.2 / 2.3 | 3.0 / 3.3 | 3.9 / 4.4 | 2.7 / 2.8 | 32% | 15% |
+| A2+B | 1.6 / 1.9 | 4.4 / 3.6 | 2.1 / 2.2 | 3.6 / 4.0 | 3.4 / 3.4 | 3.0 / 3.6 | 25% | 19% |
+| A2+C | 1.5 / 2.1 | 4.4 / 4.0 | 2.2 / 2.2 | 3.1 / 3.3 | 4.2 / 4.4 | 2.4 / 2.7 | 33% | 15% |
+| A+B+C | 1.4 / 2.0 | 4.8 / 4.4 | 2.1 / 2.2 | 3.7 / 3.9 | 2.3 / 2.8 | 3.0 / 3.3 | 31% | 21% |
+| **A2+B+C** | 1.5 / 1.9 | 4.6 / 4.4 | 2.1 / 2.2 | 3.6 / 3.8 | 2.8 / 2.9 | 2.9 / 3.6 | 31% | 21% |
+| A2+B+D | 1.6 / 1.9 | 4.4 / 3.7 | 2.1 / 2.3 | 3.6 / 3.9 | 3.4 / 3.5 | 2.9 / 3.5 | 25% | 19% |
+| A2+B+C+D | 1.5 / 1.9 | 4.7 / 4.5 | 2.1 / 2.1 | 3.5 / 3.8 | 2.8 / 3.0 | 2.9 / 3.4 | 31% | 21% |
+
+**How far to trust them.** Each line is 60 to 120 games a rate. The careful
 player's losses are good to about 15%, the script's to about 10%. The script
-flips at whatever comes. It says nothing about fun, and its long balls are not
+flips at whatever comes: it says nothing about fun, and its long balls are not
 a person's. The careful player is better than any person. Compare the lines
-with each other, and do not read one as a forecast. At 120 Event Horizon's script
-is caught in one repeating shot, so that line's 55 s is not that table's.
+with each other, and do not read one as a forecast. At 120 Event Horizon's
+script is caught in one repeating shot, so its 55 s is not that table's.
 
-No ball stood still, went through a wall or got out in 900 hours of this, and
-no ball let go from the bus and left alone ends in the left lane.
+In 930 hours of this no ball stood still or went through a wall, and no
+ball let go from the bus and left alone ends in the left lane.
+
+The limit on falls was 2.0% of some 460 balls. Counted over 4,400 the table as it
+is has 2.05% at 100, so `kchecks.py` now counts that many and the limit is 2.5.
 
 ## 3. One by one
 
-**A and A2 do what was asked.** They are the only change that does it alone:
-the sweep's straight falls halve or better, and the careful player's losses go
-from 0.20 a minute to 0.09 (A) and 0.05 (A2), which is Event Horizon's.
+**A and A2 do what was asked.** They are the only change that does it alone.
+The careful player's losses go from 0.20 a minute to 0.09 (A) and 0.05 (A2);
+A2's sweep is Event Horizon's.
 
-- **Hubs moved in, not longer flippers.** Both were tried at the same opening.
-  They save as many balls. Longer ones let more of the left flipper's shots
+- **Hubs moved in, not longer flippers.** Both were tried at the same opening,
+  and save as many balls. But longer ones let more of the left flipper's shots
   through (4.1% against 2.5%), and on a CGA their pictures run into the ball
   save's light. Moved hubs are the same sprites: no byte, no clock.
-- What it costs in shots: the left flipper reaches the chips a little less (12%
-  of flips, not 14). The rest are as they were. The inlane and the slide's end
-  follow by themselves.
-- Risk: the table gets easier. With A2 alone the script's ball is 308 s at 140.
+- The left flipper reaches the chips a little less (12% of flips, not 14); the
+  other shots are as they were. The inlane and the slide's end follow.
+- Risk: the table gets easier. With A2 alone the script's ball is 308 s at 140,
+  and the lip still throws balls back, only now a flipper reaches them.
 
-**B alone is a bad idea.** The lip was there because a third of the balls down
-the channel died in the middle. Taken off with the processor where it is, the
-script's ball falls to 31 s. With the processor 8 to the right it is no longer
-needed: the five bus drops leave at least 400 ms to save them, more than now.
-But by itself B loses a third more balls (0.65 a minute, not 0.48), because the
-lip also turned good balls away from the gap. With A2 it costs almost nothing, and what it buys is real:
+**B alone is a bad idea; with A2 it is a good one.** The lip was there because
+balls from the top died in the middle. Take it off and leave the processor
+where it is, and the script's ball is 31 s. With the processor 9 to the right
+the bus's drops can be saved again. But alone it loses half as many balls again
+(0.75 a minute, not 0.48), and 3 to 5% of the balls down the channel
+cannot be saved, where the limit is 2.5%. A (half way) does not mend that: 2.5 to
+2.8%. A2 does: 1.1, 1.1 and 1.9% at 140, 120 and 100, against 0.9, 0.5 and 2.0
+today. What it buys then:
 
 - nothing comes back off the lip, because there is none;
-- the middle flipper gets under where it stood: its flips that reach the chips
-  go from 13% to 22%, and the left flipper's to the capacitors from 5% to 11%;
-- the captive ball is struck as before (the middle flipper's window is a little
-  wider), so no flipper had to move, and the processor did not have to go up.
+- the middle flipper gets under where it stood: 19% of its flips reach the
+  chips, not 13%, and 14% of the left flipper's the capacitors, not 5%;
+- the captive ball is struck about as often, so no flipper had to move and the
+  processor did not have to go up;
+- the ball is not as long as with A2 alone.
 
-8 is not a round guess. At 6 and at 12 one of the bus's drops is lost straight
-down. Moving the processor with its lip on does nothing for the complaint.
+What it costs: the left flipper's own shots at the chips and the processor are
+harder (section 4). Nine is not a round guess: at 6 and 12 one of the bus's
+drops falls too straight, at 8 the balls down the channel are over the limit.
+Moving the processor with its lip on did nothing for the complaint.
 
-**C works, a little.** Of the right flipper's flips 35% reach the chips, not
-28%; of the middle's 15%, not 13. The drive is read as often. The tray's length
-is most of it. It has no bearing on the middle.
+**C works, and has a price.** 35% of the right flipper's flips reach the chips,
+not 28%, and 15% of the middle's, not 13. The drive is read as often. The
+tray's length is most of it.
 
-- The speaker is struck less, 3.5 a minute and not 4.3; with B 2.7.
+- The bigger speaker turned some falling balls away from the gap. With C alone
+  2.8% of the balls down the channel cannot be saved, over the limit, so C wants
+  A2 beside it.
+- The speaker is struck less, 3.5 a minute and not 4.3; with B 2.8.
 
 **D is worth a try, no more.** A ball straight down the middle strikes the stick
-and may bounce back over the flippers. It cuts the left flipper's hopeless
-returns from 2.8% to 0.8%, and with A2 and B the careful player's losses from
-0.08 to 0.04. The script hardly notices. It moves the words on the bar apart.
+and may bounce back over the flippers. Alone it cuts the left flipper's hopeless
+returns from 2.8% to 0.8%; with A2+B+C the careful player's losses from 0.10 to
+0.06. The script hardly notices. It parts the words on the bar.
 
-**E changes little beside A2.** On the table as it is it saves a ball in five or
-six and the script's ball is a tenth to a third longer. With A2 so few balls
-fall untouched that it does nothing. It is the only one with code: about 40
-bytes in 640K's rules, not written.
+**E is not needed beside A2.** On the table as it is it saves one lost ball in
+five, and a ball lasts a tenth to two fifths longer. With A2+B+C it saved two
+balls in 600. It is the only one that needs code, and the model and the
+assembly have not got it: it is laid over the model for the page alone.
 
 ## 4. Recommended: A2+B+C
 
@@ -133,53 +181,81 @@ bytes in 640K's rules, not written.
 
 | | now | A2+B+C |
 |---|---|---|
-| straight through, left and right | 5.1%, 8.9% | 2.9%, 4.4% |
-| the careful player's losses a minute | 0.14 / 0.18 / 0.27 | 0.05 / 0.04 / 0.13 |
+| straight through, left and right | 5.1%, 8.9% | 3.1%, 4.3% |
+| the careful player's losses in the middle, a minute | 0.13 / 0.18 / 0.25 | 0.04 / 0.07 / 0.18 |
 | back off the lip, of 1,000 | 76 | 0 |
-| flips that reach the chips: right, middle | 28%, 13% | 32%, 24% |
-| the shortest bus drop, ms | 457 / 450 / 260 | 514 / 583 / 480 |
-| the script's ball, median, s | 90 / 108 / 61 | 196 / 174 / 135 |
+| flips that reach the chips: right, middle | 28%, 13% | 31%, 21% |
+| the shortest bus drop, ms | 457 / 450 / 260 | 514 / 750 / 480 |
+| the script's ball, median, s | 90 / 108 / 61 | 174 / 212 / 108 |
 
-**The ball is twice as long, and that is the price.** The complaint is most of
-why 640K's ball was short: it has one lane, whose switch the bug relights, so
-nearly every ball is lost in the middle. Close the middle to Event Horizon's
-width and the script outlasts Event Horizon's 125 s. Its score is about four
-times as high, and it fits all fifteen cards in most games.
+**The ball is nearly twice as long, and that is the price.** The middle is
+nearly the only way to lose a ball here: there is one lane, and the bug relights
+its switch. Close the middle to Event Horizon's width and the script outlasts
+that table's 125 s at 140. Its score is three to four
+times as high (1.4 million, not 385,000, in the middle game), and it fits all fifteen cards in 89 games of 100, not 58.
 
-**If it plays too easy, A+B+C** (the gap half way): the script's ball is 114 /
-118 / 75 s, near today's; the lip is gone and the memory is as open. But it
-cures a third of the complaint, not two thirds.
-**If only one is wanted, A.**
+**The other candidate is A2+C, with the lip kept.** By the figures it is the
+safest: the careful player loses 0.05 a minute, not 0.10. But the ball is longer
+still (207 / 250 / 175 s), the lip goes on throwing balls back at the flippers,
+and the middle flipper does not get its shot at the memory.
 
-@@WINDOWS@@
+**If it plays too easy, A+C**, the gap half way: 119 / 120 / 92 s, near today's.
+A little over the limit for falls at 140 (3.1%). **If only one is wanted, A2 or A.**
+
+**The shots' windows**, ms from a cradle, at 140 / 120 / 100. The upper flipper's
+are as they were.
+
+| shot | from | now | A2+B+C |
+|---|---|---|---|
+| the chips | right | 107 / 75 / 100 | 129 / 75 / 120 |
+| | middle | 50 / 50 / 50 | 64 / 75 / 70 |
+| | left | 79 / 125 / 20 | **36 / 75 / 10** |
+| the processor | middle | 207 / 142 / 170 | 164 / 167 / 320 |
+| | left | 64 / 75 / 80 | **29 / 67 / 70** |
+| the drive | right | 71 / 58 / 40 | 64 / 67 / 50 |
+| the way back up | left | 64 / 25 / 50 | 43 / 75 / 60 |
+| | right | 57 / 92 / 20 | 36 / 83 / 10 |
+| the capacitors | left | 50 / 33 / 40 | 71 / 50 / 70 |
+
+So the left flipper gives up some of the memory and the processor and gains the
+capacitors, and the middle one is the flipper for both. At 100 steps a second
+(a Hercules) the left's chips and the right's way up are one step wide.
+
+All of `kchecks.py`'s hard checks pass on A2+B+C: nothing stuck, through a wall
+or out in 200 hours, every gap 20 or more, no drop in the left lane.
 
 ### On the 8088
 
-Built and run for A2+B+C (`make build/640k-360.img` with it taken):
+Built and run for A2+B+C:
 
 | | now | A2+B+C |
 |---|---|---|
 | the 360KB disk, clusters of 354 | 317 | 317 |
-| 640K's code, and the room in the engine's segment | 15,516 bytes | the same: no line of it changed |
-| a flip on a VGA (86Box): late frames of 144, the clock | 1, 1.00 | 2, 1.00 |
-| a flip on a CGA (MartyPC) | 16, 0.99 | 12, 0.98 |
-| a flip on a Hercules (MartyPC) | 22, 0.96 | 13, 0.98 |
+| 640K's code, and the room in the engine's segment | 15,980 bytes | the same: not a line of it changed |
+| flips on a VGA (86Box): late frames of 144, the clock in the mean | 0, 1.00 | 1, 1.00 |
+| on a CGA (MartyPC) | 13, 0.98 | 11, 0.98 |
+| on a Hercules (MartyPC) | 19, 0.97 | 12, 0.98 |
 
-- The model and the assembly agree at every step on all three cards: 60,000
-  steps on the VGA, 20,000 each on the CGA and the Hercules.
-- Seen on all three, top to bottom: the picture is whole.
-- D is a wall, a picture and the bar's poses: no code either. Its disk was not built.
+- The assembly and the model agree at every step: 60,000 on the VGA, 20,000 each
+  on the CGA and the Hercules.
+- Looked at on all three, top to bottom:
+
+![the engine on the three cards](tuning/engine.png)
+
+- D is a wall, a picture and the bar's poses, so it needs no code either. A disk
+  with it was not built.
 
 ## 5. To take one
 
 1. In `klayout.py`: `TAKEN = "A2+B+C"` (or `"A"`, `"A+C"` and so on).
 2. The rebuild chain: `ktable.py`, `kchecks.py`, `ktrace.py --find` (new `SEEDS`
-   in `ktrace.py` and `tests/flipper/ffk2.py`; for A2+B+C, 97 and 116),
+   in `ktrace.py` and `tests/flipper/ffk2.py`; for A2+B+C, 8 and 60),
    `ktrace.py && node ktrace.js`, `kart.py`, `kcards.py`, `kprops.py`,
    `python3 page/mkpage.py && node page/kwebcheck.js`.
-3. `MODEL.md` section 5 and `KART.md` name the lip; with B those lines go.
-4. E as well: `ffk640r.inc`'s `.drain` and `ffk640.inc`'s lower band need the
-   rule, or `ffk2.py` will say so.
+3. `MODEL.md` 4 and 5, `DESIGN.md` 2 and `KART.md` speak of the lip, the tray and
+   the speaker: with B or C those lines change.
+4. E first needs `page/kretry.js`'s rule in `ksim.py`, `ksim.js` and the
+   assembly's rules. `ktable.py` refuses it until then.
 
 The page: `python3 ktunebuild.py WORK && python3 page/mktune.py WORK && node page/ktunecheck.js`.
 A layout tried by hand: `python3 ktune.py DIR now '{"tray_r": 1.5}'`, then `node ktune.js DIR sweep`.
@@ -187,10 +263,8 @@ A layout tried by hand: `python3 ktune.py DIR now '{"tray_r": 1.5}'`, then `node
 ## 6. Tried and dropped
 
 - **The processor moved with its lip**, by 4, 6 and 8: no fewer balls straight down.
-- **The lip made longer, lower or steeper:** more balls back off it (72 of 1,000
-  of the left's shots, not 49), as many lost.
-- **The lip gone and the processor left alone:** the bus's TURBO drop is lost
-  untouched, and the script's ball is 31 s.
+- **The lip made lower:** more balls back off it (72 of 1,000 of the left's
+  shots, not 49), as many lost. **Shorter or steeper:** no better.
 - **Longer flippers**, section 3.
-- **The speaker lowered at its full size:** it stands on the DMA chip and the
-  drive's panel, and gives half of what C does.
+- **The speaker lowered at its full size:** half of what C does, and it stands on
+  the DMA chip and the drive's panel.

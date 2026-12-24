@@ -100,9 +100,28 @@ flipper and knows nothing of shots; on the bus it goes for the lit slot 60 times
     140 a second:  459 falls: no key saves it for 60 ms 0.2%; hands off it meets no bottom flipper 7%; 396 units a second at the flippers (90th 462); of 75 balls lost, 1 came straight from there
     120 a second:  491 falls: no key saves it for 60 ms 0.6%; hands off it meets no bottom flipper 4%; 393 units a second at the flippers (90th 450); of 56 balls lost, 0 came straight from there
     100 a second:  440 falls: no key saves it for 60 ms 1.4%; hands off it meets no bottom flipper 9%; 408 units a second at the flippers (90th 515); of 88 balls lost, 0 came straight from there
+    the same by ktune.js over 320 games, 140 a second: 4733 falls: no key saves it for 60 ms 0.9% (limit 2.5)
+    the same by ktune.js over 320 games, 120 a second: 4993 falls: no key saves it for 60 ms 0.5% (limit 2.5)
+    the same by ktune.js over 320 games, 100 a second: 4447 falls: no key saves it for 60 ms 2.0% (limit 2.5)
     Event Horizon, for a bar, past line 400:  932 falls: no key saves it for 60 ms 0.0%; hands off it meets no bottom flipper 6%; 328 units a second at the flippers (90th 563)
       its worst column, x 140 to 160:   98 falls: no key saves it for 60 ms 0.0%; hands off it meets no bottom flipper 17%; 327 units a second at the flippers (90th 611)
 (k) THE SWITCH: a ball in the outlane, 140 a second: out on the table 0.18 s after it is struck; 120 a second: out on the table 0.20 s after it is struck; 100 a second: out on the table 0.20 s after it is struck
+
+(u) SENT UP AND STRAIGHT BACK. Of the strokes of a bottom flipper that send the ball up: how many bring it back with no
+    flipper between; straight through the gap if nothing is done; and with under 150 ms in all in which a key saves it.
+    (ktune.js plays this; its first games end as this file's: yes)
+    640K          140: every flip there is, 64 feeds a flipper: left back 30%, straight 4.9%, under 150 ms 2.8%; right 55%, 7.8%, 0.7%.
+         in scripted play, 2088 strokes: 60%, 9.5%, 2.7%; 33 of 100 balls lost came so. Straight down, mostly off: bug 37, nothing 27, tray 26, chip 21, board foot 18, drive foot 14
+    640K          120: every flip there is, 64 feeds a flipper: left back 32%, straight 6.3%, under 150 ms 4.0%; right 50%, 9.0%, 0.5%.
+         in scripted play, 2734 strokes: 47%, 6.0%, 1.7%; 37 of 100 balls lost came so. Straight down, mostly off: bug 34, chip 18, tray 16, nothing 15, leg 10, slide 10
+    640K          100: every flip there is, 64 feeds a flipper: left back 25%, straight 4.1%, under 150 ms 1.5%; right 52%, 10.4%, 1.7%.
+         in scripted play, 1490 strokes: 55%, 10.5%, 2.6%; 35 of 102 balls lost came so. Straight down, mostly off: bug 27, chip 17, speaker 15, leg 11, case left 11, cpu left side 9
+    Event Horizon 140: every flip there is, 64 feeds a flipper: left back 34%, straight 2.9%, under 150 ms 0.4%; right 59%, 3.3%, 0.4%.
+         in scripted play, 3830 strokes: 70%, 5.3%, 1.4%; 0 of 102 balls lost came so. Straight down, mostly off: nothing 134, x80 y350 13, x240 y450 9, x240 y150 5, x0 y150 5, x40 y450 3
+    Event Horizon 120: every flip there is, 64 feeds a flipper: left back 34%, straight 2.7%, under 150 ms 0.6%; right 60%, 4.1%, 0.1%.
+         in scripted play, 1473 strokes: 59%, 15.4%, 12.2%; 0 of 102 balls lost came so. Straight down, mostly off: nothing 197, x80 y350 5, x0 y200 3, moon 3, x0 y450 3, x0 y400 2
+    Event Horizon 100: every flip there is, 64 feeds a flipper: left back 34%, straight 3.9%, under 150 ms 1.1%; right 56%, 3.8%, 0.3%.
+         in scripted play, 3962 strokes: 63%, 3.8%, 1.2%; 16 of 102 balls lost came so. Straight down, mostly off: nothing 56, x200 y0 23, moon 9, x0 y150 8, drop 7, x80 y350 6
 
 (i) INTEGERS: 1548247 steps with every product inside 32 bits and every state word and constant inside 16
 (j) WHAT A LOOSE BALL'S STEP ENTERS, % of steps (every other step pays the one compare in front of it): a flipper's
