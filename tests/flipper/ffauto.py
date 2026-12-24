@@ -77,6 +77,7 @@ class Window(ffhs.Run):
             if self.m.read(self.at("ffw_page"), 1)[0]:
                 break
             self.m.run(); M.guest_sleep(self.m, 1); self.m.pause()
+        self.m.run(); M.guest_sleep(self.m, 0.5); self.m.pause()     # (the page's word is written before its boxes')
         return self.m.read(self.at("ffw_cball") + ON, 1)[0]
 
 
