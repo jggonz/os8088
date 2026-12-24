@@ -53,11 +53,19 @@
 ; [ffv_cov]'s first bytes on the disk, and the last thing FFV_INIT does is to unpack the
 ; map over them (ffv_covered). A module is fetched for each launch, so nobody
 ; misses them
+; ...AND ITS LAST BYTES ARE WHAT RUNS A PALETTE BY STATE (ffvpal.inc; between FFV_STATE
+; and FFV_STAY), for a table that has one has no cover: FFV_INIT sees to it. Help's part
+; of the room (FFCOV_HROOM) ends before them
 section .once follows=.text align=1
 ffv_cov:
+section .state follows=.once align=1
+ffv_state:
 section .text
 %macro FFV_ONCE 0
 section .once
+%endmacro
+%macro FFV_STATE 0
+section .state
 %endmacro
 %macro FFV_STAY 0
 section .text
@@ -87,7 +95,7 @@ FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
-FFCOV_HROOM equ FFCOV_ROOM      ; ...and what of it is help's
+FFCOV_HROOM equ (FFCOV_ROOM - FFV_STSIZE) / 16 * 16 ; ...and what of it is help's
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
@@ -2694,7 +2702,12 @@ ffv_v_pal:
     jmp .out
 .look:
     mov [ffv_peng], es
+    cmp word [ffv_zbk], 0
+    jne .ends
     call ffv_pset
+    jmp .out
+.ends:
+    call ffv_zset
     jmp .out
 .told:
     call ffv_cycset
@@ -3195,7 +3208,7 @@ ffv_pal:    times 768 db 0
     FFCOV_VARS
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
     align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
-; ...and last, the cover's fine map: FFV_INIT, then 0
+; ...and last, the cover's fine map: FFV_INIT, 0, the palette by state
     FFV_ONCE
 FFV_NAT     equ ffv_nat_
 ffv_att:                        ; where FFV_AT's numbers are
@@ -3204,5 +3217,11 @@ ffv_att:                        ; where FFV_AT's numbers are
     dw ..@ffv_at_%[ffv_i_]
 %assign ffv_i_ ffv_i_ + 1
 %endrep
-    times FFCOV_ROOM - ($ - ffv_cov) db 0
+    FFV_STATE
+FFV_STSIZE  equ $ - ffv_state
+    FFV_ONCE
+    times FFCOV_ROOM - FFV_STSIZE - ($ - ffv_cov) db 0
+    times -(FFCOV_HROOM < FFH_ROOMV) db 0 ; (less for help than the tools count on: the
+                                ; build stops)
+    FFV_STATE
 ffv_end:

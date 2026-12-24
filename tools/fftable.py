@@ -1915,12 +1915,12 @@ def help_words():
 
 def help_chunk():
     """FFC_HELP, unchanged. The module reads it into its cover map's room, in
-    front of the glyphs and its notes: the smallest room is the CGA's."""
+    front of the glyphs and its notes: the smallest room is the VGA's."""
     raw = help_words()
     if raw is None:
         return None
     assert raw[0] == 1 and 0 < raw[A["FFHC_N"]] < 100, "the help pages: not format 1"
-    room = min(A["FFCV_FINEV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
+    room = min(A["FFH_ROOMV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
     if len(raw) > room:
         raise SystemExit("fftable: the help pages are %d bytes; a module's room takes %d" % (len(raw), room))
     return raw
@@ -2407,6 +2407,8 @@ def build():
     if (kept or len(fl)) > A["FFJ_BYTESV"]:
         raise SystemExit("fftable: the VGA's module keeps %d bytes of FFC_FLIP and this table's needs %d (FFJ_BYTESV)"
                          % (A["FFJ_BYTESV"], kept or len(fl)))
+    if fls and struct.unpack_from("<H", fl, fls + A["FFBK_PAL"])[0] not in (0, 0xFFFF) and cover_bits("vga") is not None:
+        raise SystemExit("fftable: a palette by state (FFBK_PAL) and a cover: the VGA's module has one room for the two")
     inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, fl))
     # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
     # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)

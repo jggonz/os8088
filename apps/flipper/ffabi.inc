@@ -227,6 +227,7 @@ FFHV_TICK   equ 4               ; the next retrace waited for, and the
 FFV_NVERB   equ 18
 FFH_GLYB    equ 95 * 8
 FFH_TAIL    equ 1024            ; the room's end: the glyphs, the module's notes
+FFH_ROOMV   equ 10240           ; the least the VGA's room is, with that
 FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)

@@ -125,9 +125,15 @@ ffv_v_help:
 .tick:
     call fhp_tick
 %ifdef HP_VGA
-    cmp word [ffv_pbk], 0       ; (a palette by state: its runs are looked at once an
-    je .ok                      ; image, in the engine's word, and no image comes. What is
-    call ffv_pruns              ; due waits in the queue for the next tick's window)
+    mov ax, [ffv_pbk]           ; (a palette by state: its runs are looked at once an
+    or ax, ax                   ; image, in the engine's word, and no image comes. What is
+    jz .ok                      ; due waits in the queue for the next tick's window)
+    inc ax
+    jz .ends
+    call ffv_pown
+    jmp short .ok
+.ends:
+    call ffv_pruns
 %endif
     jmp short .ok
 .open:
@@ -393,7 +399,9 @@ fhp_look:
 ; and the runs as they stand
 fhp_colour:
     cmp word [ffv_zbk], 0       ; A TABLE WITH TWO ENDS (111): the high four bits are one,
-    je .looks                   ; whose bank goes in, in two windows
+    jne .ends                   ; whose bank goes in, in two windows
+    jmp fhp_looks
+.ends:
     mov cl, 4
     shr al, cl
     call ffv_zend
@@ -407,7 +415,9 @@ fhp_colour:
     cmp byte [ffv_zleft], 0
     loopne .z
     ret
-.looks:
+
+    FFV_STATE
+fhp_looks:
     mov ah, 1
     mov [FHP_PL + FFPL_LOOK], ax
   %if FFPL_HOLD != FFPL_LOOK + 1
@@ -430,6 +440,7 @@ fhp_colour:
     or ax, [ffv_pbo]
     loopnz .p
     ret
+    FFV_STAY
  %else
     call fhp_clear
     pop ax
