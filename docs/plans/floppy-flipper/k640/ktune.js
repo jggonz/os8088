@@ -1,4 +1,4 @@
-/* The tuning round's bench: a table ktune.py compiled, played by script and counted. TUNING.md has what it found.
+/* The bench: a table ktune.py compiled, played by script and counted. TUNING.md has what it found first.
  *
  *     node ktune.js DIR play|careful|sweep|falls|both [rate 140] [first seed 1] [games 40]       one line of JSON
  *

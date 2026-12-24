@@ -1054,7 +1054,7 @@ def bench_job(a):
     return a, bench(*a)
 
 
-SENT_MAX = dict(left=(6.8, 4.5), right=(11.0, 2.0))        # % of strokes: straight through, and dead or short. Each rate; the table's own when this was made, and a bit
+SENT_MAX = dict(left=(4.5, 2.2), right=(6.5, 1.2))          # % of strokes: straight through, and dead or short. Each rate; the table's own when this was set, and a bit
 
 
 def up_check(games=32):
@@ -1066,7 +1066,7 @@ def up_check(games=32):
     bad = 0
     with tempfile.TemporaryDirectory() as d:
         K, H = os.path.join(d, "k"), os.path.join(d, "eh")
-        ktune.main(K, None)
+        ktune.main(K)
         ktune.main(H, "eh")
         mine = play_games(([1, 2], 60, 140, table(), 30))
         its = bench(K, "play", 140, 1, 2)["play"]

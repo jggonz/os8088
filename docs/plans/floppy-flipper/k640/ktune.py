@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The tuning round's bench: a layout, by name or changed by hand, compiled for ktune.js to play.
+"""The bench: the table, or one changed by hand, compiled for ktune.js to play.
 
-    python3 ktune.py OUT [name] ['{"tray_r": 1.5}']    a layout by klayout.py's names, and fields changed over it (JSON)
+    python3 ktune.py OUT ['{"tray_r": 1.5}']         klayout.py's table, or with fields changed over it (JSON)
     python3 ktune.py OUT eh                            Event Horizon, for the yardstick
     node ktune.js OUT play|careful|sweep [rate] [first seed] [games]
 
@@ -39,15 +39,16 @@ def near(F):
     return names, st.argmin(0)[1::2, 1::2].astype(np.uint8)
 
 
-def main(out, name=None, change="{}"):
+def main(out, change="{}"):
     os.makedirs(out, exist_ok=True)
-    if name == "eh":
+    eh = change == "eh"
+    if eh:
         import fftable
         t = fftable.load(os.path.join(os.path.dirname(HERE), "sim", "eh.table.json"))
         K = {r: ffsim.build_constants(r) for r in (140, 120, 100)}
         names, nr, faults = [], b"", []
     else:
-        L = merge(klayout.layout(name), json.loads(change))
+        L = merge(klayout.layout(), json.loads(change))
         t = ktable.in_memory(L)
         K = {r: ksim.build_constants(r, t) for r in (140, 120, 100)}
         B = klayout.build(L)
@@ -56,7 +57,7 @@ def main(out, name=None, change="{}"):
         nr = nr.tobytes()
     data = {k: base64.b64encode(bytes(v)).decode() for k, v in t["data"].items()}
     with open(os.path.join(out, "table.json"), "w") as f:
-        json.dump(dict(kind="eh" if name == "eh" else "k640", table=dict(t, data=None), data=data, K=K, TAB=ffsim.tables(), names=names,
+        json.dump(dict(kind="eh" if eh else "k640", table=dict(t, data=None), data=data, K=K, TAB=ffsim.tables(), names=names,
                        near=base64.b64encode(nr).decode()), f)
     if faults:
         print("SPACE:", "; ".join(faults))

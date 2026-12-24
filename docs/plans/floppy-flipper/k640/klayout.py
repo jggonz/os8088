@@ -14,7 +14,6 @@ float layout the owner played; MODEL.md lists what has moved since and why.
 """
 import copy
 import math
-import os
 
 W, H, ASPECT = 320, 600, 1.2
 BALL_R = 8.0
@@ -39,52 +38,9 @@ def hub_end(q, piv, r=5.1):
     return (round(ex, 2), round(ey / ASPECT, 2))
 
 
-# THE TUNING ROUND's changes (TUNING.md), each to stand alone and to combine. TAKEN names what the table has: "now", one
-# letter, or some with a plus between, as "A+B". This is the one line to change; then the rebuild chain MODEL.md lists.
-TAKEN = "now"
-
-
-def hubs_in(d, s):
-    for n, q in (("left", s), ("right", -s)):
-        (ax, ay), (bx, by) = d["flippers"][n]
-        d["flippers"][n] = ((ax + q, ay), (bx + q, by))
-
-
-def tune_a(d):
-    """The bottom flippers 2 nearer each, 23 between them for a ball of 16: half way to Event Horizon's 19."""
-    hubs_in(d, 2)
-
-
-def tune_a2(d):
-    """...and 4 nearer each: Event Horizon's own opening."""
-    hubs_in(d, 4)
-
-
-def tune_b(d):
-    """The processor 9 to the right, and the corner that stood out into the channel (the lip) gone; the memory board's
-    foot 2 lines lower, which turns a falling ball a little more."""
-    s = d["shaft"]
-    s["x"], s["peak"], s["toe"] = s["x"] + 9, s["peak"] + 9, None
-    d["board"][-2:] = [(156, 298), (152, 306)]
-
-
-def tune_c(d):
-    """The way into the memory: the loading tray 10 shorter, the speaker a fifth smaller, a little down and to the left."""
-    d["tray"], d["speaker"], d["speaker_r"] = [(56, 338), (34, 348)], (103, 356), 12.0
-
-
-def tune_d(d):
-    """A rubber pointing stick on the keyboard, in the middle under the gap."""
-    d["nub"] = ((160, 589), 3.0)
-
-
-CHANGES = dict(A=tune_a, A2=tune_a2, B=tune_b, C=tune_c, D=tune_d)
-
-
-def layout(name=None):
-    """The numbers a tuning run may change, then everything built from them. name: as TAKEN, which it is by default
-    ($K640_LAYOUT says otherwise for one run)."""
-    d = dict(
+def layout():
+    """The numbers a tuning run may change, then everything built from them."""
+    return dict(
         slot_x=list(SLOT_X), slot_r=2.0, slot_y=(46, 128), slot_foot=[128, 106, 108, 130, 120], duct=(188, 152), gate=(76, 84),
         lid=((168, 44), (312, 40)),
         bus_y=24, bus=(24, 152), bus_line=38, drop_y=44,
@@ -93,35 +49,28 @@ def layout(name=None):
         wind=(160, 104, 276, 250),
         caps=[(222, 142), (258, 184), (204, 196)], cap_r=12.0,
         roof=[(8, 208.3), (54, 217.9)],
-        board=[(78, 232), (130, 253.5), (156, 266), (156, 296), (151, 304)],
+        board=[(78, 232), (130, 253.5), (156, 266), (156, 298), (152, 306)],
         chip0=(20, 278), chip_pitch=(18, 16), chip_half=5.0, chip_r=3.4,
-        shaft=dict(x=231, peak=231, top=230, eave=246, foot=328, half=37, roof=311, room=20.0, mouth=33.0,
-                   toe=(184.5, 331.5), knee=7),             # the package's lower left corner, drawn out into the channel: it
-                                                              # turns a ball that falls down there off its straight way out
+        shaft=dict(x=240, peak=240, top=230, eave=246, foot=328, half=37, roof=311, room=20.0, mouth=33.0),
         pc=dict(rest=316, top=250),                       # the captive ball's centre, at rest and at its highest
         drive=dict(post=((39.5, 363), (40, 364)), foot=((8, 434), (40, 436), (8, 460)), door=((40, 366), (40, 434)),
                    box=(8, 366, 32, 434), hold=(18, 405)),   # open at the top: only a post at the door's head
-        tray=[(66, 337), (34, 350)], tray_r=2.0,          # the drive's loading tray: what falls off the chips rolls down it
-        speaker=(108, 350), speaker_r=15.0,
+        tray=[(56, 338), (34, 348)], tray_r=2.0,          # the drive's loading tray: what falls off the chips rolls down it
+        speaker=(103, 356), speaker_r=12.0,
         bug=[(110, 384), (134, 392), (158, 384), (176, 364), (190, 380), (206, 392), (228, 394), (244, 412), (246, 436),
              (240, 460), (218, 476), (190, 480), (160, 476)], bug_r=10.0,
         sling=[(62, 475), (62, 509), (96, 521)],
         lane=[(37, 466), (37, 523)],
         slide=[(312, 446), (304, 482), (286, 510), (256, 530)],
         switch=(10, 525, 35, 537), kick_at=(23, 517),
-        flippers=dict(left=((106, 553), (143, 571)), right=((214, 553), (177, 571)),
+        flippers=dict(left=((110, 553), (147, 571)), right=((210, 553), (173, 571)),
                       upper=((85, 227), (127, 249)), middle=((300, 378), (270, 405))),
         middle_guide=[(312, 346)],
         swing=dict(left=162, right=162, upper=268, middle=190),
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
-        nub=None,                                        # a rubber pointing stick on the keyboard, under the gap: ((x, line), radius)
     )
-    name = name or os.environ.get("K640_LAYOUT") or TAKEN
-    for c in name.split("+") if name != "now" else ():
-        CHANGES[c](d)
-    return d
 
 
 def build(L=None):
@@ -150,8 +99,7 @@ def build(L=None):
     wall("board", L["board"])
     s = L["shaft"]
     x, b, m, h, y = s["x"], s["room"] + 2, s["mouth"] + 2, s["half"] - 2, s["roof"] - 2 / ASPECT
-    toe = [s["toe"], (x - h, s["foot"] - s["knee"])] if s["toe"] else [(x - h, s["foot"])]
-    wall("shaft", [(x - m, s["foot"])] + toe + [(x - h, s["eave"]), (s["peak"], s["top"]), (x + h, s["eave"]),
+    wall("shaft", [(x - m, s["foot"]), (x - h, s["foot"]), (x - h, s["eave"]), (s["peak"], s["top"]), (x + h, s["eave"]),
                    (x + h, s["foot"]), (x + m, s["foot"]), (x + b, y), (x - b, y)], closed=True)
     end = hub_end(L["middle_guide"][-1], F["middle"][0])
     wall("middle guide", L["middle_guide"] + [end], r=1.5)
@@ -165,9 +113,6 @@ def build(L=None):
     wall("lane", L["lane"] + [end], r=1.5)
     end = hub_end(L["slide"][-1], F["right"][0])
     wall("slide", L["slide"] + [end, (222, 610), (330, 610), (330, 446)], r=1.5, closed=True)
-    if L["nub"]:
-        (x, y), r = L["nub"]
-        wall("nub", [(x, y), (x, y + 0.1)], r=r, mat=RUBBER)
     chips = [(L["chip0"][0] + L["chip_pitch"][0] * c, L["chip0"][1] + L["chip_pitch"][1] * r)
              for r in range(3) for c in range(8)]
     L.update(walls=A, chips=chips)

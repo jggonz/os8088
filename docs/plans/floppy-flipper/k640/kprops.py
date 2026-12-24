@@ -204,6 +204,7 @@ def add(pid, kind, cls, driver, poses, box=None, places=None, cards="vga cga her
     """poses: {name: strokes}. box: (x0, y0, x1, y1) world, whole eights
     across; of a loose thing the pixels past a byte its places stand at (the card's own copies; the VGA needs one). play: what is shown when, by the VIDEO
     card's level (a level not named is the last below it): [[pose, seconds], ...]; seconds None is until changed."""
+    assert kind != "stamp" or box[0] % 4 == box[2] % 4 == 0, (pid, box)
     r = dict(id=pid, kind=kind, cls=cls, driver=driver, poses=poses, box=box, places=places, cards=cards.split(), play=play or {}, note=note,
              rest=rest or next(iter(poses)), drop=drop, mirror=mirror or {}, shift=shift or {})
     PROPS.append(r)
@@ -251,7 +252,7 @@ def records():
     ps = {q: C.sling(q) for q in ("rest", "kick", "back")}
     add("sling", "box", "FAST", "EV SLING", ps, box8(63, 477, 95.9, 519), play={0: [["kick", 0.11], ["rest", None]], 2: [["kick", 0.09], ["back", 0.06], ["rest", None]]}, drop="back")
     ps = {q: C.speaker(q) for q in ("rest", "out", "inn")}
-    sr = 11.8 if k.SPK_R == 15 else 0.8 * k.SPK_R + 1
+    sr = 0.8 * k.SPK_R + 1
     add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - sr, k.SPK[1] - sr + 1, k.SPK[0] + sr, k.SPK[1] + sr - 1),
         play={0: [["out", 0.09], ["rest", None]], 1: [["out", 0.09], ["inn", 0.06], ["rest", None]], 2: [["out", 0.09], ["inn", 0.06], ["out", 0.06], ["rest", None]]},
         drop="inn", note="VGA: its rings are the lamps `speaker`, lit in the poses")
@@ -780,6 +781,16 @@ def gif(ims, secs, path):
 
 # ================================================================================ the checks between props, and the files
 # What goes first when a card is short: the first is the last to go. (MEMORY: KPROPS.md)
+def clear_of_captive():
+    """On the small cards a loose thing is made again when a box it stands on changes, and what it leaves behind is then not
+    put back (apps/flipper/ffloose.inc, ffv_lmeets). The captive ball moves AS its steps light, so its five bytes keep
+    clear of every box beside its shaft."""
+    x0 = (k.CPX - 8) // 4 * 4
+    for r in PROPS:
+        if r["kind"] == "box" and r["id"][:2] == "op":
+            assert r["box"][0] >= x0 + 20 or r["box"][2] <= x0, (r["id"], r["box"], "the captive ball's bytes", x0, x0 + 20)
+
+
 ORDER = ("flip_left flip_right flip_upper flip_middle chip chip7 chip15 chip23 bug door switch sling cap0 cap1 cap2 level want parts op0 op1 op2 op3 op4 disk head "
          "speaker anykey turbo card chip_out prog drive boot part drive_in fan extra heat save key_h key_a sign").split()
 # Boxes that share a pixel, as they stand (none may be added unseen): the door is open for good before a disk comes
@@ -955,6 +966,7 @@ def checks(ground):
     by = {r["id"]: r for r in PROPS}
     assert sorted(ORDER) == sorted(by), set(ORDER) ^ set(by)
     m = meetings()
+    clear_of_captive()
     assert m == MEET, "boxes that meet: %r" % m
     n = bug_clear(ground)
     assert n == 0, "the bug and a flipper share %d pixels" % n

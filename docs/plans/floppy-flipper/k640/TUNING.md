@@ -1,10 +1,20 @@
-# 640K: a tuning round, on the side
+# 640K: the tuning round of 2026-12-24
 
-**Nothing here is on the table.** `klayout.py`'s `TAKEN` is `"now"`. The owner
-may take some of it, all of it or none.
+**Taken, by the owner, having played them: A2 + B + C.** They are the table now:
+`klayout.py`, and [MODEL.md](MODEL.md) 5 has each number and its reason.
 
-**To play them:** [k640-tuning.html](k640-tuning.html). Every change is a
-switch, and a switch starts a new game at once.
+> I think A2/B/C, yes. It makes it easier for humans (and the bot), but that is
+> ok; we are here for fun, not to earn quarters at an arcade. B ends up just
+> looking better; and it doesn't reintroduce the "falls straight to their death"
+> issue we had before. With the 19px gap, I can save *almost* any ball, which
+> feels fair.
+
+**Not taken:** A (the gap only half closed; A2 is the whole of it), D (a pointing
+stick under the gap) and E (RETRY, a rule). This file is the record of the round:
+"now" and "as it is" in it mean the table before.
+
+They were played on one page with a switch for each. It and what built it are in
+the repository's history: commit 66a1e13c1, `k640-tuning.html`.
 
 What the owner reported: a ball sent up hits the lip, comes straight back down
 and goes between the flippers; the hole looks wider than Event Horizon's; the
@@ -45,8 +55,8 @@ foot sends 4 and TURBO's duct under 1.
 A third of the balls the script loses in the middle are such balls: sent up,
 and lost on the way back with no flipper between.
 
-`python3 kchecks.py up` prints these figures for the table as it stands, beside
-Event Horizon's, and fails if the sweep gets worse than it is now.
+`python3 kchecks.py up` prints these figures for the table, beside Event
+Horizon's, and fails if the sweep gets worse than A2+B+C's.
 
 ## 2. The changes
 
@@ -242,23 +252,19 @@ Built and run for A2+B+C:
 
 ![the engine on the three cards](tuning/engine.png)
 
-- D is a wall, a picture and the bar's poses, so it needs no code either. A disk
-  with it was not built.
+- D is a wall, a picture and the bar's poses, so it would need no code either.
 
-## 5. To take one
+## 5. When they were taken
 
-1. In `klayout.py`: `TAKEN = "A2+B+C"` (or `"A"`, `"A+C"` and so on).
-2. The rebuild chain: `ktable.py`, `kchecks.py`, `ktrace.py --find` (new `SEEDS`
-   in `ktrace.py` and `tests/flipper/ffk2.py`; for A2+B+C, 8 and 60),
-   `ktrace.py && node ktrace.js`, `kart.py`, `kcards.py`, `kprops.py`,
-   `python3 page/mkpage.py && node page/kwebcheck.js`.
-3. `MODEL.md` 4 and 5, `DESIGN.md` 2 and `KART.md` speak of the lip, the tray and
-   the speaker: with B or C those lines change.
-4. E first needs `page/kretry.js`'s rule in `ksim.py`, `ksim.js` and the
-   assembly's rules. `ktable.py` refuses it until then.
-
-The page: `python3 ktunebuild.py WORK && python3 page/mktune.py WORK && node page/ktunecheck.js`.
-A layout tried by hand: `python3 ktune.py DIR now '{"tray_r": 1.5}'`, then `node ktune.js DIR sweep`.
+- The numbers went into `klayout.py`, and the picture and the map were compared,
+  byte for byte, with those of the page the owner had played.
+- Two things were moved after that, each by a pixel, because of where bytes begin
+  on the CGA and the Hercules: the thermometer (its lamps stood off a whole byte)
+  and the five words beside the shaft (their boxes met the captive ball's, which
+  left rows of itself behind as it rose). `kprops.py` now refuses both.
+- `ktune.py` and `ktune.js` stay, since `kchecks.py` measures with them. A layout
+  tried by hand: `python3 ktune.py DIR '{"tray_r": 1.5}'`, then
+  `node ktune.js DIR sweep`.
 
 ## 6. Tried and dropped
 

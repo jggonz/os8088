@@ -139,7 +139,7 @@ def pages(H, F):
 
     p = H.Page(F, "TURBO, THE SWITCH, TILT")
     p.pict(0, 1, 40, 14, ["switch", "turbo", "sling"], up=-6)
-    p.tag("1", "turbo", "l")
+    p.tag("1", "turbo", "t")
     p.tag("2", "switch", "r")
     p.text(0, 15, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and scores double. Turn it
         off in time: overheated, shots pay a {QUARTER} until it cools.""")
