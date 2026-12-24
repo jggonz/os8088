@@ -10,7 +10,7 @@
 ; every bank whatever the scroll. The module calls no kernel slot, reads and
 ; writes nothing through CS and adds to no segment.
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md sections 3 and 4;
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md sections 3 and 4;
 ; Bonanza is on the bounce-bonanza branch, apps/bonanza/bzvideo.inc):
 ;   the ring, the order   its section 148.2: entering rows into the slack
 ;                 FIRST, then the wait, then the start address, then boxes.

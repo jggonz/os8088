@@ -26,7 +26,7 @@ normals 1.14, a byte a cell of 2 pixels by 2 LINES, a region byte a 4 x 4 cell.
 
 - **One level. The map is 160 x 320 cells, 51,200 bytes; the regions 80 x 160, 12,800.**
   The row is `(y >> 2) * 54,613 >> 23`, as in the other two. The latch is 169 bytes, a mouse 68.
-- **State**: 198 bytes, words but for `x`, `y`, `score`, `t`, `px`, `py`; and the ring, 656
+- **State**: 200 bytes, words but for `x`, `y`, `score`, `t`, `px`, `py`; and the ring, 656
   more (section 4, "Time turned back"). Every word stays inside 16 bits and every product
   inside 32, asserted over 1,600,000 steps. `phase` is unsigned; the ring's words too.
 - **On the rail** a speed is 5.11 a step, not 8.8: gravity's share of an easy slope is
@@ -175,6 +175,8 @@ hit. The bounce is `disc_hit`'s with that speed taken off first, half again (`E_
 **The mice** are drop targets of the inherited `move`, three places of one patch, 11 rows apart, two of which can share a cell: the first that is up answers.
 Touched at all, one falls (`soft_touch`). A blow on the board (region 16, either side of it) takes the nearest that is up, not within 0.3 s of the last.
 All three down: `gate` = 0 for the night's time, and the mice back in 20 s, or once the ball is 2 cells clear of them.
+**At midnight they are out**: MIDNIGHT with a mouse down sets `mice_t` to 1, and so does the third mouse caught while `mid` is set. So they
+are up a tenth after the freeze, and straight back each time, once the ball is clear. No new word.
 
 **Kickers**: cup `BUMP_V` 512 / 597 / 717; her head `SLING_V` 256 / 299 / 358 from `SLING_MIN` 37 / 43 / 52 up; the cuckoo, a disc
 of 9 + 8, `BIRD_V` 400 / 467 / 560 and `BIRD_E` 166, while `bird_t` runs. `KICK_MIN` = `REST_V`: whatever bounces, counts.
@@ -209,6 +211,10 @@ code's own; the rules turn them into `KEY LEVER STRIKE GRAB MOUSE`, `HOOT`, and 
 **A night's numbers**, `NIGHTS[row]`, 12 words: what each of the five jobs needs, save, latch, slip, every how many jobs a turn back,
 how many held, midnight, W. From the sixth on they are the sixth's.
 
+**A job done** (`job`) pays 20,000 if `ask` is that job at that moment, else 10,000, and only then is the next asked for. **JOB's argument says
+which**: the job in bits 0 to 2, and `ASKED` (8) if it was the one she asked for. The display takes the points from that, doubled while `song` is
+set; it need not watch the score or remember `ask`.
+
 ## 5. What had to be tuned, and why
 
 At first the model had Event Horizon's flippers and the played table's numbers. It played differently in three ways:
@@ -237,21 +243,22 @@ solid. Nothing the pictures draw has moved.
 ## 7. Measured (`echecks.txt`)
 
 **Hard checks**: STUCK, TUNNEL, ESCAPE 0 in 58 hours of scripted play at three rates; and 0 in 665 hours more in `esim.js`, on every
-night (a scratch script, not kept). Every case of `tstory.js` holds at each rate.
+night (a scratch script, not kept; before the two rules of ROUND7.md, and not run again). Every case of `tstory.js` holds at each rate.
 
 **The player who fumbles**, `tclumsy.js`'s. The played table over 160 games, the model over 40 to 80 (100, 120: 40); midnights in 40 games:
 
 | misses | | a ball, median (mean) s | a game, min | jobs a game | midnights, won | lost left, middle | score |
 |---|---|---|---|---|---|---|---|
 | 10% | played | 144 (226) | 12.3 | 19 | 127, 65 | 40, 53 | 1,237,950 |
-| | 140 | 127 (195) | 10.6 | 15 | 104, 61 | 42, 66 | 1,023,800 |
+| | 140 | 124 (216) | 11.6 | 15 | 103, 61 | 48, 58 | 1,235,900 |
 | 25% | played | 51 (88) | 3.6 | 5 | 36, 16 | 25, 95 | 232,850 |
-| | 140 / 120 / 100 | 51 / 63 / 45 (86 / 95 / 72) | 3.5 / 4.1 / 3.2 | 4 / 5 / 4 | 27, 13 / 32, 9 / 16, 5 | 26, 94 at 140 | 226,700 |
+| | 140 / 120 / 100 | 53 / 67 / 44 (87 / 97 / 72) | 3.6 / 4.1 / 3.2 | 4 / 5 / 4 | 27, 14 / 36, 12 / 15, 7 | 28, 92 at 140 | 245,800 |
 | 40% | played | 33 (46) | 2.2 | 4 | 9, 2 | 20, 100 | 115,800 |
-| | 140 / 120 / 100 | 35 / 39 / 38 (48 / 48 / 45) | 2.2 / 2.1 / 2.2 | 3 / 3 / 3 | 10, 2 / 5, 0 / 5, 0 | 18, 102 | 118,400 |
+| | 140 / 120 / 100 | 35 / 38 / 41 (48 / 49 / 47) | 2.2 / 2.1 / 2.2 | 3 / 3 / 3 | 10, 2 / 6, 1 / 5, 3 | 19, 101 | 122,450 |
 | 55% | played | 23 (32) | 1.5 | 2 | 2, 0 | 24, 96 | 61,800 |
 | | 140 / 120 / 100 | 27 / 33 / 26 (35 / 37 / 33) | 1.6 / 1.6 / 1.5 | 2 / 2 / 1 | 1, 0 / 4, 0 / 0, 0 | 10, 110 | 49,850 |
 
+Of the jobs done, the one she asked for: 39, 36, 27 and 16% at those four, by a player who aims at nothing. (The played table's scores have no such bonus.)
 At 10% a ball's median moves between 60 and 150 s from one 40 games to the next; the mean is the better figure.
 
 **What each flipper hits first**, `taim.js`, %, at 140:

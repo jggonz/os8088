@@ -63,7 +63,7 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 <p id="goal" role="status"></p><p id="who"></p>
 <dl id="stats"></dl>
 <dl id="three" aria-label="The three best scores"></dl>
-<div class="row"><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="auto" aria-pressed="false">Watch it play</button><button type="button" id="act" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="8">Nudge left</button><button type="button" data-hold="16">Nudge right</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="help" aria-pressed="false" hidden>Help</button></div>
+<div class="row"><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="auto" aria-pressed="false">Watch it play</button><button type="button" id="attract" aria-pressed="false" hidden>Attract</button><button type="button" id="act" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="8">Nudge left</button><button type="button" data-hold="16">Nudge right</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="help" aria-pressed="false" hidden>Help</button></div>
 <div class="row"><button type="button" id="mute">Sound starts with the first key</button><button type="button" id="fm">AdLib</button><button type="button" id="spk">PC speaker</button></div>
 </div></div>
 <div id="text">
@@ -1629,12 +1629,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     return out;
   }
   /* ../sim/HELP.md, "The bytes", and FLIPPER-SPEC 98.2: with byte 3 = 2 each page has a look of the table's and four entries
-   * of its palette. The first page's rows of keys, 10 to `last`, are taken out: help() puts the page's own there. */
-  function helpPages(D, last = 23) {
+   * of its palette. The first page's rows of keys, `from` to `last`, are taken out: helpKeys() puts the page's own there. */
+  function helpPages(D, last = 23, from = 10) {
     const b = b64(D.chunk), n = b[1], w = o => b[o] | b[o + 1] << 8, str = o => { const e = b.indexOf(0, o); return [[...b.subarray(o, e)], e + 1]; };
     if (b[0] !== 1) throw Error("help pages of version " + b[0]);
     const d = {colours: [0, 1, 2, 3].map(i => [...b.subarray(4 + 3 * i, 7 + 3 * i)]), looks: b[3] === 2 ? Array.from({length: n}, (q, i) => [...b.subarray(w(4) + 5 * i, w(4) + 5 * i + 5)]) : null,
-      glyphs: b.subarray(18 + 2 * n, 18 + 2 * n + 8 * b[2]), font: b64(D.font), foot: str(w(16))[0], titles: D.titles, pages: []};
+      glyphs: b.subarray(18 + 2 * n, 18 + 2 * n + 8 * b[2]), font: b64(D.font), foot: str(w(16))[0], titles: D.titles, from, pages: []};
     for (let i = 0; i < n; i++) {
       let o = w(18 + 2 * i);
       const lit = [...b.subarray(o + 1, o + 1 + b[o])], items = [];
@@ -1649,12 +1649,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
       }
       d.pages.push({lit, items});
     }
-    d.first = d.pages[0].items.filter(it => it.k !== 4 || it.row < 10 || it.row > last);
+    d.first = d.pages[0].items.filter(it => it.k !== 4 || it.row < from || it.row > last);
     return d;
   }
-  /* the first page's keys, `[what, which]` a row from the tenth; the first `marks` of them have their number in the picture */
+  /* the first page's keys, `[what, which]` a row from the first of the game's own; the first `marks` of them have their number in the picture */
   function helpKeys(d, keys, marks) {
-    const row = (r, i) => [{k: 4, col: 0, row: 10 + i, s: i < marks ? [4, 49 + i, 1, 32, 2] : [32, 32, 2]}, {k: 4, col: 2, row: 10 + i, s: [2, ...codes(r[0])]}, {k: 4, col: 17, row: 10 + i, s: codes(r[1])}];
+    const row = (r, i) => [{k: 4, col: 0, row: d.from + i, s: i < marks ? [4, 49 + i, 1, 32, 2] : [32, 32, 2]}, {k: 4, col: 2, row: d.from + i, s: [2, ...codes(r[0])]}, {k: 4, col: 17, row: d.from + i, s: codes(r[1])}];
     d.pages[0].items = d.first.concat(...keys.map(row));
   }
   /* page `n` into `f`, 320 x 200 bytes: the table's picture is `buf`'s, and the page's ground, words, accent and mark are `ink` */
@@ -1925,6 +1925,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     game.best = best(id); touched = false; game.board.clear(); game.rules = options(); game.start(robot);
     paused = false; over = shown = 0; let_go(); snd.send?.(["pause", false]); said();
   }
+  function attract() {                             // the show between games, now: a game that is on is given up, as by "Start again"
+    if (!game || !game.enter) return;
+    start(true); game.enter(); said();
+  }
   function pause(p) { if (!game) return; paused = p; let_go(); snd.send?.(["pause", still()]); said(); }
   function help(on) {
     if (!game || !game.openHelp) return;
@@ -1933,7 +1937,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   }
   function said() {
     const mine = game && !game.robot;
-    $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
+    $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("attract").setAttribute("aria-pressed", !!(game && game.show)); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
     choices(); $("pause").setAttribute("aria-pressed", paused); $("help").setAttribute("aria-pressed", !!(game && game.help)); words();
   }
 
@@ -1988,7 +1992,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     document.querySelectorAll(".actname").forEach(e => { e.textContent = def.act.name; });
     $("about").innerHTML = def.about; $("howto").replaceChildren(...def.play.map(t => make("li", {textContent: t})));
     $("touch").textContent = "On a touch screen, use the big buttons, or press the left or right half of the picture." + (def.touch ? " " + def.touch : "");
-    $("help").hidden = !game.openHelp;
+    $("help").hidden = !game.openHelp; $("attract").hidden = !game.enter;
     $("stats").replaceChildren(...def.stats(game).map(([k]) => make("div", {}, make("dt", {textContent: k}), make("dd"))));
     $("more").replaceChildren();
     const g = game, section = t => { const d = make("details", {}, make("summary", {textContent: t})); $("more").append(d); return d; };
@@ -2092,7 +2096,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     b.addEventListener("keyup", () => { delete pads.key; game?.board.release("key"); rekey(); });
   });
   const button = (i, f) => $(i).addEventListener("click", e => { f(); if (e.detail) focus(); });       // after the mouse, the keys are the game's again
-  button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
+  button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("attract", () => { snd.wake(); attract(); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
   button("mute", mute); button("fm", () => card("fm")); button("spk", () => card("spk"));
   document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { set = b.dataset.set; store.set("keys", set); let_go(); if (def) keyTable(); }));
   document.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { opt[b.dataset.opt] = b.dataset.to; store.set(b.dataset.opt, b.dataset.to); choices(); }));
