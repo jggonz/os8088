@@ -3281,9 +3281,10 @@ window-geometry cells with its own DS; it makes no file call and no claim
   one packs to 11KB and reads no better. A whole table shrunk to this size
   is mud on every card and was not taken.
 - **An EGA** (a colour desktop under 400 lines) shows the VGA picture with
-  every fourth row left out, thinned in place when the picture arrives.
-  **Not seen on an EGA.** The thinning itself was run on the VGA by setting
-  its flag by hand: 144 x 156, the picture whole.
+  every fourth row left out, thinned in place when the picture arrives: 144 x
+  156, cut to the card's 152 rows and stood in its middle, eight pixels of
+  black at each side. Seen under a `VIDEO=ega` kernel on MartyPC's VGA
+  (`flipper-window-ega`); **not on an EGA card**.
 - **A picture the planes cannot take** (`OSAPI_GFX_BLITP` refused: a VESA
   desktop, a window across two displays) is a black box. Stubbed.
 - **The selected table** is the file a launch reads: `ff_fname` is written
@@ -3291,14 +3292,38 @@ window-geometry cells with its own DS; it makes no file call and no claim
 
 ### 57.3 The face
 
+*(The apron, 2026-12-24, picked by the owner of three looks: white cards and
+their shadows on a dotted ground, as the cards on a machine's apron.)*
+
 One window, 608 pixels of content on every desktop, three layouts by the
 content's rows (picked at every verb from `OSAPI_WM_GEOM`):
 
-| layout | desktop | content rows | picture | a logo dot | a read-out dot |
-|---|---|---|---|---|---|
-| tall | 480 lines | 272 | 144 x 208 | 6 x 6, 5 x 5 lit, corners cut | 4 x 4, 3 x 3 lit |
-| mid | 350, the Hercules's 348 | 198 | 160 x 152 (an EGA: 144 x 156) | 6 x 4, 5 x 3 lit | 4 x 3, 3 x 2 lit |
-| short | 200 | 134 | 192 x 96 | 6 x 2, both rows lit | 4 x 2, both lit |
+| layout | desktop | content rows | picture | a logo dot | a read-out dot | the list's characters |
+|---|---|---|---|---|---|---|
+| tall | 480 lines | 280 | 144 x 208 | 6 x 6, 5 x 5 lit, corners cut | 4 x 4, 3 x 3 lit | 52 |
+| mid | 350, the Hercules's 348 | 210 | 160 x 152 (an EGA: 144 x 152) | 6 x 4, 5 x 3 lit | 4 x 3, 3 x 2 lit | 50 |
+| short | 200 | 155 | 192 x 96 | 6 x 2, both rows lit | 4 x 2, both lit | 46 |
+
+Under the marquee the picture's card stands at the left. At the right, on one
+pair of edges: the list's card with its heading ("Tables on this disk", "Best
+score"), the read-out in a yellow line as wide as the card, the three buttons,
+and the status line on a card of its own.
+
+**The apron** (`ffw_apron`) is ONE list for the three layouts: an op and four
+sides a row, a side a number into the layout's own edges (`FFW_EDGES`, 13
+words) or into the ones every layout has. A side may be "and a card's shadow
+past it", an op may stand a pixel inside its sides or outside, and a far side
+is the first pixel past it, so two things side by side name one edge. **Every pixel is laid once**: the ground goes round the cards and
+the buttons and not under them, but for Play's ring, which the shared button
+draws two pixels outside itself. The window is `WF_OWNBG` (SPEC.md 11.90.1),
+so the kernel lays no white first; the options' page and the wait for the
+shell (`ff_shbare`) lay their own.
+
+**The pattern's rows are counted from the window's top.** `OSAPI_GFX_FILL_PAT`
+takes them from the screen's, and a drag replays the window's pixels where it
+lands (57.9): a pattern laid by the screen would not meet itself at the next
+paint. Across, a content's left is on a byte (SPEC.md 11.94) and the pattern
+repeats in four pixels.
 
 It is drawn as FIELDS (SPEC.md 119.6's way). Each of these is ONE drawing
 call, composed first where it is composed at all:
@@ -3320,15 +3345,20 @@ call, composed first where it is composed at all:
   `WC_ONMOUSEUP` thunks hand the three edges to `os88ui_btnpress`,
   `_btndrag` and `_btnup`.
 
-Nothing is filled and then drawn over, but at a change of page (the white
-ground under the marquee, then the page) and where the About card comes
-down. One table is not an empty list: its row, and two lines saying the
+Nothing is filled and then drawn over but a card's face under its text, the
+options' white under its controls, and what the About card stood on. One table is not an empty list: its row, and two lines saying the
 others come on disks of their own.
 
 **The one-bit faces are designed, not drained**: the CGA's picture is a
-different cut, its dots are two rows and both lit (one lit row in two was a
-logo of dashes), its list has no caption, and its options leave the game's
-keys out for want of 20 rows.
+different cut, and its dots are two rows and both lit (one lit row in two was a
+logo of dashes). Its window is 175 of the 178 rows between the menu bar and
+the screen's last, which is what gives it the list's heading and the game's
+keys on its options.
+
+**Why Reload is grey is the status line's to say** ("Reload tables needs 305K
+free, has 281K"), where there is no other sentence to say. A sentence is
+47 characters at most: the CGA's card holds no more (`ffw_s_read`'s length is
+held to it).
 
 ### 57.4 The options
 
@@ -3454,7 +3484,7 @@ that is kept.
 
 ### 57.8 Not done
 
-- **Not seen on an EGA.**
+- **Not seen on an EGA card**, only under a `VIDEO=ega` kernel on a VGA.
 - **The best score is the disk's**: a table's record is in the settings
   file of the volume the package is on. A table played from another disk
   has another record there.
@@ -3463,6 +3493,61 @@ that is kept.
 
 (Since done: help, section 66; the engine's words named in its header; a disk of
 tables changed under the window, 85.5; the file's twenty records, 85.5.)
+
+### 57.9 Moved and covered: the kernel's own copy of the window
+
+- **A drag** never asked the window to paint: the kernel replays any window's
+  pixels (SPEC.md 11.96.12). What it asks is that they be right where they
+  land, which is the pattern's phase, above.
+- **A raise** puts the pixels back too, for a window that promises they stand
+  still while it is not drawing: `WF_SAVEU` (SPEC.md 11.96.1). The copy is a
+  purgeable claim, so a launch that wants the memory has it.
+- **The promise is made when it is true** (`ff_shsave`). The window is born
+  without it, for its picture is still to come, and a picture that comes with
+  the window wholly covered is not drawn and leaves the copy standing (SPEC.md
+  11.96.18). It is made once the picture is in; withdrawn where another is to
+  be read (`ff_shsoon`, step `FFPR_PIC`) and for a launch, whose score the
+  copy would not have; and made again after.
+- **What can go stale under it** is Reload's grey: the memory may go, or come,
+  while the window is covered. A press asks the memory and not the glass, as
+  it did, and one refused draws the button and the reason as they are now
+  (`ffw_stale`).
+- **On a CGA** the Disk window is the whole screen, so the way back is the
+  Dock, and under an open Dock the kernel uses no copy (SPEC.md 30.6.1): that
+  raise paints.
+
+Rows `flipper-window-{vga,cga,herc,ega}` (`tests/flipper/ffwin.py`). Seen to
+fail: the pattern by the screen's rows (3,371 pixels wrong after a drag of one
+row), no promise, and a promise kept through a launch.
+
+**The options to the tables**, MartyPC, frames from first change to last / the
+most pixels drawn twice in one:
+
+| | VGA | Hercules | CGA |
+|---|---|---|---|
+| the page before | 18 / 3,458 | 14 / 4,166 | 13 / 2,937 |
+| the apron as first tried, the ground under everything | 26 / 28,980 | 24 / 15,167 | 20 / 7,735 |
+| the apron | 23 / 610 | 20 / 877 | 22 / 770 |
+
+**What it takes**: the package 525 bytes (78,839), one cluster of the 360KB
+disk (320 of 354); the spine 48 bytes, which a game has under it; the window's
+part 474, and **7,095 packed, where 7,104 is the most**. That last is the one
+to watch: "Reload tables" keeps the part packed (85.5) in a claim of
+`FF_KEEPKB` at most, read by whole sectors FROM THE SECTOR IT BEGINS IN, so
+what counts is its length and where it lies in its first sector (64 bytes in,
+now) together. The first drawing of this page, three lists of rects, took what
+a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
+
+**Open (2026-12-24): a VGA holds 24KB now, which is all `FF_KEEPKB` allows.**
+ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375:
+23.5KB with the window as it was before this page, 24 with this one. The row's
+"under 23KB" fails either way, and "Reload tables" works; but one sector more
+in either part and the press is refused on a VGA. The bound is to be moved, or
+the module brought down, before that.
+
+**A button is its key.** A release that fires goes where O, Enter or R go
+(`ffw_v_up`), and a press on a greyed button is known by the button's own
+flag, which every verb sets as it begins.
 
 ## 58. The model of 2026-12-22 in the engine (E14)
 
@@ -5277,7 +5362,7 @@ A new table adds nothing to the package. `make flipper` prints both.
 
 ### 85.5 A second disk of tables: "Reload tables"
 
-The window has a third button beside the list, **Reload tables** (R). It reads the
+The window has a third button, left of Options, **Reload tables** (R). It reads the
 tables of the disk that is in the drive NOW, which need have no `FLIPPER.O88`: the game
 is opened once and its disk may then go.
 

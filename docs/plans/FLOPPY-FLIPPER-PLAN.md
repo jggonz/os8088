@@ -1762,26 +1762,16 @@ load, and is not wanted while a table fits.
   storage changes, 9.0 s to open against 7.0, a launch 1.3 to 1.8 s
   slower, 2.3 to 3.4 s to come back from a game), EGA looked at, a real
   game over, and best scores across disks.
-- **The tables' page, smartened for the first release (prototypes,
-  2026-12-24; the owner has not picked one).** `make FFLOOK=n` builds each
-  into a private tree; without it the window is the shipped one, byte for
-  byte. All three put the list, the read-out and the buttons on one column's
-  edges, move Reload into the button row and give the list a "Best score"
-  heading (not on a CGA: no rows). No new artwork: a page is a table of
-  rects and strings (`apps/flipper/fflook.inc`). The page's turn is
-  options to tables, first to last changed frame, on MartyPC:
-
-  | `FFLOOK` | what | package, bytes | clusters | the turn, frames: VGA / Hercules / CGA |
-  |---|---|---|---|---|
-  | - | as shipped | 78,314 | 319 of 354 | 18 / 14 / 13 |
-  | 1 | lined up: a frame round each thing, the read-out the column's width | 78,623 | 319 | 19 / 16 / 16 |
-  | 2 | a backbox: black, the read-out trimmed in yellow between two speakers | 78,823 | 319 | 23 / 19 / 16 |
-  | 3 | cards and their shadows on a dotted apron | 78,790 | 319 | 26 / 24 / 20 |
-
-  Owed by whichever is picked: an EGA looked at; for 2 and 3 the ground
-  painted once (the kernel's white and then the page's is twice:
-  `WF_OWNBG`); for 2 on a CGA "Needs 000K" is a white patch on the black;
-  for 3 the launch's text cuts the right end of the status card.
+- **The tables' page, smartened for the first release (2026-12-24).** The
+  owner asked for something that looks made on purpose and was given three
+  looks, in the package and on the three cards: the old page squared up and
+  framed, a black backbox with speakers, and white cards on a dotted apron.
+  **"Lets go for 3/apron": "the background shading on 3 ties it together
+  well"**; of the backbox, that "the white button box and more compact
+  letters don't work as well". With it, asked for in the same breath: the
+  ground laid once, and the window's pixels kept by the kernel for a raise.
+  FLIPPER-SPEC 57.3 and 57.9 are what it is. No new artwork. The other two
+  are in the history (6da5ce253).
 - **Attract, as the owner asked for it (2026-12-22):** whenever no game is
   being played the view scrolls up at the camera's slowest speed, stops for
   half a second at the top, scrolls down, stops half a second, and repeats.
