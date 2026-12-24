@@ -270,6 +270,7 @@ ffz_event:
 ; (FLIPPER-SPEC 114.7)
 ; -----------------------------------------------------------------------------
 FFZ_EVERY   equ 2
+FFZ_MARCH   equ 1               ; the wheels go by Mountain King's beat (0: as they were)
 FFZ_WAITS   equ 6
 FFZ_FAR     equ 3               ; lines the view moves in an image that is full
 FFZ_NEAR    equ 48              ; lines past the view a box is kept up to date in
@@ -420,6 +421,12 @@ ffe_props:
     jne .go
     xor ax, ax
 .go:
+%if FFZ_MARCH
+    cmp byte [ffz_mch], 0
+    je .wk
+    and ax, 0FFFFh ^ FFZ_MBITS
+.wk:
+%endif
     mov [ffz_pl + FFPL_WAKE], ax
     mov al, 133
     mov bx, [ffz_tm + 2 * FFZT_WHIRL]
@@ -450,12 +457,166 @@ ffe_props:
     je .b
     or ah, FFPL_BUSY
 .b:
+%if FFZ_MARCH
+    push ax
+    call ffz_march
+    pop ax
+    jnc .nm
+    or ah, FFPL_MARCH
+.nm:
+%endif
     mov [ffz_pl + FFPL_NEW], ah
     mov si, ffz_pl
     mov ax, FFVP_LOOK
     FFE_VCALL FFV_PAL
 ..@ffz_t_props2:
     ret
+
+%if FFZ_MARCH
+; -----------------------------------------------------------------------------
+; THE WHEELS MARCH TO MOUNTAIN KING (the VGA; FLIPPER-SPEC 114.9; esc/ROUND7.md, 10): a tooth a
+; beat. While that song is HEARD, in its full dress and with no sting over it, the frame of
+; five runs is the song's place's, not the clock's. FFZ_MARCH 0 takes it out
+; -----------------------------------------------------------------------------
+FFZ_MBITS   equ 1 << 0 | 1 << 1 | 1 << 4 | 1 << 6 | 1 << 7 ; train, works, barrel, clockrim, floor
+FFZ_MLEAD   equ 1               ; rows: an image is seen one after the sound it was made by
+FFZ_MREST   equ 40              ; the song's rows before its first beat
+; a run's steps a beat, its frame on the beat, its frames, its place in ffz_mf
+ffz_mrun:
+    db 5, 3, FFZV_TRAIN, 0,  4, 2, FFZV_WORKS, 1,  5, 0, FFZV_BARREL, 4
+    db 8, 4, FFZV_CLOCKRIM, 6,  4, 0, FFZV_FLOOR, 7
+; a bar's rows, by pattern: two beats each (music/emusic.py king()); a pattern's bars end in 0
+ffz_mbar:
+    db 51, 50, 50, 49, 0
+    db 50, 49, 48, 47, 46, 0
+    db 43, 42, 41, 39, 38, 37, 0
+    db 36, 36, 35, 34, 34, 33, 32, 0
+    db 32, 31, 31, 30, 30, 29, 29, 28, 0
+    db 28, 27, 27, 27, 27, 26, 27, 25, 26, 0
+    db 27, 26, 27, 27, 26, 27, 27, 26, 27, 0
+ffz_mpat:   db 0, 5, 11, 18, 26, 35, 45 ; where each begins
+ffz_modd:   db 0, 0, 2, 2, 0, 0, 2 ; the beats before it, of four
+ffz_mch:    db 0                ; they march
+    align 2, db 0
+
+; ffz_march - CF = 1: they do, and [ffz_mf] has their frames. Clobbers everything but DS
+ffz_march:
+    mov al, [ffs_state]         ; (the table stopped, or its time running back)
+    cmp al, FFST_FREEZE
+    je .off
+    cmp al, FFST_BACK
+    je .off
+    mov dx, [ffe_heard]
+    mov ax, [ffe_heard + 2]
+    cmp dx, FFZM_PLAY << 8 | FFZM_KING
+    je .on
+    cmp dl, 0FEh
+    jne .off
+    ; no music: the song's own seconds, 140 steps each and a row 18.3 ms
+    cmp word [ffs_song], FFZM_KING + 1
+    jne .off
+    cmp word [ffs_mid], 0
+    jne .off
+    mov ax, [ffq + FFQ_SONG_T]
+    sub ax, [ffs_song_t]
+    mul word [ffq + FFQ_TENTH]
+    add ax, [ffq + FFQ_TENTH]
+    sub ax, [ffs_tenth]
+    mov dx, 25567               ; 65,536 x the rows a step
+    mul dx
+    mov ax, dx
+    mov dl, 240                 ; (4,200 steps are 1,638 rows, not 255 x 240)
+    div dl
+    inc ah
+    cmp al, 7
+    jb .on
+.off:
+    xor al, al
+    xchg al, [ffz_mch]
+    or al, al
+    jz .r
+    mov byte [ffz_new], 1       ; (the walk wakes them again, and the clock has them from
+.r:                             ; where they are)
+    clc
+    ret
+.on:                            ; AL = the pattern, AH = its rows begun
+    cmp byte [ffz_mch], 0
+    jne .was
+    mov byte [ffz_mch], 1
+    mov byte [ffz_new], 1
+    and word [ffz_pl + FFPL_WAKE], 0FFFFh ^ FFZ_MBITS
+.was:
+    mov bl, al
+    xor bh, bh
+    cmp bl, 7
+    jae .off
+    mov dl, [ffz_modd + bx]     ; DL = the beats before, of four
+    mov al, ah
+    xor ah, ah
+    or al, al
+    jz .z
+    dec ax
+.z:
+    add ax, FFZ_MLEAD           ; AX = the row
+    or bl, bl
+    jnz .bar
+    sub ax, FFZ_MREST
+    jns .bar
+    add ax, 51                  ; (before the first beat: at the first bar's pace)
+    mov dl, 2
+.bar:
+    mov bl, [ffz_mpat + bx]
+    add bx, ffz_mbar
+.b:
+    mov cl, [bx]
+    xor ch, ch
+    cmp ax, cx
+    jb .in
+    inc bx
+    cmp byte [bx], 0            ; (past the last by the lead: on, at its pace)
+    je .in
+    sub ax, cx
+    xor dl, 2
+    jmp short .b
+.in:
+    mov bl, dl                  ; q = rows x 512 / the bar's
+    xchg ah, al
+    shl ax, 1
+    xor dx, dx
+    div cx
+    mov cx, ax                  ; CX = q, 256 a beat; BL = the beats before
+    mov si, ffz_mrun
+.run:
+    lodsb                       ; the steps gone: beats x s, and q x s >> 8
+    mov bh, al
+    mul bl
+    mov di, ax
+    mov al, bh
+    xor ah, ah
+    mul cx
+    mov al, ah
+    mov ah, dl
+    add ax, di
+    mov di, ax
+    lodsb
+    xor ah, ah
+    add di, ax
+    lodsb                       ; round its frames
+    xchg ax, di
+.mod:
+    sub ax, di
+    jnc .mod
+    add ax, di
+    inc ax
+    mov dx, ax
+    lodsb
+    mov di, ax
+    mov [ffz_mf + di], dl
+    cmp si, ffz_mrun + 5 * 4
+    jb .run
+    stc
+    ret
+%endif
 
 ; ffz_look_ - AL = the look (FFPL_LOOK; tools/ffesc.py LOOKS, and the CGA's five pairs)
 ffz_look_:

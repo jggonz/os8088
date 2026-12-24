@@ -51,7 +51,10 @@ FFE_INIT    equ 0               ; ES:DI = the link block: state from it and
                                 ; the table's head. -> AX = the first top line
                                 ; and CL = the song to open the sound with
                                 ; (0FFh: the table's own; FLIPPER-SPEC 68)
-FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
+FFE_FRAME   equ 1               ; one displayed frame. DL = the song that is HEARD, by the
+                                ; table's numbers (FFUC_NONE none, or a sting; 0FEh the
+                                ; music is off), DH its fitting, AL its order row, AH
+                                ; the row of that, 1 up. -> AL = FFX_*; BL = the
                                 ; effect the frame's events ask for (0FFh:
                                 ; none), BH = its priority (FFC_SFX), 1 to 7,
                                 ; and over it, bits 3 up, a quarter of its
@@ -934,6 +937,7 @@ FFPL_NRUN   equ 1               ; ...the runs, their times
 FFPL_NLAMP  equ 2               ; ...the lamps
 FFPL_BUSY   equ 4               ; ...and this image has much to do: no run steps in
                                 ; it, and one group of the rest is made
+FFPL_MARCH  equ 16              ; ...and, there: runs that go by the engine (FFPL_MF)
 FFPL_SAME   equ 8               ; ...and, a table with ends: all else is as it was told
 FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
 FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
@@ -945,6 +949,8 @@ FFPL_FR     equ FFPL_Q          ; FFZ_NST bytes: the frame each group by state s
 FFPL_ON     equ FFPL_FR + FFZ_NST ; a byte a group of lamps, a bit each: lit...
 FFPL_WHITE  equ FFPL_ON + FFZ_NLG ; ...and, of the first two, white
 FFPL_ZSIZE  equ FFPL_WHITE + 2 + (FFZ_NST + FFZ_NLG) % 2
+FFPL_MF     equ FFPL_ZSIZE      ; FFZ_NCYC bytes, with FFPL_MARCH: 0, or the frame a run is
+                                ; to show and 1, in every image (its WAKE bit is off)
 FFV_SKIN    equ 82h             ; FFV_POSE with AH this, the VGA's: AL = which ball
                                 ; is drawn from this image on, 0 or 1 (FLIPPER-
                                 ; SPEC 83; FFL_BALL1 is the second's frames, the
