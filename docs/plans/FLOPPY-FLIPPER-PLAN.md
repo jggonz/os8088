@@ -1762,6 +1762,26 @@ load, and is not wanted while a table fits.
   storage changes, 9.0 s to open against 7.0, a launch 1.3 to 1.8 s
   slower, 2.3 to 3.4 s to come back from a game), EGA looked at, a real
   game over, and best scores across disks.
+- **The tables' page, smartened for the first release (prototypes,
+  2026-12-24; the owner has not picked one).** `make FFLOOK=n` builds each
+  into a private tree; without it the window is the shipped one, byte for
+  byte. All three put the list, the read-out and the buttons on one column's
+  edges, move Reload into the button row and give the list a "Best score"
+  heading (not on a CGA: no rows). No new artwork: a page is a table of
+  rects and strings (`apps/flipper/fflook.inc`). The page's turn is
+  options to tables, first to last changed frame, on MartyPC:
+
+  | `FFLOOK` | what | package, bytes | clusters | the turn, frames: VGA / Hercules / CGA |
+  |---|---|---|---|---|
+  | - | as shipped | 78,314 | 319 of 354 | 18 / 14 / 13 |
+  | 1 | lined up: a frame round each thing, the read-out the column's width | 78,623 | 319 | 19 / 16 / 16 |
+  | 2 | a backbox: black, the read-out trimmed in yellow between two speakers | 78,823 | 319 | 23 / 19 / 16 |
+  | 3 | cards and their shadows on a dotted apron | 78,790 | 319 | 26 / 24 / 20 |
+
+  Owed by whichever is picked: an EGA looked at; for 2 and 3 the ground
+  painted once (the kernel's white and then the page's is twice:
+  `WF_OWNBG`); for 2 on a CGA "Needs 000K" is a white patch on the black;
+  for 3 the launch's text cuts the right end of the status card.
 - **Attract, as the owner asked for it (2026-12-22):** whenever no game is
   being played the view scrolls up at the camera's slowest speed, stops for
   half a second at the top, scrolls down, stops half a second, and repeats.
@@ -1934,9 +1954,9 @@ Earlier:
 
 | | question | how |
 |---|---|---|
-| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
-| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
-| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
+| 78,623 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
+| 78,823 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
+| 78,790 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | **Measured 2026-12-22** (section 11): a clip frame's decode 3.2k-18k clk, a whole display 48k-174k. A scene changing under the ball is not measured yet; that needs the engine |
