@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MINERVA: the clockwork owl who is the table (docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md, section 5).
+"""MINERVA: the clockwork owl who is the table (docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md, section 5).
 
     python3 docs/plans/floppy-flipper/clockwork/minerva.py [OUTDIR]
 

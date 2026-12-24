@@ -2,7 +2,7 @@
 """VBLANK, a retro table for Floppy Flipper: the first-pass concept art (a PLANNING file).
 
 The table is a 1990 demo production built as a physical stage. Design: section 4 of
-docs/plans/FLOPPY-FLIPPER-RETRO.md. Rules: ARTISTS.md beside this file. Kit: rckit.py.
+docs/plans/completed/FLOPPY-FLIPPER-RETRO.md. Rules: ARTISTS.md beside this file. Kit: rckit.py.
 
     python3 docs/plans/floppy-flipper/retro/vblank.py            # writes out/vblank.{json,png}
     python3 docs/plans/floppy-flipper/retro/vblank.py --looks DIR  # and pictures to look at

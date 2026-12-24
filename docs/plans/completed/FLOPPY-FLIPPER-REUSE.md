@@ -4,7 +4,7 @@
 ported; everything in it that the game uses has been since, and the source names
 each ancestor where it stands. Its figures are the ancestors', not this game's.**
 It served
-[FLOPPY-FLIPPER-PLAN.md](../FLOPPY-FLIPPER-PLAN.md) section 2.3, the owner's rule:
+[FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md) section 2.3, the owner's rule:
 port proven routines with their optimisations rather than rewrite them,
 because what is rewritten has to be optimised again, and something that
 performs much worse than expected was usually written differently.

@@ -950,7 +950,8 @@ ff_cfgget:
 ; ff_cfgflush - the settings written, if they changed - and if the disk that is in
 ; the drive is the game's, asked of the disk itself (ff_home: a game or a step of
 ; ff_ontimer's may have left the motor on, and then the kernel answers for a disk
-; that is gone): else they stay as they are, unwritten
+; that is gone): else they stay as they are, unwritten. A SCORE OR AN OPTION THE DISK WILL
+; NOT TAKE (write protected, full, a CD) is said and stays owed; the rest is let go of
 ff_cfgflush:
     cmp byte [ff_cfgdirty], 0
     je .r
@@ -967,12 +968,30 @@ ff_cfgflush:
     mov di, ff_cfgst
     call od_write
     pop es
-    mov byte [ff_cfgdirty], 0
+    mov ah, 0
+    jnc .landed
+    and byte [ff_cfgdirty], 2
+    jz .r
+    mov ah, FFSM_NOWR
+    jmp short .say
+.landed:
+    mov byte [ff_cfgdirty], ah
+    push ax
     mov dx, ds
     mov bx, ff_sh + FFSB_CFG
     mov cx, FFY_SIZE
     call ff_sum0
     mov [ff_cfgsum], ax
+    pop ax
+    cmp byte [ff_sh + FFSB_MSG], FFSM_NOWR
+    jne .r                      ; (what it said is true no more)
+.say:                           ; AH = the sentence
+    cmp ah, [ff_sh + FFSB_MSG]
+    je .r
+    mov [ff_sh + FFSB_MSG], ah
+    push es
+    call ff_shface
+    pop es
 .r:
     ret
 

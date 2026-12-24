@@ -76,7 +76,7 @@ None is needed now. The bytes are as `ffpack` has them.
 So the 47 and the 55 are passed by the first step, and nothing was taken from the player: 37 clusters are free, one
 of them `FLIPPER.CFG`'s. A 320KB disk's 315 are two too few now; `tools/os88disk.py` makes no such disk, and none was
 added. Event Horizon's disk stands at 252 and 640K's at 250, and
-all three tables with the game are 661 of a 720KB disk's 713 (`flipper3-720.img`).
+all three tables with the game are 661 of a 720KB disk's 713 (`flip-720.img`).
 
 ## 5. After it landed
 

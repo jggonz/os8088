@@ -1,6 +1,7 @@
 # The mice's holes and their post
 
-**Options for the owner to choose from; nothing in the table has changed.** Open `choose.html`.
+**The clock-case pillar is in the table** (2026-12-24, with the box and the rail: `../box/BOXES.md`). This is the record of
+how it was chosen, and "today" in it is the table before. Open `choose.html`.
 `out/options.png` is every option on real 320 x 200 screens at the tube's shape, `out/empty-holes.png` the
 empty holes before and after in all five looks, `out/cards-cga.png` and `out/cards-herc.png` the small cards
 (left to right: as it is, mended, step, pillar, beam, pigeon-holes, housing; top: nobody home).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ANTICLOCKWISE: the loft behind a great station clock (docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md, 3).
+"""ANTICLOCKWISE: the loft behind a great station clock (docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md, 3).
 
     python3 docs/plans/floppy-flipper/clockwork/anticlockwise.py [--look DIR]
 

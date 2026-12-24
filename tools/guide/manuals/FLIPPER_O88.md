@@ -174,6 +174,9 @@ The options and all high scores are in `SYSTEM\APPDATA\FLIPPER.CFG` on the disk
 the game is on, so leave that floppy writable. Scores earned on another disk's
 table are written when the game's disk is back in the drive.
 
+If the disk cannot take them, because it is write protected, full or a CD, the
+window says **Scores not saved**, and they are lost when it closes.
+
 - [[EVENTHZN.FFT]]: Event Horizon
 - [[640K.FFT]]: 640K
 - [[ESCAPE.FFT]]: ESCAPEMENT

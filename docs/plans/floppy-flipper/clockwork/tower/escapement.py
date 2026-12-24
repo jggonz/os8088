@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ESCAPEMENT: the tower table whose flippers work the points (../../../FLOPPY-FLIPPER-CLOCKWORK.md, 11.1).
+"""ESCAPEMENT: the tower table whose flippers work the points (../../../completed/FLOPPY-FLIPPER-CLOCKWORK.md, 11.1).
 
     python3 docs/plans/floppy-flipper/clockwork/tower/escapement.py [OUTDIR]
 

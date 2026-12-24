@@ -9,7 +9,7 @@
 ; call, and a word either has is a word of one data segment.
 ;
 ;   A TABLE TO THE ENGINE  by the engine's own names. tools/fftlink.py finds
-;       every place in the image that holds one (it assembles the table twice, the
+;       every place in the image that holds one (it assembles the table three times, the
 ;       names moved, and compares) and writes it down as the NUMBER of the name
 ;       in ffexp.inc; the spine's linker (ffload.inc) puts this engine's address there. An
 ;       engine may move anything. What it may not do is give a number another

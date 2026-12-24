@@ -1,15 +1,31 @@
 # Floppy Flipper - the plan
 
-**Status (2026-12-23): the first table is built and plays on VGA, CGA and
-Hercules; a second, 640K, beside it. What stays open here is the other tables
-(16.2), an EGA arm of its own, and shipping.** What the game does is
-[FLIPPER-SPEC](../FLIPPER-SPEC.md); where the work stands is
-[the handoff](FLOPPY-FLIPPER-HANDOFF.md). The sections below are the plan as it
+**Status: done (2026-12-24, the first release). Closed; nothing in it is a commitment.**
+What the game does is [FLIPPER-SPEC](../../FLIPPER-SPEC.md), how it went is
+[HOW-FLIPPER-WAS-BUILT.md](../../HOW-FLIPPER-WAS-BUILT.md), what is still open is
+[FLOPPY-FLIPPER-NEXT.md](../FLOPPY-FLIPPER-NEXT.md).
+
+| landed | FLIPPER-SPEC |
+|---|---|
+| three tables, each a file of its own with its own code: Event Horizon, 640K, ESCAPEMENT | 12 to 62 and 94; 70 to 88; 110 to 116 |
+| VGA, CGA and Hercules from one package, half refresh on a 4.77 MHz machine and every refresh where the machine can | 2, 8, 99, 101 |
+| the wheel and the props, the palette's animation, the displays and their clips, music and sound | 16, 19, 28, 32, 54, 55, 82, 86, 111 |
+| the window, attract, help, three best scores a table with initials, options, tables from another disk | 57, 64, 66, 85.5, 95 |
+| the browser page | 96 |
+
+| did not land | why |
+|---|---|
+| W9, an EGA arm of its own | not begun. An EGA plays the CGA's picture (97.6) |
+| the other tables of 16.2 (deep sea, carnival) and the designs not chosen | the first release is three tables; a surf table is proposed ([FLOPPY-FLIPPER-SURF.md](../FLOPPY-FLIPPER-SURF.md)) |
+| the compiled rules script (1, 14) | decided against: a table's rules are code in its file (85) |
+| demos, several players, a game on the display | the owner's no for this release (17) |
+| a real 5150, a real 6845, a real EGA | never run |
+
+The sections below are the plan as it
 was argued, with what was measured on the way; a decision changed later says so
 in its place.
 Written 2026-12-21 on branch `floppy-flipper`, cut from `elendilon` at
-`f6502fa28`; the owner's answers of 2026-12-22 are folded in. The build diary is
-[FLOPPY-FLIPPER-DIARY.md](FLOPPY-FLIPPER-DIARY.md).
+`f6502fa28`; the owner's answers of 2026-12-22 are folded in.
 
 Floppy Flipper is a pinball game for the 4.77 MHz 8088: tables that scroll
 vertically, a wheel of animated props, an LED display built into the table, and
@@ -119,7 +135,7 @@ does so because it was written differently.
 
 - **Every hot routine names its ancestor**: the routine it was ported from,
   the file, and the cost that ancestor measured. The inventory is
-  [FLOPPY-FLIPPER-REUSE.md](completed/FLOPPY-FLIPPER-REUSE.md).
+  [FLOPPY-FLIPPER-REUSE.md](FLOPPY-FLIPPER-REUSE.md).
 - **A port keeps the ancestor's shape** - its loop structure, its register
   use, its order against the beam - and changes only what this game's data
   forces. The change is written down beside it.
@@ -272,7 +288,7 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
     only its dots. At the dots' edge the panel "looks cut off even though it
     isn't". The rule counts 6 lines above and below the dots: the frame's 4
     and two more.
-  - **The rule in full** is `floppy-flipper/sim/CLIPS-RULE.md`: which event
+  - **The rule in full** is `../floppy-flipper/sim/CLIPS-RULE.md`: which event
     asks for which clip, which wins, when a clip starts and stops, and the
     camera's target line as a formula. The browser build does it and its
     check holds it to it; the engine ports it line for line. Measured on
@@ -295,7 +311,7 @@ ball leaves it. In the owner's words the target is not the least camera
 movement but what feels natural, and of the five this was best "so far". It
 replaces the goal-and-framing camera the engine first ported; the points
 above about whole-step speeds, no reversal and held balls still bind it.
-`floppy-flipper/sim/CAMERA.md` is the rule line for line. Two things were
+`../floppy-flipper/sim/CAMERA.md` is the rule line for line. Two things were
 added so it never loses the ball: a ball faster than the camera and about to
 leave the view is chased at 24 lines a frame, and with no ball in play the
 view goes at that speed to where the ball will next appear. The other four
@@ -552,7 +568,7 @@ Not done: the moon as a sprite, a status display, the CGA start address at
 every refresh, the display module joined, the VGA compose and pole
 optimisations.
 
-**The half-rate study** (`floppy-flipper/sim/rate_study.py`, `STEP-COST.md`):
+**The half-rate study** (`../floppy-flipper/sim/rate_study.py`, `STEP-COST.md`):
 the model takes its step rate as a parameter and was run at 140, 105 and 70
 steps a second.
 
@@ -857,7 +873,7 @@ The eleventh engine milestone (2026-12-22). FLIPPER-SPEC sections 49 to 53
 are the contract. MartyPC; the VGA's figures are floors.
 
 - **The engine's camera is the owner's DEAD ZONE** (5.2), ported from
-  `floppy-flipper/sim/CAMERA.md` step for step; the goal-and-framing camera
+  `../floppy-flipper/sim/CAMERA.md` step for step; the goal-and-framing camera
   is gone. `tests/flipper/ffcam.py` is the rule as a host model, and
   `ffe2.py --camera` gives it what the guest's camera was given and requires
   the same top line: 0 different in 6,144 images on each card.
@@ -986,7 +1002,7 @@ in 86Box, where the owner saw the faults.
   window prototype. With the window in, the 360KB disk is 294 of 354
   clusters, and launches measured on the merged tree were VGA 18.3 s, CGA
   14.1, Hercules 17.0. The engine has NOT ported the table track's plunger
-  and rules; `FLOPPY-FLIPPER-HANDOFF.md` lists what is owed.
+  and rules. (Ported since: FLIPPER-SPEC 58, 61.)
 
 ### 6.2.14 Measured: the model, occlusion and attract in the game
 
@@ -1011,7 +1027,7 @@ FLIPPER-SPEC 58 and 61 to 63 (the port), 60 (the cover), 64 and 65
 - **Late frames of 768 at half refresh: VGA 12, CGA 2, Hercules 10.** VGA
   was 4 or 5; the skill page and a display fix account for about six.
 - **Open**: the Hercules display check misses on 10 images of 1,659; help
-  pages are not in the game. `FLOPPY-FLIPPER-HANDOFF.md` has the list.
+  pages are not in the game. (They are since 6.2.15.)
 - Engine part 52,252 bytes of 64KB; the 360KB disk 307 of 354 clusters.
 
 ### 6.2.15 Measured: help pages, and the scroll in half-steps
@@ -1113,7 +1129,7 @@ stutter.
 ### 7.4 What the host study found
 
 A study on the host
-([floppy-flipper/ball/BALL-STUDY.md](floppy-flipper/ball/BALL-STUDY.md),
+([../floppy-flipper/ball/BALL-STUDY.md](../floppy-flipper/ball/BALL-STUDY.md),
 `ffball.py`) rendered three skins and compared the techniques on strips of
 consecutive frames. **It measures nothing on the 8088,** and its verdicts are
 from still frames: nobody has yet watched the animations it writes. Speeds
@@ -1280,7 +1296,7 @@ been played by a script and by nobody else yet, so its feel is unjudged.
   model proposes is to bend each lane's lowest 90 lines inward toward the
   flippers, which moves the lower stand-ups, wormhole B and the upper
   flipper's wall - a layout change for the owner to accept.
-- **The rules are written down** in `floppy-flipper/sim/RULES.md`, and the
+- **The rules are written down** in `../floppy-flipper/sim/RULES.md`, and the
   page now states one objective at a time, blinks that shot's lamp, holds
   messages long enough to read and keeps a short log.
 - **The art and the collision agree again:** the layout is folded back into
@@ -1779,7 +1795,7 @@ load, and is not wanted while a table fits.
   multipliers are one group), as a real machine does. Lamps are palette
   entries on VGA and nearly free; on CGA and Hercules they are small
   rectangles, and the patterns are bounded so those cards can pay.
-  `floppy-flipper/sim/ATTRACT.md` is to be the rule, with the patterns as
+  `../floppy-flipper/sim/ATTRACT.md` is to be the rule, with the patterns as
   data in the table file. The self-playing demo above is not part of this.
 - **Help (the owner, 2026-12-22):** H opens a set of pages to turn through:
   one of basic controls, then a walk through every feature and mode of the
@@ -1787,7 +1803,7 @@ load, and is not wanted while a table fits.
   table at this place", text beside it, and a mark drawn over the art to
   point at the thing - so the help reuses the plate already in memory and
   costs a few kilobytes, not a picture per page.
-  `floppy-flipper/sim/HELP.md` is to be the format.
+  `../floppy-flipper/sim/HELP.md` is to be the format.
 - **Controls:** both Shift keys as flippers through `OSAPI_KEY_MAP`
   (SPEC.md 9.7.3), with alternatives for keyboards that send fake shifts;
   plunger; nudge left, right and up, with tilt warnings on the display.
@@ -1833,7 +1849,7 @@ the PC speaker being a PC speaker, power-on beep included. Generic hardware
 only: no maker's name, logo or product.
 **Four larger designs for this table, painted and with their palette
 animation running, are in [FLOPPY-FLIPPER-RETRO.md](FLOPPY-FLIPPER-RETRO.md);
-the owner has not chosen one.**
+the owner chose 640K, and it is built.**
 *Leans on:* text scenes, palette lamps for the board's lights, a palette cycle
 for the spinning disk and drive lamp. Nothing here is expensive on any card,
 and four colours and green-screen mono suit the subject.
@@ -1944,9 +1960,9 @@ Earlier:
 
 | | question | how |
 |---|---|---|
-| 78,623 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
-| 78,823 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
-| 78,790 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
+| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
+| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
+| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | **Measured 2026-12-22** (section 11): a clip frame's decode 3.2k-18k clk, a whole display 48k-174k. A scene changing under the ball is not measured yet; that needs the engine |
@@ -1973,13 +1989,13 @@ A story is ticked only when it works and its check has been run.
 ### Phase A - on paper: concept art and table planning
 
 - [x] A1. Event Horizon's design brief
-  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](completed/FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
   its finale included (FLIPPER-SPEC 94), but for what the owner has since left out
   (section 17 here).
-- [x] A2. Concept art: `floppy-flipper/ehart.py`, computed, for all three cards.
+- [x] A2. Concept art: `../floppy-flipper/ehart.py`, computed, for all three cards.
 - [x] A3. The palette map (FLIPPER-SPEC 4).
 - [x] A4. Sizes: 600 lines, the ball per card, the displays' places.
-- [x] A5. The physics model on the host (`floppy-flipper/sim/ffsim.py`), played by
+- [x] A5. The physics model on the host (`../floppy-flipper/sim/ffsim.py`), played by
   the owner.
 - [x] A6. The contract: `docs/FLIPPER-SPEC.md`.
 - [x] A7. Pitches for the other tables (16.2); retro computing became 640K, and
@@ -1993,7 +2009,8 @@ A story is ticked only when it works and its check has been run.
   P4 and P9 were measured in the engine itself (FLIPPER-SPEC 10, 22, 27).
 - [x] P7, a ball every refresh: no. Half refresh is the rate on this machine
   (FLIPPER-SPEC 17, 92.1).
-- [ ] P10, the EGA's arm: not begun.
+- [x] P10, the ring on an EGA: it holds, on 86Box (FLIPPER-SPEC 97.6). The EGA's own arm
+  was not begun.
 
 ### Phase C - the prototype
 
@@ -2053,11 +2070,12 @@ while the engine is built in the OS, in parallel.
 - [x] W6. Sound and music.
 - [x] W7. The shell: attract, table select, options, and three best scores a table
   with initials (FLIPPER-SPEC 57, 64, 85.5, 95).
-- [ ] W8. The remaining tables: 640K plays; ESCAPEMENT, the clockwork table, is going
-  into the engine.
-- [ ] W9. The EGA arm. (An EGA plays the CGA's picture since FLIPPER-SPEC 97.7.)
-- [ ] Final pass, when the tables are done and the game ships: the soak rows and
-  `test-full` once, every card and sound device, and a real 5150.
+- [x] W8. The remaining tables, as far as the first release goes: 640K (FLIPPER-SPEC 70 to
+  88) and ESCAPEMENT, the clockwork table (110 to 116). Deep sea and carnival were not begun.
+- [ ] W9. The EGA arm: not built. (An EGA plays the CGA's picture since FLIPPER-SPEC 97.6.)
+- [ ] Final pass: a pass of every `flipper-*` row and of `test-full` was made on 2026-12-24
+  on 8e30985ef, before ESCAPEMENT's displays, sound and attract and before the packer
+  (FLIPPER-SPEC 115, 117) were merged. The one for the release is the release's own. A real 5150 has not run it.
 
 Each wave verifies on the host and by looking, names the `tests/suite.py` rows
 that cover it, and leaves the emulator rows for the final pass, as CLAUDE.md's

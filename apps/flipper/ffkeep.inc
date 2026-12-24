@@ -753,18 +753,27 @@ ff_pkg:
 .r:
     ret
 
-; ff_onclose - WC_ONCLOSE: scores that have nowhere to go hold the window once
+; ff_onclose - WC_ONCLOSE: scores that have nowhere to go hold the window once. Not the
+; ones the window has said this disk will not take
 ff_onclose:
     test byte [ff_cfgdirty], 2
     jz .ok
     push es
     push si
+    mov al, [ff_sh + FFSB_MSG]
+    push ax
+    mov byte [ff_sh + FFSB_MSG], FFSM_CLOSE
     call ff_cfghome             ; (their disk may be back)
+    pop ax
     cmp byte [ff_cfgdirty], 0
     je .go
+    cmp byte [ff_sh + FFSB_MSG], FFSM_NOWR
+    jne .ask
+    cmp al, FFSM_NOWR
+    je .go
+.ask:
     xor byte [ff_asked], 1
     jz .go
-    mov byte [ff_sh + FFSB_MSG], FFSM_CLOSE
     call ff_shface
     pop si
     pop es

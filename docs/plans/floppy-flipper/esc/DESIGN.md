@@ -1,7 +1,8 @@
 # ESCAPEMENT - the production design
 
-**Status: being built.** The clockwork table the owner chose and played through
-five rounds ([FLOPPY-FLIPPER-CLOCKWORK.md](../../FLOPPY-FLIPPER-CLOCKWORK.md),
+**Status: built, and the game's third table (FLIPPER-SPEC 110 to 116); what the owner
+changed after playing it there is `ROUND7.md`.** The clockwork table the owner chose and played through
+five rounds ([FLOPPY-FLIPPER-CLOCKWORK.md](../../completed/FLOPPY-FLIPPER-CLOCKWORK.md),
 sections 11 to 16), taken into the engine as the third table. This file is what
 every part of it is made from.
 

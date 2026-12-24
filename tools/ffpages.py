@@ -3,7 +3,7 @@
 boxes, pictures and figures (docs/FLIPPER-SPEC.md 86).
 
     from ffpages import pack, draw          a table's tool calls pack()
-    python3 tools/ffpages.py --selfcheck    640K's 54 pages against kclips.py's
+    python3 tools/ffpages.py --selfcheck    640K's 58 pages against kclips.py's
                                             own drawing of them
 
 A page is a list of OPS, drawn by apps/flipper/ffpages.inc in the table's code

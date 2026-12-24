@@ -4,7 +4,7 @@
     python3 docs/plans/floppy-flipper/retro/k640.py            # out/k640.json, out/k640.png
 
 A bare system board at night, seen like a city from the air. The design is
-docs/plans/FLOPPY-FLIPPER-RETRO.md section 2; what this picture moved from it is written beside
+docs/plans/completed/FLOPPY-FLIPPER-RETRO.md section 2; what this picture moved from it is written beside
 each position in L below. World units: x in pixels (320), y in lines (640), a line 1.2 pixels tall.
 """
 import math

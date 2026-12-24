@@ -6,7 +6,7 @@ plus the probe itself, on MartyPC (the commit pinned in
 `os8088_5150_herc_gla`: a 5150, 8088 at 4.77 MHz, with a CGA and with a
 Hercules. The probe is `tests/ffprobe/ffp2.asm`, driven by
 `python3 tests/ffprobe/ffp2.py`. It serves
-`docs/plans/FLOPPY-FLIPPER-PLAN.md` section 18.
+`docs/plans/completed/FLOPPY-FLIPPER-PLAN.md` section 18.
 
 Unlike the VGA probe's, **these timings are the instrument's real ones**:
 MartyPC models both cards cycle by cycle. What it cannot say is how a real

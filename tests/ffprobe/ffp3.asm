@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - tests/ffprobe/ffp3.asm
 ;
-; FFP3: Floppy Flipper's probe P6 (docs/plans/FLOPPY-FLIPPER-PLAN.md sections
+; FFP3: Floppy Flipper's probe P6 (docs/plans/completed/FLOPPY-FLIPPER-PLAN.md sections
 ; 11 and 18) - the LED display. NEVER shipped and not a suite row:
 ; tests/ffprobe/ffp3.py builds it onto a scratch floppy with a clip blob
 ; (FFCLIPS.BIN, made by tools/ffdmd.py) and drives it.

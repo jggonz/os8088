@@ -3,7 +3,8 @@
 "Turnkey", one tune in four fittings, five program tunes, a boot theme, an
 attract loop, nine stings and 83 effects, for the AdLib and the PC speaker.
 
-**Nobody has heard any of it, and nothing here has run on a guest.** It was
+It plays in the game (FLIPPER-SPEC 88), where the guest's sequencer is held to this model
+voice for voice. **A real AdLib and a real PC speaker have not played it.** It was
 written on paper, played by `tools/ffmusic.py`'s model of the game's sequencer
 and measured from host renders (the AdLib is DOSBox's OPL2 core, `pyopl`; the
 speaker is the PIT's square wave).

@@ -23700,7 +23700,7 @@ $(BUILD)/wirerena120.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ $<
 
-# ---- Floppy Flipper (docs/FLIPPER-SPEC.md, docs/plans/FLOPPY-FLIPPER-PLAN.md) ----
+# ---- Floppy Flipper (docs/FLIPPER-SPEC.md, docs/plans/completed/FLOPPY-FLIPPER-PLAN.md) ----
 # FLIPPER.O88 is a SPINE and six PARTS (FLIPPER-SPEC 5, 85): flipper.bin is the
 # primary, and the engine, one video module a card, the load module and the
 # window are assembled on their own and ride as parts, far-called by verb.

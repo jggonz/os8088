@@ -2,7 +2,7 @@
 ; os8088 - apps/flipper/flipper.asm - FLOPPY FLIPPER, the SPINE
 ;
 ; A vertically scrolling pinball game for the 4.77 MHz 8088
-; (docs/plans/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md.
+; (docs/plans/completed/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md.
 ; Milestone E1: Event Horizon shown and scrolled by the camera on VGA, CGA
 ; and Hercules, the ball drawn every image. E2: the model's physics
 ; (ffphys.inc) and the keys - the game is played. E3: the step made cheap,
@@ -33,10 +33,9 @@
 ; In the window: Enter plays. In the game: the Shift keys (or Z, and slash
 ; or M) the flippers, Space or Down the plunger, the arrows nudge; 1 / 2 the
 ; ball at half refresh or every refresh (the start-up speed test chooses,
-; FLIPPER-SPEC 17), S the fine scroll, N the sound's device (AdLib where
+; FLIPPER-SPEC 101), S the fine scroll, N the sound's device (AdLib where
 ; there is one, speaker, off), U the music, L the display's lines, P pauses,
-; T the scripted path in place of the game, H the help pages (ff_help), Esc
-; or F leaves.
+; H the help pages (ff_help), Esc or F leaves.
 ; =============================================================================
 
 %include "os88api.inc"

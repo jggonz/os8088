@@ -2241,7 +2241,7 @@ ffw_s_read: db 'Reading the disk...                            ', 0
  %error "a sentence's 47 characters: the CGA's card holds no more"
 %endif
 ffw_s_bests: db 'Best score', 0
-ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7
+ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7, ffw_m8
 %if ($ - ffw_msgs) != 2 * FFSM_N
  %error "a sentence for each FFSM_*"
 %endif
@@ -2252,6 +2252,7 @@ ffw_m4:     db 'A table here is damaged, or of another version', 0
 ffw_m5:     db "Scores are written when the game's disk is back", 0
 ffw_m6:     db "Scores unsaved! Game's disk in, close again", 0
 ffw_m7:     db 'The game could not be read off its disk', 0
+ffw_m8:     db 'Scores not saved: this disk will not take them', 0
 ffw_s_nodisp: db 'No display here can run the game.', 0
 ffw_s_last: db 'LAST', 0
 ffw_s_best: db 'BEST', 0

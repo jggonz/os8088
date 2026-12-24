@@ -1,7 +1,7 @@
 # Painting a clockwork table: the rules the four pictures share
 
 Read, in this order:
-1. your design's section, and sections 1 and 2, of `docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md`;
+1. your design's section, and sections 1 and 2, of `docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md`;
 2. `clockkit.py` here, all of it, and look at `python3 clockkit.py SCRATCH`'s `clockkit-look.png`;
 3. `../retro/ARTISTS.md` ("What makes it as good", "Pinball", "Movement": they all hold, except that
    the lower table's proportions come from YOUR layout) and `../retro/rckit.py`;

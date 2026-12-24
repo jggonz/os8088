@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ffdmd - the host half of Floppy Flipper's LED display (apps/flipper/ffdmd.inc;
-docs/plans/FLOPPY-FLIPPER-PLAN.md section 11; probe P6,
+docs/plans/completed/FLOPPY-FLIPPER-PLAN.md section 11; probe P6,
 docs/reports/FLIPPER-PROBE-P6-2026-12-22.md).
 
     python3 tools/ffdmd.py pack OUT.BIN CLIP.json... [--codec auto|lists|raw]

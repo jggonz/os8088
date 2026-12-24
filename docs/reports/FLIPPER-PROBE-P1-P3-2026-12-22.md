@@ -5,7 +5,7 @@ plus the probe itself, on MartyPC (the commit pinned in
 `tools/martypc/UPSTREAM`), machine `os8088_xt_vga`: an XT, 8088 at 4.77 MHz,
 with a VGA. The probe is `tests/ffprobe/ffp1.asm`, driven by
 `python3 tests/ffprobe/ffp1.py`. It serves
-`docs/plans/FLOPPY-FLIPPER-PLAN.md` section 18.
+`docs/plans/completed/FLOPPY-FLIPPER-PLAN.md` section 18.
 
 **Read every figure as a floor for the card.** MartyPC's VGA charges no ISA
 wait states and its own documentation calls this machine a correctness

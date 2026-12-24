@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The figures of the four pictures, counted from out/*.json, as section 10's table in
-docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md (between its two markers)."""
+docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md (between its two markers)."""
 import base64
 import json
 import os
@@ -10,7 +10,7 @@ import zlib
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DOC = os.path.join(HERE, "..", "..", "FLOPPY-FLIPPER-CLOCKWORK.md")
+DOC = os.path.join(HERE, "..", "..", "completed", "FLOPPY-FLIPPER-CLOCKWORK.md")
 rows = {k: [] for k in ("moving colours, of 160", "separate animations", "share of the table's pixels that belong to one",
                         "colour writes per 35 Hz frame, on average (about 98 fit)",
                         "the plate, zlib level 9 (Event Horizon's is 44,392)",

@@ -279,5 +279,6 @@ slash, and shut it with Esc and with H, with no console message.
   build fetches: what an XT under test shows). No ROM is in the tree, so the
   page's viewer draws with `fonts/tallx.f8`, the repository's own face; the
   two differ in shape, not in size.
-- Nothing here has been drawn by an 8088. The mock-ups are what the bytes
+- (The game draws them since FLIPPER-SPEC 66, held to this drawing pixel for pixel.) The
+  mock-ups are what the bytes
   ask for, pixel for pixel, on each card's own picture of the table.

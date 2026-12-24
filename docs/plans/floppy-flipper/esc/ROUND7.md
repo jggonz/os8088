@@ -272,7 +272,7 @@ model, the charge, the launch and the traces are as they were. Pictures: esc/plu
 ## 10. The wheels march to Mountain King (the owner's experiment, 2026-12-24; VGA)
 
 "Would it be possible to increase the speed of the gear animation in time with the tempo of mountain king; just for the 30s it is doing its main
-playthrough?" On the page: table.js, `MARCH`; `index.html?gears=still#escapement` is the page as it was. In the engine: not yet.
+playthrough?" On the page: table.js, `MARCH`; `index.html?gears=still#escapement` is the page as it was. In the engine: FLIPPER-SPEC 114.9 (`FFZ_MARCH`).
 
 - **One tooth a beat, for every wheel**: 2.2 teeth a second at first, 4.1 at the end. A tooth an eighth would be 8.2 a second at the end, a fifth of a
   tooth each 1.7 refreshes: more than one step an image, and a machine of 17 images a second would see half teeth, which stand or run back.

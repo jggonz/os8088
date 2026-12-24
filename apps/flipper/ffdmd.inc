@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffdmd.inc - Floppy Flipper's LED DISPLAY, as SOURCE
-; (docs/plans/FLOPPY-FLIPPER-PLAN.md section 11; probe P6,
+; (docs/plans/completed/FLOPPY-FLIPPER-PLAN.md section 11; probe P6,
 ; docs/reports/FLIPPER-PROBE-P6-2026-12-22.md). tools/ffdmd.py is its host
 ; half and the authority on the clip blob's layout; tests/ffprobe/ffp3.asm
 ; is a caller to copy from.

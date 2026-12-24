@@ -1,7 +1,8 @@
 # 640K - the production design
 
-**Status: being built.** The table the owner chose to take forward from
-[FLOPPY-FLIPPER-RETRO.md](../../FLOPPY-FLIPPER-RETRO.md) (section 9.2 has why
+**Status: built, and the game's second table (FLIPPER-SPEC 70 to 88, 104, 106).** The
+table the owner chose to take forward from
+[FLOPPY-FLIPPER-RETRO.md](../../completed/FLOPPY-FLIPPER-RETRO.md) (section 9.2 has why
 it is shaped as it is). This file is what every part of it is made from: the
 model, the art, the props, the ball, the clips, the music and the engine. A
 number here that the model has since changed is the model's; a RULE here is
@@ -197,5 +198,5 @@ NO CARRIER's ball is the **yellow** smiley (the owner, the same day; phosphor
 | props | `kprops.py` |
 | ball | `ball/` |
 | clips | `clips/` |
-| music | `music/` here, moving to `apps/flipper/music/k640/` with the engine |
-| the page | `k640.html` |
+| music | `music/` here; `tools/ffk640.py` packs it from here |
+| the page | the public one (`../web/`); `k640.html` was its first |

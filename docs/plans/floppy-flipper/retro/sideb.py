@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SIDE B: the inside of a floppy drive, and the thing that lives on the disk's other side.
 
-A PLANNING file: concept art for docs/plans/FLOPPY-FLIPPER-RETRO.md section 5, painted with
+A PLANNING file: concept art for docs/plans/completed/FLOPPY-FLIPPER-RETRO.md section 5, painted with
 rckit.py. Run it to write out/sideb.png and out/sideb.json; import build() to look at it.
 
 THE TWO TRICKS

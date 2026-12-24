@@ -6,7 +6,8 @@ asked for cut-in music for the modes. This page is that soundtrack - the six
 cut-ins, the stings, the attract loop and the 41 sound effects - and under it
 the first round, the four candidates, as it was delivered.
 
-**Nobody has heard any of the new material.** It was written on paper, held
+It plays in the game (FLIPPER-SPEC 14, 28). **When this page was written nobody had heard any of
+the new material**, and no real AdLib or PC speaker has played it since. It was written on paper, held
 to a model of the sequencer, played by the real sequencer on an emulated
 5150, and measured from the audio that came out. What the engine calls is in
 [INTERFACE.md](INTERFACE.md).
@@ -14,7 +15,8 @@ to a model of the sequencer, played by the real sequencer on an emulated
 ## Listen
 
 Emulator captures (MartyPC's AdLib and its PC speaker) at the VGA game's 35
-frames a second, as before. MP3, mono, 245 to 530 KB.
+frames a second, as before. MP3, mono, 245 to 530 KB. (They were sent and are not in the tree:
+`tests/ffprobe/ffp4.py` makes them again.)
 
 | | what | AdLib | PC speaker |
 |---|---|---|---|
@@ -288,8 +290,9 @@ wav --fps 35 -o DIR` (every song), `... wav --sfx` (every effect);
   after this page's samples: INTERFACE.md has the contract and what was
   measured (the guest held to the model at 69 frames around pauses on both
   devices, 0 differences; a capture silent while paused and on pitch after).
-- **Effects for events the model does not raise yet** (lane change, bonus
-  count, extra ball, tilt warning, jackpot) are written and unwired.
+- **Effects for events the model does not raise** (lane change, bonus
+  count, extra ball, tilt warning, jackpot) were written unwired. All sound now
+  (FLIPPER-SPEC 28, 95.2) but the extra ball's: the rules award none.
 - No cut-in was written for a second table, and the candidates not chosen
   have no cut-ins.
 

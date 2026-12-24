@@ -1,8 +1,13 @@
-# How Floppy Flipper was built - the diary
+# How Floppy Flipper was built
 
-The running record behind [FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md):
+Floppy Flipper is pinball for the 4.77 MHz 8088: three scrolling tables on VGA, CGA and
+Hercules. This is the diary that was kept while it was made, from the first question on
+2026-12-21 to the first release on 2026-12-24, behind
+[FLOPPY-FLIPPER-PLAN.md](plans/completed/FLOPPY-FLIPPER-PLAN.md):
 what was asked for, what was decided and why, what was found, and what was
-actually measured. Observations and intentions are kept apart. Nothing here
+actually measured. Observations and intentions are kept apart, and an entry says what was
+true on its day. What the game does now is [FLIPPER-SPEC.md](FLIPPER-SPEC.md), what is still
+open [FLOPPY-FLIPPER-NEXT.md](plans/FLOPPY-FLIPPER-NEXT.md). Nothing here
 authorises publishing it anywhere.
 
 ## 2026-12-21 - the brief, the research and the first decisions
@@ -120,7 +125,7 @@ the plan's section 16.2.
 - **The owner chose the rules script.** Table rules are a compiled script run
   by the guest, the host model and the browser build.
 - **Event Horizon has a first design brief**
-  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](completed/FLOPPY-FLIPPER-EVENT-HORIZON.md)) and a
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](plans/completed/FLOPPY-FLIPPER-EVENT-HORIZON.md)) and a
   layout diagram drawn by a script from the brief's positions. It is a draft
   for argument: nothing in it has been played.
 - **Laying the table out found a fact the plan had missed.** A 64-dot display
@@ -230,7 +235,7 @@ start coding, with one instruction: bring over the optimisations and lessons
 of past code, because what is rewritten has to be optimised again.
 
 So the first act was an inventory, not a source file:
-[FLOPPY-FLIPPER-REUSE.md](completed/FLOPPY-FLIPPER-REUSE.md). Reading Bonanza and the
+[FLOPPY-FLIPPER-REUSE.md](plans/completed/FLOPPY-FLIPPER-REUSE.md). Reading Bonanza and the
 other fast games routine by routine found four things the plan had wrong or
 did not know:
 
@@ -249,7 +254,7 @@ did not know:
 see the report): `tests/ffprobe/ffp1.asm`,
 `docs/reports/FLIPPER-PROBE-P1-P3-2026-12-22.md`.
 
-![Event Horizon on the emulated XT, scrolled to line 264](floppy-flipper/probe/ffp1-line264.png)
+![Event Horizon on the emulated XT, scrolled to line 264](plans/floppy-flipper/probe/ffp1-line264.png)
 
 - **The first package put Event Horizon's art on the emulated machine and
   scrolled it,** with the palette cycles running. It worked on its first run,
@@ -269,9 +274,9 @@ see the report): `tests/ffprobe/ffp1.asm`,
 it times faithfully: `tests/ffprobe/ffp2.asm`,
 `docs/reports/FLIPPER-PROBE-P2-P5-P8-2026-12-22.md`.
 
-![Event Horizon on the emulated CGA](floppy-flipper/probe/ffp2-cga.png)
+![Event Horizon on the emulated CGA](plans/floppy-flipper/probe/ffp2-cga.png)
 
-![Event Horizon on the emulated Hercules](floppy-flipper/probe/ffp2-herc.png)
+![Event Horizon on the emulated Hercules](plans/floppy-flipper/probe/ffp2-herc.png)
 
 - **The owner's R5 find works.** With it on, the picture climbs exactly one
   scan line a frame on both cards; with it off, a whole row - 2 lines on CGA,
@@ -296,7 +301,7 @@ JavaScript port against the Python reference step for step, and the page in a
 headless browser (no errors; a ball launched, scored and rode the ramp).
 **Not tested:** a person playing it.
 
-- **Event Horizon is playable in a page** (`floppy-flipper/sim/`): the real
+- **Event Horizon is playable in a page** (`plans/floppy-flipper/sim/`): the real
   art with its palette cycles, three flippers, plunger, bumpers, slingshots,
   the ramp on its own level, wormholes, the hole, HORIZON, locks, and the
   camera from the plan. The physics is integers only and is the model the
@@ -420,7 +425,7 @@ floor): `tests/flipper/ffe1.py`, 378 frames a run, and 1,912 finished frames
 checked against the picture with no wrong pixel. **Not run:** kern_mega, EGA,
 86Box, real hardware.
 
-![The game package on the emulated XT's VGA](floppy-flipper/probe/ffe1-vga.png)
+![The game package on the emulated XT's VGA](plans/floppy-flipper/probe/ffe1-vga.png)
 
 - **Floppy Flipper is a package now:** a spine, an engine part, one video
   part per card behind one verb table, load-time code that is dropped, and
@@ -523,7 +528,7 @@ clip on every card and mode, matched a host rendering with no wrong pixel.
 the model value for value; 359 played images a card at half refresh checked
 against the picture with none wrong.
 
-![The game in the OS with flippers as sprites, CGA](floppy-flipper/probe/ffe3-cga-rest.png)
+![The game in the OS with flippers as sprites, CGA](plans/floppy-flipper/probe/ffe3-cga-rest.png)
 
 - **A free-flight step fell from 13.5k clocks to 4.7k without one result
   changing.** None of it was cleverness about arithmetic. It was not doing
@@ -901,3 +906,31 @@ against the picture with none wrong.
   when a row cost four times as much, and nobody had asked again since.
 - **A mend that wrote over the game.** Help was unpacked to where a part of the game had been before the loader moved it. A
   refused key was all that showed of it.
+
+### The third table, and the first release (2026-12-24)
+
+- **ESCAPEMENT went from a design to a table in the game in about seven hours**: the design at
+  21:27 on the 23rd, its model and its step held to each other on three cards at 22:20, and the
+  whole table with its words, songs, attract and help merged at 04:41. The two tables before it had
+  left it an engine that knows no table, so what was written was a clock tower.
+- **The owner's first word on it from the game was a rule nobody had written.** They took it that
+  the job the owl asks for pays more. It did not. It pays double now, and knocking on her head to
+  be asked for another is worth doing.
+- **"STRIKE IT!" Strike what?** At midnight nearly everything counts. Every lamp that does not
+  count goes dark now, and the display says HIT THE LIGHTS.
+- **ESCAPEMENT and the game were 405 clusters of a floppy's 354.** The answer was a packer of the
+  game's own. A painted picture repeats at some sixty distances, a line up, a line and two dots
+  aside, and a distance met often gets a short code. 317 clusters, and all three tables with the
+  game on one 720KB disk.
+- **Its test found four holes in its first version.** Damaged streams are run through the
+  unpacker, 1,200 of them, with a watch on every address it may not touch.
+- **A quicker disk that was slower.** Unpacking now took longer than a BIOS keeps the
+  drive's motor turning, and an XT of 1986 waits a second for the motor at each read. Only a run on
+  that BIOS showed it. The game holds the motor on while it loads.
+- **The King's midnight is a giant's.** The owner chose it of five: his theme at half its pace in
+  low brass, under a comb that races.
+- **For the release** every disk has a name that fits eight letters, the browser page is checked in
+  and rebuilt on demand, the project's guide has a manual, and a key left over from the first
+  week, T, which put a scripted ball on the table in place of the player's, is gone.
+- **What the release has not had** is a real 5150, a real 6845, a real EGA, or anybody listening
+  to a real AdLib; and on kern_mega nothing has run since the packer.

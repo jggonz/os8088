@@ -1,7 +1,7 @@
 # Painting a retro table: the rules the four pictures share
 
 Read, in this order: your design's section and section 1 of
-`docs/plans/FLOPPY-FLIPPER-RETRO.md`; `rckit.py` beside this file (its
+`docs/plans/completed/FLOPPY-FLIPPER-RETRO.md`; `rckit.py` beside this file (its
 docstring and every method); then `../ehart.py` `build()` for how Event
 Horizon gets its finish, and look at `../art/eh-vga-true.png` and
 `../art/eh-views.png`. **That is the bar.** A flat diagram with labels on it is

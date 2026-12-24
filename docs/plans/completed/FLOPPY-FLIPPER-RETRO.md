@@ -1,11 +1,18 @@
 # The retro computer table - four designs to choose from (first pass)
 
+**Status: done (2026-12-24). 640K is the game's second table:
+[FLIPPER-SPEC](../../FLIPPER-SPEC.md) 70 to 88, 104 and 106, its design
+`docs/plans/floppy-flipper/k640/DESIGN.md`.** NO CARRIER came second and was not built; the owner said
+"we might end up just doing both", so it stands in
+[FLOPPY-FLIPPER-NEXT.md](../FLOPPY-FLIPPER-NEXT.md) with its playable layout, its picture and three
+balls. VBLANK and SIDE B were not chosen. What follows is how it was argued.
+
 **The owner's answer to this first pass (2026-12-23): 640K is closest to what
 they meant, NO CARRIER is second and "we might end up just doing both", and
 all but NO CARRIER sit too close to Event Horizon's shape. Section 9 is the
 second pass on those two: new layouts, playable.**
 
-**Status: blue sky, for argument.** The owner asked for a first design pass
+**As it was written: blue sky, for argument.** The owner asked for a first design pass
 that is not held to the engine as it stands, at Event Horizon's quality of
 art, with a lot of palette animation, and free to leave the plan's pitch
 (*Boot Sector*, [FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md) section
@@ -15,7 +22,7 @@ section 7 says so.
 
 Each design has a computed picture of the whole table with its palette
 animation running, made under the VGA's real rules (256 colours, 64 of them
-the art's, 160 for everything that moves). `floppy-flipper/retro/viewer.html`
+the art's, 160 for everything that moves). `../floppy-flipper/retro/viewer.html`
 plays all four: scroll the camera, switch the table's states, fire the
 one-shot effects.
 
@@ -62,7 +69,7 @@ What they cost is in section 7. The short form: a colour is 114 clocks
 
 *Every table lets you win points. This one lets you win parts.*
 
-![640K: VGA, power-on, mono, four colours, sixteen, Turbo - the same pixels six times](floppy-flipper/retro/out/k640-scenes.png)
+![640K: VGA, power-on, mono, four colours, sixteen, Turbo - the same pixels six times](../floppy-flipper/retro/out/k640-scenes.png)
 
 **The idea.** You start with the machine as it left the shop in 1981: a bare
 board, one memory bank, a speaker and a green screen. Every major shot is a
@@ -136,7 +143,7 @@ hear and score.
 
 *The phone line is the ramp.*
 
-![NO CARRIER: online, offline, dialing, and Mom on the line](floppy-flipper/retro/out/nocarrier-scenes.png)
+![NO CARRIER: online, offline, dialing, and Mom on the line](../floppy-flipper/retro/out/nocarrier-scenes.png)
 
 **The idea.** A bedroom at 2:47 AM. The ball starts on the desk, and the
 place you want to be is a bulletin board on the other side of town. Dial,
@@ -198,7 +205,7 @@ black. Wires become a few moving poses.
 
 *The table is the demo.*
 
-![VBLANK: tunnel, plasma, fire, rays, checker, crash](floppy-flipper/retro/out/vblank-scenes.png)
+![VBLANK: tunnel, plasma, fire, rays, checker, crash](../floppy-flipper/retro/out/vblank-scenes.png)
 
 **The idea.** A demo party, 1990. The table is a production, and it is not
 finished: at the start there is a drum loop and an empty screen. Every shot
@@ -262,7 +269,7 @@ full, but the stage would be a few drawn poses. It needs its own art there.
 
 *The game is called Floppy Flipper. So flip it.*
 
-![SIDE B: side A, infected, being formatted, and side B](floppy-flipper/retro/out/sideb-scenes.png)
+![SIDE B: side A, infected, being formatted, and side B](../floppy-flipper/retro/out/sideb-scenes.png)
 
 **The idea.** The table is the inside of a disk drive, and the disk is the
 playfield: a spinning 5.25-inch disk nearly as wide as the table, with the
@@ -400,7 +407,7 @@ engine or in an emulator.
 
 ## 9. The second pass: 640K and NO CARRIER, on tables of their own
 
-`floppy-flipper/retro/play.html` plays both, with the pictures and the palette
+`../floppy-flipper/retro/play.html` plays both, with the pictures and the palette
 running. Its physics is a play model for trying layouts
 (`retro/play/engine.js`), with Event Horizon's gravity, bounce and flippers
 but not its integer code: it proves a layout, not the 8088.
@@ -438,7 +445,7 @@ further the harder it is hit; a loop an upper flipper can repeat for ever.
 
 ### 9.2 640K
 
-![640K, second pass: mono, four colours, sixteen, VGA, power-on, Turbo](floppy-flipper/retro/out/k640b-scenes.png)
+![640K, second pass: mono, four colours, sixteen, VGA, power-on, Turbo](../floppy-flipper/retro/out/k640b-scenes.png)
 
 **The shape** is a computer with its lid off, square and the whole width of
 the table: no arch, no orbits, no ramp, no plunger lane. 600 lines, not the
@@ -469,7 +476,7 @@ first pass's 640: the forty were empty floor.
 
 ### 9.3 NO CARRIER
 
-![NO CARRIER, second pass: offline, online, and Mom on the line](floppy-flipper/retro/out/nocarrierb-scenes.png)
+![NO CARRIER, second pass: offline, online, and Mom on the line](../floppy-flipper/retro/out/nocarrierb-scenes.png)
 
 **The shape** is three places, each with a different kind of play.
 

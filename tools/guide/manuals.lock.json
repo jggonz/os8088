@@ -510,9 +510,9 @@
   "sources": [
    "apps/flipper"
   ],
-  "stamped": "6d08b8a53",
-  "strings": "043815b006ba8ec8",
-  "why": "first page, for the first release: read against the window, the key table, FLIPPER-SPEC 57, 85.5, 95 and each table's help pages"
+  "stamped": "eb58f1c19",
+  "strings": "688b0cc9617abbf6",
+  "why": "a score the disk will not take is said: added to Files"
  },
  "FLOWER_JPG": {
   "sources": [],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """choose.html: the choosing of a song, as it is and with the view higher. The page's own game, live, with rule.js over it.
 
-    python3 docs/plans/floppy-flipper/esc/songs/page.py          # choose.html; needs ../../web/site (mkpage.py)
+    python3 docs/plans/floppy-flipper/esc/songs/page.py          # choose.html; needs docs/flipper-page (mkpage.py)
 
 NOTHING ON THE TABLE MOVES. The five pages that can stand in the box are made for the display's first 12 rows of dots; what is in the
 other 12 is seen only where the whole display is (the Hercules), and is what the page had there.
@@ -39,7 +39,7 @@ def pages():
 def main():
     import mkpage
     code = [rd(mkpage.SIM, "ffsim.js"), rd(WEB, "shell", "kit.js"), rd(WEB, "shell", "board.js").replace("/*FONT*/null", mkpage.font()),
-            'window.Flip={table(i,d){this.def=d},data(i,d){this.d=d}};', rd(WEB, "site", "escapement.js"), rd(HERE, "rule.js")]
+            'window.Flip={table(i,d){this.def=d},data(i,d){this.d=d}};', rd(mkpage.SITE, "escapement.js"), rd(HERE, "rule.js")]
     s = rd(HERE, "choose.src.html")
     for tag, body in (("/*CODE*/", "\n".join(code)), ("/*PAGES*/null", json.dumps(pages(), separators=(",", ":")))):
         assert s.count(tag) == 1 and "</script" not in body, tag

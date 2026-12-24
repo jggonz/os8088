@@ -1,7 +1,7 @@
 # Painting the tower: the rules the two pictures share
 
 Read, in this order:
-1. `docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md` section 11 (this round) and section 10.1;
+1. `docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md` section 11 (this round) and section 10.1;
 2. `towerkit.py` here and `../clockkit.py` under it: the palette split, `gearbed`, crisp compile, `framings`;
 3. `ttables.js` for YOUR table (what each part is and does) and `layouts.json` (`T.layout(name)`): the numbers
    the ball meets. **The layout is not yours to move.**

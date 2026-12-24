@@ -1,8 +1,8 @@
 # Event Horizon: what the table does (host model)
 
 This is `rules()` in `ffsim.py` (and its port in `ffsim.js`) in plain words.
-The rules read the physics' events and nothing else; they will become the
-compiled rules script. Scores are the model's, there to be argued over.
+The rules read the physics' events and nothing else. In the game they are the table's own
+code (`apps/flipper/ffrules.inc`), held to these step for step.
 
 ## What to shoot, in order
 

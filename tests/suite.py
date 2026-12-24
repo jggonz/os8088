@@ -28280,7 +28280,7 @@ SOAK += (
           "(FLIPPER-SPEC 115.4)",
           (("vga", 61), ("cga", 40), ("herc", 38)))
     + _ff("esc-help", ("ffs4.py", "--pages"), _FF_ESC_TEST,
-          "ESCAPEMENT's seven help pages, which lie over its own last lines on "
+          "ESCAPEMENT's eight help pages, which lie over its own last lines on "
           "the VGA: each against sim/ffhelp.py's drawing in its end's colours, "
           "and all as it was when they shut (FLIPPER-SPEC 116)",
           (("vga", 49), ("cga", 36), ("herc", 34)))
@@ -28335,8 +28335,8 @@ SOAK += (
           "bit in the record and not 1",
           (("cga", 30),))
     + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
-          "The same letters, page and file over 640K's own displays, whose "
-          "best score came with the table (FLIPPER-SPEC 95.3)",
+          "The same letters, page and file over 640K's own displays "
+          "(FLIPPER-SPEC 95.3)",
           (("cga", 43),), needs=("mtools",))
     + _ff("k640-whole-game", ("ffe18.py", "--k640"), _FF_K640_SHIPPED,
           "...of 640K. Red where ffka_begin (ffk640t.inc) does not keep "
@@ -28580,6 +28580,12 @@ SOAK += (
           "the disk changed under a load: refused before it is used, and the "
           "right disk plays after it",
           (("vga", 110), ("cga", 75), ("herc", 85)))
+    + _ff("scores-nowrite", ("ffe15.py", "--only", "nowrite"), _FF_SHIPPED,
+          "A high score on a disk with no room for it: the window says it is "
+          "not saved, keeps it while it is up and closes at one press; with "
+          "room made the next one is in the file (FLIPPER-SPEC 85.5). Red "
+          "with ff_cfgflush taking a refused write for a write",
+          (("cga", 60),), needs=("mtools",))
     + _ff("reload-scores", ("ffe15.py", "--only", "scores"), _FF_BOTH,
           "...a close that would lose a score is refused once, a copy of the "
           "game's disk is not written, eight records are read and twenty "

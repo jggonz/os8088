@@ -1,7 +1,7 @@
 # Floppy Flipper: the ball study
 
 A host-side visual study for plan section 7 and probe P4
-(`docs/plans/FLOPPY-FLIPPER-PLAN.md`). It compares the three candidate ways of
+(`docs/plans/completed/FLOPPY-FLIPPER-PLAN.md`). It compares the three candidate ways of
 drawing a rolling ball by looking at them and by counting frames and bytes.
 
 **It measures nothing on the 8088.** Every cost below is a count of frames or

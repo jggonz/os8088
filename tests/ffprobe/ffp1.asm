@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - tests/ffprobe/ffp1.asm
 ;
-; FFP1: Floppy Flipper's probes P1 and P3 (docs/plans/FLOPPY-FLIPPER-PLAN.md
+; FFP1: Floppy Flipper's probes P1 and P3 (docs/plans/completed/FLOPPY-FLIPPER-PLAN.md
 ; section 18). NEVER shipped and not a suite row: tests/ffprobe/ffp1.py
 ; builds it onto a scratch floppy with the table's picture and drives it.
 ;

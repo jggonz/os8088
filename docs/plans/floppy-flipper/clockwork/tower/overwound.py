@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OVERWOUND: wind it too far (docs/plans/FLOPPY-FLIPPER-CLOCKWORK.md, sections 11 and 11.2).
+"""OVERWOUND: wind it too far (docs/plans/completed/FLOPPY-FLIPPER-CLOCKWORK.md, sections 11 and 11.2).
 
     python3 docs/plans/floppy-flipper/clockwork/tower/overwound.py [--look DIR]
 

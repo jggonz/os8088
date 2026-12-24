@@ -5,7 +5,7 @@ plus the module and the probe themselves, on MartyPC (the commit pinned in
 `tools/martypc/UPSTREAM`), machines `os8088_5150_cga_gla`,
 `os8088_5150_herc_gla` and `os8088_xt_vga`: an 8088 at 4.77 MHz with a CGA,
 with a Hercules and with a VGA. It serves
-`docs/plans/FLOPPY-FLIPPER-PLAN.md` sections 11 and 18.
+`docs/plans/completed/FLOPPY-FLIPPER-PLAN.md` sections 11 and 18.
 
 - The module is `apps/flipper/ffdmd.inc`; its host half is `tools/ffdmd.py`.
 - The probe is `tests/ffprobe/ffp3.asm`, driven by

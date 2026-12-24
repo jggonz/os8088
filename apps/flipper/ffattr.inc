@@ -537,7 +537,7 @@ ffa_keys:
     clc
     ret
 
-; every key but those the engine and the spine have work for: Esc, 1, 2, T, U, P, S, F,
+; every key but those the engine and the spine have work for: Esc, 1, 2, U, P, S, F,
 ; H, L, N, Alt
 %macro FFA_ANY 1-*
 %assign ffa_i_ 0

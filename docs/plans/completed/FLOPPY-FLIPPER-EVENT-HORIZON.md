@@ -1,7 +1,7 @@
 # Event Horizon - the design brief (first draft)
 
 **Status (2026-12-23): built, and played by the owner on VGA and CGA. Story A1 of
-[FLOPPY-FLIPPER-PLAN.md](../FLOPPY-FLIPPER-PLAN.md).** What follows is the brief as it
+[FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md).** What follows is the brief as it
 was argued; positions and rules moved in play, and what the table does now is
 `floppy-flipper/sim/RULES.md` and FLIPPER-SPEC. Of the brief:
 

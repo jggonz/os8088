@@ -116,4 +116,5 @@ bytes in one piece, which is not how the engine cuts it, so take the sign and th
   quadrant are solid ground: a ball is gone for as long as it is under them, up to about two of its own widths.
 - **The ball on it** is drawn over everything, as now. It is plainest on LONG TIMBERS and THE QUADRANT, whose ground is dark.
 
-**Not done:** none has been played, and none has been seen on the engine or in an emulator.
+**What became of it:** LONG TIMBERS OVER THE WHEEL is in the table, on the page and in the game (2026-12-24). The others
+were never played.

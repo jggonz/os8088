@@ -2,7 +2,7 @@
 """Floppy Flipper, "Reload tables" (FLIPPER-SPEC 85.5): a disk of tables in the game's
 place, changed in the drive while the window is up.
 
-    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|swapped|states|damage|scores|ready|fixed|tight]
+    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|swapped|states|damage|scores|nowrite|ready|fixed|tight]
 
 flow     the game's disk out, a disk with no FLIPPER.O88 in: listed, played, played again,
          another such disk by one press, the game's own back; a best score made on the way
@@ -26,6 +26,9 @@ ready    what the window reads by itself while it is looked at (FLIPPER-SPEC 93.
          nothing is said, no claim is left, not a byte is written to it, and with the right
          disk back it plays; a table made ready is not used with another disk in; a new
          disk's table does not begin with the last one's best score
+nowrite  the game's own disk with no room for the settings' file: a score is said not to be saved
+         and is kept while the window is up, the window then closes at one press, and with room
+         made the next one is written
 fixed    a hard disk: one press reads the folder again and keeps nothing
 tight    a launch that fits only without what the button keeps: it plays, down to 3KB to spare;
          the window comes back, or waits for the game's disk; and Reload is good again
@@ -449,6 +452,47 @@ def scores(card):
     return not (bad + r.bad)
 
 
+def nowrite(card):
+    """The game's own disk, and not a cluster free on it: a score is not lost without a word."""
+    home = fresh(card, "nofree")
+    free = 0
+    pad = OUT / ("pad%d" % os.getpid())
+    for n in (64, 8, 1):                             # (until the disk has no cluster left)
+        while True:
+            pad.write_bytes(b"x" * 1024 * n)
+            if subprocess.run(["mcopy", "-i", str(home), str(pad), "::PAD%d" % free], capture_output=True).returncode:
+                break
+            free += 1
+    pad.unlink()
+    subprocess.run(["mdel", "-i", str(home), "::PAD%d" % free], capture_output=True)    # (what the last one left of itself)
+    pad.write_bytes(b"x")
+    while not subprocess.run(["mcopy", "-i", str(home), str(pad), "::PAE%d" % free], capture_output=True).returncode:
+        free += 1
+    pad.unlink()
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        r.say("a disk with no room: the window opens and says nothing of it", r.st()[0] == "-", r.st())
+        play(r, "EH", 888888)
+        M.guest_sleep(m, 4); r.g.rebase()
+        r.say("a score it will not take: the window says so, and keeps it", r.st()[0] == "NOWR" and r.best("EVENTHZN") == 888888, (r.st(), r.best("EVENTHZN")))
+        r.shot("nowrite")
+        play(r, "EH")
+        M.guest_sleep(m, 4); r.g.rebase()
+        r.say("...and says it again after the next game", r.st()[0] == "NOWR", r.st())
+        r.say("...and does not hold the window for what it has said", shut(r))
+    bad = r.bad
+    r2 = subprocess.run(["mdel", "-i", str(home), "::PAD0"], capture_output=True)
+    assert r2.returncode == 0, r2.stderr
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        play(r, "EH", 777777)
+        M.guest_sleep(m, 4); r.g.rebase()
+        r.say("with room made it is written, and nothing said", r.st()[0] == "-", r.st())
+        m.pause(); m.flush(1, str(home)); m.run()
+        r.say("...into the file", (c := cfg(home)) is not None and record(c, "EVENTHZN") == 777777, c and len(c))
+    return not (bad + r.bad)
+
+
 def fixed(card):
     OUT.mkdir(parents=True, exist_ok=True)
     vhd = OUT / ("c-%s.vhd" % card)
@@ -656,7 +700,7 @@ def tight(card):
     return not bad
 
 
-LEGS = dict(flow=flow, swapped=swapped, states=states, damage=damage, scores=scores, ready=ready, fixed=fixed, tight=tight)
+LEGS = dict(flow=flow, swapped=swapped, states=states, damage=damage, scores=scores, nowrite=nowrite, ready=ready, fixed=fixed, tight=tight)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

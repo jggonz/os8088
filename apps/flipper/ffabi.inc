@@ -421,7 +421,7 @@ FFSO_FLIPDN equ 2               ; a flipper's key coming up
 FFSO_LANECHG equ 3              ; the top lanes turned by a flipper's press
 FFSO_WORMOUT equ 4              ; a wormhole's eject (FFEV_EJECT, argument 1, 2)
 FFSO_TILTWARN equ 5             ; a nudge that leaves one more before the tilt
-FFSO_BONUS  equ 6               ; (no caller yet: the bonus is not counted out)
+FFSO_BONUS  equ 6               ; a tick of the bonus counted out (95.2)
 FFSO_EXTRA  equ 7               ; (no caller yet: the rules award no extra ball)
 FFSO_N      equ 8
 ; FFC_MUSIC (20), inline: where the sound is. The bank and every song RIDE the
@@ -530,8 +530,8 @@ FFOB_STAT   equ 16              ; (not an objective: the status page that
                                 ; takes turns with it - ball, locks, the best)
 FFOB_N      equ 17
 FFC_RULES   equ 18              ; reserved: the compiled rules script
-FFC_SCENES  equ 19              ; reserved: display scenes and clips
-FFC_MUSIC   equ 20              ; reserved: music
+FFC_SCENES  equ 19              ; the displays' words, and the clips with a table's pages
+FFC_MUSIC   equ 20              ; where the sound's bank and songs are
 FFC_LAMPS   equ 21              ; reserved: the lamp list
 ; --- ATTRACT (FLIPPER-SPEC 64; apps/flipper/ffattr.inc) -------------------------
 FFC_ATTRACT equ 27              ; a table's ATTRACT SHOW, inline, every card's:
@@ -1217,7 +1217,8 @@ FFSM_BAD    equ 4               ; ...a .FFT here is not one this build reads
 FFSM_KEPT   equ 5               ; ...scores wait for the game's disk
 FFSM_CLOSE  equ 6               ; ...and the window is closing on them
 FFSM_PART   equ 7               ; ...the game's parts would not come
-FFSM_N      equ 7
+FFSM_NOWR   equ 8               ; ...a score was not written: the disk would not take it
+FFSM_N      equ 8
 FFSBF_PLAYED equ 1              ; FFSB_LAST is a game's
 FFSBF_NOFINE equ 4              ; the card has no fine scroll: an EGA
 FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows

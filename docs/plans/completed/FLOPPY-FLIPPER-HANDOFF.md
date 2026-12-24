@@ -1,11 +1,17 @@
 # Floppy Flipper - handoff
 
-Where the work stands, for whoever picks it up next: what is on the branch,
-what is in the browser build but not yet in the game, what is planned, and
-what the owner has still to decide. Kept current as work lands; the plan
+**Status: closed at the first release (2026-12-24).** All that it handed over has landed:
+the game is [FLIPPER-SPEC](../../FLIPPER-SPEC.md), with ESCAPEMENT (its 110 to 116), its own
+packer (117) and the disks renamed (1) after this was last written. What it lists as open,
+planned or waiting on the owner was gone through against the code for the release; what is
+really still open is in [FLOPPY-FLIPPER-NEXT.md](../FLOPPY-FLIPPER-NEXT.md), and nothing
+below is. Below it stands as it was, paths and file names with it.
+
+It said where the work stood, for whoever picked it up next: what was on the branch,
+what was in the browser build but not yet in the game, what was planned, and
+what the owner had still to decide. The plan
 (`FLOPPY-FLIPPER-PLAN.md`) is the design record and the diary
-(`FLOPPY-FLIPPER-DIARY.md`) how it was built. Last updated 2026-12-23,
-after the help pages and the half-step scroll; nothing is in flight here.
+(`docs/HOW-FLIPPER-WAS-BUILT.md`) how it was built. Last updated 2026-12-24.
 **The engine is split since 96f758b7d** (the 640K session's work, FLIPPER-SPEC
 84, 85): one shared engine in the package, each table's code in its `.FFT`;
 Event Horizon's is `ffeh.asm`, `ffehp.inc`, `ffehf.inc`, `ffehd.inc`. File names

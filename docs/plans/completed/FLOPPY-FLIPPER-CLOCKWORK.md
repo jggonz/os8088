@@ -1,5 +1,13 @@
 # The clockwork table - four designs to choose from (first pass)
 
+**Status: done (2026-12-24). ESCAPEMENT (sections 11 to 16) is the game's third table:
+[FLIPPER-SPEC](../../FLIPPER-SPEC.md) 110 to 116, its design
+`docs/plans/floppy-flipper/esc/DESIGN.md`, its rules as they are now `esc/MODEL.md` and
+`esc/ROUND7.md` beside it.** All that section 11.4 asks of the engine was built: the split palette
+(111), the rail, the points, the wheels, the pendulum, time turned back (113). ANTICLOCKWISE,
+COMPLICATIONS, MINERVA, OPUS 8088 and OVERWOUND were not chosen; their pictures and layouts are in
+`docs/plans/floppy-flipper/clockwork/`. What follows is how it was argued.
+
 **The owner's answer to this first pass (2026-12-23):** the owl "looks very
 good - but there is an issue in that it looks good as a whole table, and we
 only see small parts of it at once." So: another round that combines ideas, in
@@ -7,7 +15,7 @@ a mad clockwork scientist's tower. Section 11 is that round, two playable
 tables. **The owner chose ESCAPEMENT** (section 12). OVERWOUND, MINERVA and
 ANTICLOCKWISE are kept in reserve.
 
-**Status: blue sky, for argument.** The owner asked for a first design pass on
+**As it was written: blue sky, for argument.** The owner asked for a first design pass on
 the clockwork table that is not held to the engine as it stands, at the
 quality of Event Horizon and 640K, with a lot of palette animation and a lot
 of moving clockwork, and free to leave the plan's pitch (*Mainspring*,
@@ -47,7 +55,7 @@ Event Horizon and 640K number their moving pixels by hand: this one is phase
 3 of the swirl. That suits a swirl or a chase. It does not suit a train of
 spoked wheels, a hairspring breathing, or an owl's eye.
 
-`floppy-flipper/clockwork/clockkit.py` turns it round. A moving thing is
+`../floppy-flipper/clockwork/clockkit.py` turns it round. A moving thing is
 **drawn**, properly, once a frame, with its bevels and highlights. Every pixel
 then has a history: its colour in frame 0, 1, 2 and on. Pixels with the same
 history can share one palette entry, so the compiler finds the n histories
@@ -362,15 +370,15 @@ question a small test settles before anything is built.
 
 ## 10. What painting them changed
 
-The pictures are `floppy-flipper/clockwork/out/`; `viewer.html` beside them
+The pictures are `../floppy-flipper/clockwork/out/`; `viewer.html` beside them
 plays all four, with each table's idea to try: turn back time, work the hands,
 be watched, pin the barrel and hear it. The ball in it follows a drawn path.
 **No layout has been played and no shot has been proved.**
 
-![ANTICLOCKWISE: dusk, dawn, noon, midnight, turning back](floppy-flipper/clockwork/out/anticlockwise-scenes.png)
-![COMPLICATIONS: day, lume, run down, chiming](floppy-flipper/clockwork/out/complications-scenes.png)
-![MINERVA: awake, asleep, dusk, flight](floppy-flipper/clockwork/out/minerva-scenes.png)
-![OPUS 8088: playing, wound, running down, lullaby](floppy-flipper/clockwork/out/opus-scenes.png)
+![ANTICLOCKWISE: dusk, dawn, noon, midnight, turning back](../floppy-flipper/clockwork/out/anticlockwise-scenes.png)
+![COMPLICATIONS: day, lume, run down, chiming](../floppy-flipper/clockwork/out/complications-scenes.png)
+![MINERVA: awake, asleep, dusk, flight](../floppy-flipper/clockwork/out/minerva-scenes.png)
+![OPUS 8088: playing, wound, running down, lullaby](../floppy-flipper/clockwork/out/opus-scenes.png)
 
 - **The lower tables were redone.** The first drafts of MINERVA and OPUS 8088
   ended in mirrored slingshots and lanes, which is Event Horizon's lower table.
@@ -519,12 +527,12 @@ It proves the layout holds together, not that it is fun, and not the 8088.
 
 ### 11.5 The pictures, and what painting them settled
 
-`floppy-flipper/clockwork/tower/tower.html` plays both: keys, touch, the songs,
+`../floppy-flipper/clockwork/tower/tower.html` plays both: keys, touch, the songs,
 the split palette following the camera. Judged this time **by the screen**: six
 320 x 200 views of each, side by side, are what was looked at after every pass.
 
-![ESCAPEMENT, view by view](floppy-flipper/clockwork/tower/out/escapement-views.png)
-![OVERWOUND, view by view](floppy-flipper/clockwork/tower/out/overwound-views.png)
+![ESCAPEMENT, view by view](../floppy-flipper/clockwork/tower/out/escapement-views.png)
+![OVERWOUND, view by view](../floppy-flipper/clockwork/tower/out/overwound-views.png)
 
 | | ESCAPEMENT | OVERWOUND |
 |---|---|---|
