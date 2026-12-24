@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Surf table storyboards</title>
+<meta name="claude:search" content="Six concepts for a surf and beach pinball table in the Floppy Flipper game: Out the Back, High Tide, The Green Room, Longboard, Hang Eight and Riptide. Each has a storyboard of live pixel-art game screens with VGA palette animation, a camera to drive over the whole table, moods and events to fire, and notes on how it plays. Used to compare the designs and choose one.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Figtree:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--sea:#0b7f93;--deep:#07485a;--sand:#ffe3a8;--ink:#10303a;--foam:#fffdf6;--sun:#ff5b3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--foam);font:17px/1.55 Figtree,"Segoe UI",sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+header{padding-top:clamp(20px,3vw,40px)}
+h1,h2,h3{font-family:Shrikhand,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(32px,4.6vw,50px)}h3{font-size:25px;margin-bottom:8px}
+header p{max-width:66ch;margin:10px 0 0}
+button{font:700 16px/1.2 Figtree,sans-serif;color:var(--ink);background:var(--sand);border:0;border-radius:8px;min-height:44px;padding:9px 15px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#fff0cd}button[aria-pressed=true]{background:var(--sun);color:#2a0b04}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--foam);outline-offset:3px}
+canvas{display:block;image-rendering:pixelated;background:#042b36}
+#pick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:24px 0 0}
+#pick button{padding:0;overflow:hidden;text-align:start;background:var(--deep);color:var(--foam);border-radius:10px 10px 0 0;display:flex;flex-direction:column}
+#pick img{width:100%;aspect-ratio:4/3;display:block;image-rendering:pixelated}
+#pick span{padding:9px 11px 11px;font-size:16px;line-height:1.2}
+#pick button[aria-pressed=true]{background:var(--sand);color:var(--ink)}
+#sheet{background:var(--sand);color:var(--ink);padding:clamp(24px,3.4vw,46px) 0 clamp(30px,4vw,56px)}
+#sheet button{background:var(--deep);color:var(--foam)}#sheet button:hover{background:#0a6076}#sheet button[aria-pressed=true]{background:var(--sun);color:#2a0b04}
+#lead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:10px 48px;align-items:end;margin-bottom:26px}
+#lead p{margin:0;max-width:62ch}#tag{font-size:21px;line-height:1.35;font-weight:500}
+#board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:26px 22px}
+figure{margin:0}figure canvas{width:100%;aspect-ratio:4/3;border-radius:6px}
+figcaption{padding-top:9px;max-width:44ch}figcaption b{display:block;font-size:18px}
+#rig{background:var(--deep);padding:clamp(26px,3.6vw,52px) 0}
+#rig .in{display:grid;grid-template-columns:minmax(0,1.5fr) auto minmax(0,1fr);gap:22px 34px;align-items:start}
+#view{width:100%;aspect-ratio:4/3;border-radius:8px;touch-action:none;cursor:grab}
+#whole{height:min(80vh,600px);touch-action:none;cursor:pointer;border-radius:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.lab{font-weight:700;margin:0 0 7px}#note{min-height:3em;margin:0 0 18px}
+#play{padding:clamp(28px,4vw,60px) 0;background:var(--sea)}
+#play .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:30px 40px}
+#play p{margin:0;max-width:60ch}
+#cmp{background:var(--foam);color:var(--ink);padding:clamp(28px,4vw,60px) 0}
+.scroll{overflow-x:auto;margin-top:18px}table{border-collapse:collapse;width:100%;min-width:900px;font-size:15px;line-height:1.4}
+td,th{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid #cfdcd8}thead th{font:400 18px/1.1 Shrikhand,serif}
+#cmp p{max-width:72ch}
+@media(max-width:1000px){#rig .in{grid-template-columns:minmax(0,1fr) auto}#ctl{grid-column:1/-1}#whole{height:auto;width:clamp(76px,16vw,150px)}}
+@media(max-width:820px){#pick{grid-template-columns:repeat(3,minmax(0,1fr))}#lead{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){#pick{gap:8px}#pick span{font-size:14px;padding:7px 8px 9px}}
+</style></head><body>
+<header><div class="in"><h1>Six surf tables</h1><p>First-pass concepts for Floppy Flipper. Every picture below is a screen the player would see, 320 by 200, playing live. The water, the light and the lamps move by VGA palette animation. The ball, the fins and the characters are the only things drawn.</p>
+<div id="pick" role="group" aria-label="Table"></div></div></header>
+<main>
+<section id="sheet"><div class="in"><div id="lead"><h2 id="name"></h2><p id="tag"></p></div><div id="board"></div></div></section>
+<section id="rig"><div class="in">
+<canvas id="view" width="320" height="200" tabindex="0" aria-label="The game's view of the table. Drag it, or use the up and down keys, to move the camera. Left and right keys work the fins."></canvas>
+<canvas id="whole" width="320" height="640" aria-label="The whole table. Click to move the camera."></canvas>
+<div id="ctl"><h3>Look round the table</h3><p id="note" role="status"></p>
+<p class="lab">Light and mood</p><div class="row" id="scenes"></div>
+<p class="lab">Fire once</p><div class="row" id="events"></div>
+<p class="lab">Fins and camera</p><div class="row"><button id="fl">Left fin</button><button id="fr">Right fin</button><button id="follow" aria-pressed="true">Follow the ball</button><button id="still" aria-pressed="false">Freeze</button></div></div>
+</div></section>
+<section id="play"><div class="in" id="words"></div></section>
+<section id="cmp"><div class="in"><h2>Side by side</h2><!--VERDICT--></div></section>
+</main>
+<script>var SURF={all:{},add(d){this.all[d.name]=d;this.got&&this.got(d)}};</script>
+<script>
+{
+const T=/*WORDS*/[];
+const $=i=>document.getElementById(i),mod=(a,n)=>((a%n)+n)%n,b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inflate=async s=>new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+let D=null,scene,ev=null,cam=0,clock=0,last=0,follow=true,frozen=matchMedia('(prefers-reduced-motion: reduce)').matches,held={},pose={},drag=null,panels=[],spin=null;
+const vc=$('view').getContext('2d'),wc=$('whole').getContext('2d');
+async function prep(d){if(d.ready)return d;d.px=await inflate(d.idx);d.base=b64(d.pal);d.low=d.low_art&&b64(d.low_art);
+const f=p=>p.frames=p.frames.map(b64);d.runs.forEach(f);
+for(const s of[...d.scenes,...d.events]){Object.values(s.runs).forEach(f);if(s.art)s.art=b64(s.art);if(s.art_low)s.art_low=b64(s.art_low)}
+for(const l of d.leds)l.frames=await Promise.all(l.frames.map(inflate));
+for(const q of d.flippers)for(const p of[...q.poses,...(q.alt||[])])p.px=b64(p.px);
+for(const s of Object.values(d.sprites))s.px=b64(s.px);
+if(!d.scenes.length)d.scenes.push({id:'',label:'Day',note:'',runs:{}});d.buf=new Uint8Array(d.w*d.h);d.img=new ImageData(d.w,d.h);d.out=new Uint32Array(d.img.data.buffer);d.ready=1;return d}
+// the 256 colours, for one end of the table, at a time, in a state, with an event so many seconds old, and runs held at a pose
+function colours(zone,t,sc,e,et,hold={}){const pal=new Uint8Array(768),lut=new Uint32Array(256);pal.set(D.base);
+if(sc?.art)pal.set(sc.art);if(zone=='low'){const a=sc?.art_low||D.low;if(a)pal.set(a.subarray(0,48),144)}
+for(const r of D.runs){if(r.zone&&r.zone!=zone)continue;const p=sc?.runs[r.name]||r;
+let f=p.frames[r.name in hold?mod(hold[r.name],p.frames.length):mod(Math.floor(t*1000/p.ms),p.frames.length)];
+if(e&&e.runs[r.name]){const q=e.runs[r.name],k=Math.floor(et*1000/q.ms);if(k>=0&&k<q.frames.length)f=q.frames[k]}
+pal.set(f,r.start*3)}
+for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3];return lut}
+const evlen=e=>e?Math.max(0,...Object.values(e.runs).map(q=>q.ms*q.frames.length/1000)):0;
+const zoneOf=top=>top<212?'top':'low';
+function stamp(buf,x,y,w,h,px){x=Math.round(x);y=Math.round(y);for(let j=Math.max(0,-y);j<h&&y+j<D.h;j++)for(let i=Math.max(0,-x);i<w&&x+i<D.w;i++){const c=px[j*w+i];if(c)buf[(y+j)*D.w+x+i]=c}}
+function along(p,t){if(!p.length)return null;if(p[0].length<3)return[p[0][0],p[0][1]];for(let i=1;i<p.length;i++)if(t<=p[i][2]){const a=p[i-1],b=p[i],f=Math.max(0,(t-a[2])/Math.max(1e-6,b[2]-a[2]));return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}const z=p[p.length-1];return[z[0],z[1]]}
+// the beach ball, turned by how far it has really gone
+const mul=(A,B)=>[0,1,2].map(i=>[0,1,2].map(j=>A[i][0]*B[0][j]+A[i][1]*B[1][j]+A[i][2]*B[2][j]));
+const R0=()=>mul([[.8,-.6,0],[.6,.8,0],[0,0,1]],[[1,0,0],[0,.62,-.78],[0,.78,.62]]);
+function roll(s,b){if(!s.at||Math.hypot(b[0]-s.at[0],b[1]-s.at[1])>60){s.at=b;s.R??=R0();return}
+const dx=b[0]-s.at[0],dy=(b[1]-s.at[1])*1.2,q=Math.hypot(dx,dy);if(q<.01)return;const a=q/8,ux=dy/q*-1,uy=dx/q,c=Math.cos(a),n=Math.sin(a),k=1-c;
+s.R=mul([[c+ux*ux*k,ux*uy*k,uy*n],[ux*uy*k,c+uy*uy*k,-ux*n],[-uy*n,ux*n,c]],s.R);s.at=b}
+function ball(buf,b,R){const X=Math.round(b[0]),Y=Math.round(b[1]),hue=[1,0,2,0,3,0];for(let j=0;j<14;j++)for(let i=0;i<16;i++){const x=(i-7.5)/8,y=(j-6.5)*1.2/8,q=x*x+y*y;if(q>=1)continue;const z=Math.sqrt(1-q),u=x*R[0][0]+y*R[1][0]+z*R[2][0],v=x*R[0][1]+y*R[1][1]+z*R[2][1],w=x*R[0][2]+y*R[1][2]+z*R[2][2];
+const h=Math.abs(v)>.93?0:hue[Math.min(5,mod(Math.atan2(u,w)/6.283185,1)*6|0)],l=-.42*x-.62*y+.66*z,s=l<.05?0:l<.42?1:l<.9?2:3,xx=X+i-8,yy=Y+j-7;if(xx>=0&&xx<D.w&&yy>=0&&yy<D.h)buf[yy*D.w+xx]=64+h*4+s}}
+function compose(o){const buf=D.buf;buf.set(D.px);
+for(const q of D.flippers){const p=o.fin(q);if(p)stamp(buf,p.x,p.y,p.w,p.h,p.px)}
+for(const l of D.leds){const f=l.frames[o.led==null?mod(Math.floor(o.t*1000/l.ms),l.frames.length):mod(o.led,l.frames.length)];for(let y=0;y<48;y++)for(let x=0;x<128;x++)buf[(l.y+y)*D.w+l.x+x]=80+f[(y>>1)*64+(x>>1)]}
+for(const c of o.under||[]){const s=D.sprites[c[0]];s&&stamp(buf,s.x+(c[1]||0),s.y+(c[2]||0),s.w,s.h,s.px)}
+for(const c of o.cast||[]){const s=D.sprites[c[0]];s&&stamp(buf,s.x+(c[1]||0),s.y+(c[2]||0),s.w,s.h,s.px)}
+if(o.ball)ball(buf,o.ball,o.R);return buf}
+function panel(p,dt){const e=D.events.find(x=>x.id==p.event),timed=p.ball.length&&p.ball[0].length>2,loop=timed?p.ball[p.ball.length-1][2]:0,per=Math.max(loop+.25,evlen(e),e?2.5:.5);
+const t=p.s.t,u=mod(t,per),b=along(p.ball,Math.min(u,loop));if(u<p.s.u)p.s.at=null;p.s.u=u;if(b)roll(p.s,b);
+const sc=D.scenes.find(s=>s.id==p.scene)||D.scenes[0];
+const buf=compose({t,led:p.led,ball:b,R:p.s.R,under:D.cast.filter(c=>!p.hide.includes(c[0])),cast:p.cast.filter(c=>c.length<5||u>=c[3]&&u<c[4]),
+fin:q=>p.hide.includes(q.key)?null:p.up.includes(q.key+'!')&&q.alt?q.alt[4]:q.poses[p.up.includes(q.key)?4:0]});
+const lut=colours(zoneOf(p.top),t,sc,e,u,p.hold),o=p.o;for(let i=0,j=p.top*320;i<64000;i++,j++)o[i]=lut[buf[j]];p.c.putImageData(p.img,0,0);p.s.t+=dt}
+function rig(dt){clock+=dt;const P=D.path,len=P.length?P[P.length-1][2]+1:1,t=mod(clock,len),b=along(P,t);if(b)roll(spin,b);if(ev&&clock-ev.t>evlen(ev.e))ev=null;
+const buf=compose({t:clock,ball:b,R:spin.R,cast:D.cast,fin:q=>{const side=q.key.startsWith('l')?'left':'right',up=held[side]||D.flips.some(([s,k])=>k==q.key&&t>s-.06&&t<s+.16);const v=pose[q.key]=Math.max(0,Math.min(4,(pose[q.key]||0)+(up?dt*62:-dt*34)));return q.poses[Math.round(v)]}});
+if(b&&follow){const y=b[1]-cam;cam+=((y<60?b[1]-60:y>140?b[1]-140:cam)-cam)*.35}cam=Math.max(0,Math.min(D.h-200,cam));const top=Math.round(cam);
+const A=colours('top',clock,scene,ev?.e,ev?clock-ev.t:0),B=colours('low',clock,scene,ev?.e,ev?clock-ev.t:0),half=312*320,o=D.out,V=zoneOf(top)=='top'?A:B;
+for(let i=0;i<buf.length;i++)o[i]=(i<half?A:B)[buf[i]];wc.putImageData(D.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=3;wc.strokeRect(2,top+2,316,196);
+const v=rig.o??=new Uint32Array((rig.img=new ImageData(320,200)).data.buffer);for(let i=0,j=top*320;i<64000;i++,j++)v[i]=V[buf[j]];vc.putImageData(rig.img,0,0)}
+const seen=c=>{const r=c.getBoundingClientRect();return r.bottom>-40&&r.top<innerHeight+40};
+function tick(now){requestAnimationFrame(tick);if(!D||now-last<28)return;const dt=frozen?0:Math.min(.1,(now-last)/1000);last=now;
+for(const p of panels)if(seen(p.el)&&(dt||!p.done)){panel(p,dt);p.done=1}
+if((dt||drag||tick.dirty)&&seen($('view')))rig(dt),tick.dirty=0}
+const press=(box,b)=>box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+function btn(box,label,fn,on){const b=document.createElement('button');b.type='button';b.textContent=label;if(on!=null)b.setAttribute('aria-pressed',on);b.onclick=()=>{fn(b);tick.dirty=1};box.append(b)}
+function setFollow(v){follow=v;$('follow').setAttribute('aria-pressed',v)}
+async function show(id){const w=T.find(x=>x.id==id)||T[0];press($('pick'),$('pick').children[T.indexOf(w)]);
+$('name').textContent=w.name;$('tag').textContent=w.tag;$('words').replaceChildren(...w.play.map(([h,p])=>{const d=document.createElement('div'),a=document.createElement('h3'),b=document.createElement('p');a.textContent=h;b.textContent=p;d.append(a,b);return d}));
+if(!SURF.all[w.id]){const p=document.createElement('p');p.textContent='Loading the pictures...';$('board').replaceChildren(p);D=null;await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tables/'+w.id+'.js';s.onload=ok;s.onerror=no;document.body.append(s)}).catch(()=>{p.textContent='The pictures did not load. Reload the page to try again.';throw 0})}
+const d=await prep(SURF.all[w.id]);if(show.want!=id)return;D=null;ev=null;pose={};clock=0;cam=0;spin={R:R0()};scene=d.scenes[0];setFollow(true);
+panels=d.panels.map(p=>{const f=document.createElement('figure'),c=document.createElement('canvas'),k=document.createElement('figcaption'),b=document.createElement('b');c.width=320;c.height=200;c.setAttribute('role','img');c.setAttribute('aria-label',p.title+'. '+p.text);b.textContent=p.title;k.append(b,p.text);f.append(c,k);
+const img=new ImageData(320,200);return{...p,f,el:c,c:c.getContext('2d'),img,o:new Uint32Array(img.data.buffer),s:{t:p.sec,u:0,R:R0()}}});
+$('board').replaceChildren(...panels.map(p=>p.f));$('whole').height=d.h;$('whole').style.aspectRatio=d.w+'/'+d.h*1.2;
+const S=$('scenes'),E=$('events');S.replaceChildren();E.replaceChildren();
+d.scenes.forEach((s,i)=>btn(S,s.label,b=>{scene=s;press(S,b);$('note').textContent=s.note},!i));$('note').textContent=scene.note;
+d.events.forEach(e=>btn(E,e.label,()=>{ev={e,t:clock};if(e.note)$('note').textContent=e.note}));D=d;tick.dirty=1}
+const go=id=>{show.want=id;show(id).catch(e=>e&&console.error(e))};
+T.forEach(w=>{const b=document.createElement('button'),i=document.createElement('img'),s=document.createElement('span');i.src='tables/'+w.id+'.png';i.alt='';s.textContent=w.name;b.type='button';b.append(i,s);b.onclick=()=>{try{history.replaceState(null,'','#'+w.id)}catch{}go(w.id)};$('pick').append(b)});
+const hold=(b,k)=>{b.onpointerdown=()=>held[k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>held[k]=0;b.onkeydown=e=>{if(e.key==' '||e.key=='Enter')held[k]=1};b.onkeyup=()=>held[k]=0};hold($('fl'),'left');hold($('fr'),'right');
+$('follow').onclick=()=>setFollow(!follow);$('still').setAttribute('aria-pressed',frozen);$('still').onclick=()=>{frozen=!frozen;$('still').setAttribute('aria-pressed',frozen)};
+const move=y=>{setFollow(false);cam=y;tick.dirty=1};
+$('view').onpointerdown=e=>{drag=[e.clientY,cam];$('view').setPointerCapture(e.pointerId)};$('view').onpointermove=e=>{if(drag)move(drag[1]-(e.clientY-drag[0])*200/$('view').clientHeight)};$('view').onpointerup=$('view').onpointercancel=()=>drag=null;
+$('view').onkeydown=e=>{const k={ArrowUp:-16,ArrowDown:16}[e.key];if(k){e.preventDefault();move(cam+k)}if(e.key=='ArrowLeft')held.left=1;if(e.key=='ArrowRight')held.right=1};$('view').onkeyup=e=>{if(e.key=='ArrowLeft')held.left=0;if(e.key=='ArrowRight')held.right=0};
+let wd=false;const wm=e=>{const r=$('whole').getBoundingClientRect();move((e.clientY-r.top)/r.height*$('whole').height-100)};$('whole').onpointerdown=e=>{wd=true;$('whole').setPointerCapture(e.pointerId);wm(e)};$('whole').onpointermove=e=>wd&&wm(e);$('whole').onpointerup=$('whole').onpointercancel=()=>wd=false;
+const start=()=>{const h=location.hash.slice(1);go(T.some(w=>w.id==h)?h:T[0].id)};addEventListener('hashchange',start);start();requestAnimationFrame(tick);
+}
+</script></body></html>
