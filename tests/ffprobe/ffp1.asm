@@ -14,7 +14,7 @@
 ;      once by a plain loop and once unrolled. The host counts the clocks
 ;      between fp_dac0 and fp_dac1.
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md):
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md):
 ;   the mode     apps/video/video.asm vp_scrset with vp_vt200m: FSXM_MODEX,
 ;                then mode 13h's 400-line vertical timing written back
 ;                (SPEC.md 98.1.3.1.1). The kernel has cleared the planes.

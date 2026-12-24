@@ -2,7 +2,7 @@
 ; os8088 - apps/flipper/ffsnd.inc - FLOPPY FLIPPER's sound: the music and the
 ; effect channel (docs/plans/floppy-flipper/music/MUSIC.md)
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8). Every
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md section 8). Every
 ; routine here is Bounce Bonanza's apps/bonanza/bzsound.inc (branch
 ; bounce-bonanza, its contract, section 148.20) under the fs_ prefix, instruction for
 ; instruction where this header does not say CHANGED. The songs and the bank

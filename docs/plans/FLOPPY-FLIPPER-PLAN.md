@@ -119,7 +119,7 @@ does so because it was written differently.
 
 - **Every hot routine names its ancestor**: the routine it was ported from,
   the file, and the cost that ancestor measured. The inventory is
-  [FLOPPY-FLIPPER-REUSE.md](FLOPPY-FLIPPER-REUSE.md).
+  [FLOPPY-FLIPPER-REUSE.md](completed/FLOPPY-FLIPPER-REUSE.md).
 - **A port keeps the ancestor's shape** - its loop structure, its register
   use, its order against the beam - and changes only what this game's data
   forces. The change is written down beside it.
@@ -1963,7 +1963,7 @@ A story is ticked only when it works and its check has been run.
 ### Phase A - on paper: concept art and table planning
 
 - [x] A1. Event Horizon's design brief
-  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](completed/FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
   its finale included (FLIPPER-SPEC 94), but for what the owner has since left out
   (section 17 here).
 - [x] A2. Concept art: `floppy-flipper/ehart.py`, computed, for all three cards.
