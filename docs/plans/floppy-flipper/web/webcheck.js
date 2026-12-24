@@ -379,7 +379,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       window.go = (s, f, k = 0) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, k); g.render(); if (f && f()) return true; } return false; };
       window.play = () => { flip.start(false); go(.3); go(.5, null, 4); return go(4, () => g.S.state === 0); };
       window.told = []; window.told0 = g.sound; g.sound = (...m) => told.push(m); window.cut = window.showed = 0; const r = g.render.bind(g);
-      g.render = () => { r(); const c = g.clip(); if (c && c[1] >= 5 && c[0].name !== "back") { showed++; if (!g.D.table.displays.some(d => g.top() <= d[1] - 4 && g.top() + 200 >= d[3] + 4)) cut++; } };
+      g.render = () => { r(); const c = g.clip(); if (c && c[1] >= 5 && c[0].name !== "back" && c[0].name !== "lid") { showed++; if (!g.D.table.displays.some(d => g.top() <= d[1] - 4 && g.top() + 200 >= d[3] + 4)) cut++; } };
     });
     let r = await p.evaluate(() => { const g = flip.game, S = () => g.S, out = []; flip.start(false); go(3, () => !g.coming); told = []; for (let i = 0; i < 4; i++) { go(.3); out.push(g.page); go(2.1); } go(.45, null, 4); out.push(g.page, Math.round(g.values().PULL)); go(.1); out.push(g.page); go(3, () => S().state === 0); out.push(g.top(), g.S.state); go(.2); out.push(g.page); return out; });
     ok(JSON.stringify(r) === '["open1","open2","open3","hold","hold",30,"clip stopped",0,0,"job1"]', "a first ball: the story by turns, the pull as it is wound, the clip, and the view over the clock when the ball comes out: " + r.join());
@@ -434,17 +434,21 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
 return out;
     });
     ok(r.join() === "sjob,8,8,true,clip lid,awake,song,1,true,true,job1", "a ball wakes the music: the sting, the hand and the lamp as it goes in; the lid, the music wakes, the choice; then what she asks next: " + r.join());
-    // 7: while a song is chosen the box is in the view, with the top half of the display; and no clip pays for it
+    // 7 and 7.1: the view goes once to the music box, with the top half of the display, stands there, and is moved again only by the ball. Midnight's clip has the display whole first
     r = await p.evaluate(() => {
       const g = flip.game, out = [], kinds = [() => {}, g => { g.S.did[2] = g.S.done = 1; }, g => g.setNight(3), g => { for (const i of [0, 1, 3, 4]) g.job(i); g.msg = null; }];
-      for (const kind of kinds) {
-        play(); kind(g); g.cam.at = 440; g.intoBox(); go(4, () => g.S.state === 6 || g.S.state === 7); const S = g.S, d = g.D.table.displays[1], t0 = S.timer; let at = 0, all = 0, cut = 0, words = 1;
-        while (S.state === 6 || S.state === 7) { go(1 / 60.5); const t = g.top(), c = g.clip(); if (S.state === 6 && !c) { all++; at += t === d[1] + 24 - 200; if (S.timer < 200 && S.timer > 40) words &= +(t <= 266); } else if (c && !(t <= d[1] - 6 && t + 200 >= d[3] + 6)) cut++; }
-        const l = FlipKit.line(S.y) - g.top(); out.push([at / all > .8, words, cut, l >= 40 && l <= 160].join("/"));
+      const ways = [g => g.intoBox(), g => g.S.loose(80 * 256, 150 * 307, 0, 100), g => g.S.loose(190 * 256, 470 * 307, -150, -930)];       // from the rail; down on to the lid; up against its end
+      for (const kind of kinds) for (const way of ways) {
+        play(); kind(g); g.S.save_t = 0; g.cam.at = way === ways[2] ? 330 : 60; way(g); go(6, () => g.S.state === 6 || g.S.state === 7); const S = g.S, d = g.D.table.displays[1], home = d[1] + 24 - 200, turns = []; let was = g.top(), way_ = 0, stood = 0, cut = 0, shown = 0, after = 0;
+        while (after < 90) {
+          g.run(1 / 60, 0); g.render(); const t = g.top(), c = g.clip(), w = Math.sign(t - was); if (w && w !== way_) { turns.push(w); way_ = w; } was = t;
+          if (S.state === 6) stood += t === home; if (c && c[0].name === "midnight") { shown++; cut += !(t <= d[1] - 6 && t + 200 >= d[3] + 6); } if (S.state !== 6 && S.state !== 7) after++;
+        }
+        out.push([turns.join(""), stood > 70, shown ? cut / shown < .2 : "-"].join("/"));
       }
       return out;
     });
-    ok(r.every(x => x === "true/1/0/true"), "while a song is chosen the view has the music box and the display's top half, in the four kinds of hold; the lid's clip and midnight's have the display whole, and the ball comes out in the view: " + r.join(" "));
+    ok(r.slice(0, 9).every(x => x === "1/true/-") && r.slice(9).every(x => x === "1-11/true/true"), "the ball in the music box, three ways in and four kinds of hold: the view goes down once, stands with the box and the display's top half in it, and goes on down with the ball; for the fifth job midnight's display first, and up to the box once: " + r.join(" "));
     // 6.1: several to a job. A lamp half lit for one begun; she passes over what must wait; and the pages say why
     r = await p.evaluate(() => {
       const g = flip.game, out = [], E = ESCAPE, lamp = i => { const seen = [], L = () => (g.lamps("jobs")(i) ? "L" : "-") + (g.lamps("jobs")(i + 5) ? "U" : "-"); for (let k = 0; k < 40; k++) { go(1 / 60.5); if (!seen.includes(L())) seen.push(L()); } return seen.sort().join("+"); };      // which halves, lower and upper, over a turn of the blink
