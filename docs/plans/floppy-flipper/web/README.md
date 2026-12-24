@@ -14,7 +14,7 @@ chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escape
 | `tables/<id>/table.js` | a table's glue |
 | `tables/<id>/data.py` | what its data file is made of; `pagelib.py` has the shared parts |
 | `mkpage.py` | builds `site/`: the page, and one file a table |
-| `webcheck.js`, `traces.py`, `soundref.py` | the check, and the two references it holds the page to |
+| `webcheck.js`, `traces.py`, `soundref.py`, `kref.py` | the check, and the references it holds the page to |
 
 **Loading.** The page is one small file with the shared engine (`../sim/ffsim.js`) and a picture of
 each table. A table's own file is fetched by a `<script>` tag when it is chosen. A script tag works
@@ -71,7 +71,7 @@ It calls `Flip.table(id, {...})` once with:
 | `best` | the page sets it before a game; the table's displays read it |
 | `sound(...)` | set by the page. The game calls it with one of the messages below |
 | `tune()` | the messages that bring a sound just turned on to where the game is |
-| `enter()`, `show` | the show between games, if the table has one. `show` is truthy while it runs |
+| `enter()`, `show`, `showFor` | the show between games, if the table has one. `show` is truthy while it runs; the robot plays after `showFor` seconds of it (26 if it does not say) |
 | `openHelp(keys)`, `closeHelp()`, `turnHelp(by)`, `help`, `paintTube(out)` | the help pages, if it has them; `paintTube` fills 320 x 200 and answers true while one is up. `keys` is `[[what, which keys], ...]`: draw those and nothing else about keys |
 
 The bits: 1 and 2 the flippers, 4 the table's own key, 8, 16 and 32 a nudge left, right and up.
@@ -89,7 +89,7 @@ out of a table that is not there. `("song", null)` is silence, `("fit", n)` anot
 `FlipKit`: `W`, `H`, `VIEW`; `line(y)`, the model's y as a line; `commas`, `b64`, `inflate`;
 `Rolling`, the ball's roll; `Camera`, the owner's DEAD ZONE (`follow` a ball, `held` for one that
 waits, `frame` a display for a clip; `new Camera(height)`); `Dots`, a 64 x 24 display, its words, and `page()`, a page of
-them as a table's clips' tool writes it.
+them as a table's clips' tool writes it; `lampShow`, `helpPages`, `helpKeys`, `helpDraw`, the show's and the help's bytes read and a page drawn.
 
 ## What the page does for every table
 
@@ -117,6 +117,15 @@ debug line. The page draws at the screen's rate, where the game draws 35 images 
 
 `kpage.js`, `kprops.js` and `kpropsin.py` are copies of `../k640/page/`'s, byte for byte, and
 `webcheck.js` says when they no longer are. Copy them again, build and check. `table.js` is the glue.
+
+- **The show** is `../k640/ATTRACT.md`'s: the model's own state dressed up, a look a leg. The lamps' beat is `kshow.py`'s bytes; the
+  pages, the legs and the 16 images a game waits are read out of `apps/flipper/ffk640t.inc`. It runs once through (31 s), then the robot
+  plays; on the machine it goes on for ever. A game waits a little longer here than there when the chips have not all stood up again.
+- **The help** is `../k640/khelp.py`'s five pages, each in its look. Only the colours are the page's: what is lit, awake and how
+  far each run has got is the game's.
+- `kref.py` plays the rule and draws the pages from the same tools, not from the bytes the page reads, and `webcheck.js stage 640k`
+  holds the page to it: every image of the show, every pixel and colour of the help.
+- **Not here**: the page of the three best scores with initials (FLIPPER-SPEC 95.3). This page keeps one best score and asks no name.
 
 ## ESCAPEMENT
 

@@ -75,7 +75,7 @@ def records():
     ps = {"k%d" % k: C.plunger(k) for k in range(3)}
     add("plunger", "MUST", "the charge, in thirds", ps, around(ps.values()), "a launch", "plunger", play={"0": [["k0..k2", None]]})
     add("vane", "FAST", "EV VANE", {q: C.vane(q) for q in ("a", "b", "blur")}, around([C.vane("a")]), "0.8 s when a ball goes by", "vane", play={"VANE": [["blur", 0.3], ["b", 0.08], ["a", 0.1], ["b", 0.14], ["a", None]]})
-    add("spin", "FAST", "EV SPIN", {q: C.spin(q) for q in ("flat", "edge", "half")}, around([C.spin("flat")]), "0.6 s when a ball goes by", "spin",
+    add("spin", "FAST", "EV SPIN", {q: C.spin(q) for q in ("flat", "edge", "half")}, (C.S.PADDLE[0] - 1, C.S.PADDLE[1] - 8, C.S.PADDLE[0] + 10, C.S.PADDLE[1] + 9), "0.6 s when a ball goes by", "spin",
         play={"SPIN": [["half", 0.06], ["edge", 0.06], ["half", 0.08], ["flat", 0.08], ["half", 0.12], ["edge", 0.12], ["flat", None]]})
     # ------------------------------------------------------------ who watches, and what time it is
     add("owl", "FAST", "what is asked for: 0 up, 1 across, 2 down; EV HOOT", {q: C.owl(q) for q in ("you", "shut", "half", "up", "across", "down")}, around([C.owl("you")]), "when she asks for another; a blink every 4 s", "owl",

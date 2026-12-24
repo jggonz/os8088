@@ -401,38 +401,13 @@ def stone(card, buf):
 
 # ===================================================================== rails
 G = S.GAUGE
-RL, RJ = S.rail_lines(L)
-
-
-def dense(P, step=0.8):
-    """A line of points every `step`, with the way it goes at each: (x, y, s, ux, uy), true units."""
-    out, acc = [], 0.0
-    for a, b in zip(P, P[1:]):
-        ln = math.hypot(b[0] - a[0], b[1] - a[1])
-        if ln < 1e-6:
-            continue
-        n = max(1, int(ln / step))
-        for k in range(n):
-            f = k / n
-            out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, acc + ln * f, (b[0] - a[0]) / ln, (b[1] - a[1]) / ln))
-        acc += ln
-    e = out[-1]
-    out.append((P[-1][0], P[-1][1], acc, e[3], e[4]))
-    return out
-
-
-RD = {n: dense(p) for n, p in RL.items()}
+RL, RJ, RD, smooth = S.RL, S.RJ, S.RD, S.wire               # the roads as lines, and a wire beside one: escapement.py's
 RLEN = {n: d[-1][2] for n, d in RD.items()}
 
 
-def smooth(n, off):
-    """The wire `off` to the right of a rail's middle, its corners rounded: [(x, y true, s)]."""
-    d = RD[n]
-    ux = np.convolve(np.pad([p[3] for p in d], 4, mode="edge"), np.ones(9) / 9, "valid")
-    uy = np.convolve(np.pad([p[4] for p in d], 4, mode="edge"), np.ones(9) / 9, "valid")
-    q = np.hypot(ux, uy)
-    o = off if not callable(off) else np.array([off(p[2]) for p in d])
-    return [(p[0] - uy[i] / q[i] * (o if np.isscalar(o) else o[i]), p[1] + ux[i] / q[i] * (o if np.isscalar(o) else o[i]), p[2]) for i, p in enumerate(d)]
+def px(q):
+    """True units to world pixels."""
+    return [(p[0], p[1] / A) for p in q]
 
 
 def dist(n, x, y):
@@ -467,24 +442,20 @@ def rail_parts():
             b = pieces(w, lambda p: top(p) and inn(other, p) and p[1] > 225 * A)
             if b and (n, sg) in (("left", 1), ("right", -1)):
                 blades[0 if n == "left" else 1] = max(b, key=len)
-    wide = lambda s: G + 5.5 * max(0.0, 1 - s / 13.0) ** 1.6                               # noqa: E731
-    wires += pieces(smooth("up", -G), lambda p: p[1] > jy)
-    wires += pieces(smooth("up", G), lambda p: p[1] > jy and not (dist("siding", p[0], p[1]) < G - 0.3 and p[1] < 316 * A))
-    wires += pieces(smooth("siding", lambda s: wide(s)), lambda p: p[1] > jy)
-    wires += pieces(smooth("siding", lambda s: -wide(s)), lambda p: p[1] > jy and dist("up", p[0], p[1]) > G - 0.3)
     ties = []
-    for n in ("up", "siding", "left", "right"):
-        d = smooth(n, 0.0)
-        a, b = smooth(n, -G - 1.6), smooth(n, G + 1.6)
+    for n in ("left", "right"):
+        d, a, b = (smooth(n, o) for o in (0.0, -G - 1.6, G + 1.6))
         s0 = 4.5
         for i, p in enumerate(d):
             if p[2] >= s0:
                 s0 += 9.0
-                if n in ("left", "right") and p[1] > jy - 3 and abs(p[0] - 188) < 40:      # (that length is the first rail's own)
-                    continue
-                if n == "right" and dist("left", p[0], p[1]) < G or n == "siding" and dist("up", p[0], p[1]) < G + 0.5:
+                if p[1] > jy - 3 and abs(p[0] - 188) < 40 or n == "right" and dist("left", p[0], p[1]) < G:     # (the junction's, and where two roads lie over each other)
                     continue
                 ties.append([(a[i][0], a[i][1] / A), (b[i][0], b[i][1] / A)])
+    ties += [px(t) for t in S.JUNCTION["ties"] if t[0][1] < 392]
+    d, a, b = (smooth("up", o) for o in (0.0, -G - 1.6, G + 1.6))                          # the foot of the ramp's own road
+    ties += [px((a[i][:2], b[i][:2])) for i in (next(i for i, p in enumerate(d) if p[2] >= s0) for s0 in np.arange(4.5, 72, 9.0)) if a[i][1] >= 392]
+    wires += [px(sorted(w, key=lambda p: -p[1])) for w in S.JUNCTION["wires"]]
     return wires, ties, blades
 
 
@@ -497,12 +468,12 @@ def chunks(pts, n=7):
 
 
 def rail(under=False):
-    """under: the black it lies in. Then sleepers, then the wires over them."""
-    if under:
-        return [(line(q, G + 1.0), 0, 0) for n in ("up", "left", "right", "siding") for q in chunks([(p[0], p[1] / A) for p in RL[n]], 3)]
+    """under: the black it lies in. Then sleepers, then the wires over them, and the nose where two of them meet."""
+    if under:                                              # (the siding's stops short of its mouth)
+        return [(line(q, G + 1.0), 0, 0) for r in (RL["up"], RL["left"], RL["right"], [p for p in RD["siding"] if p[2] > 9.0][::10]) for q in chunks(px(r), 3)]
     s = [(line(t, 0.62), 2, 1) for t in TIES]
     s += [(line(q, 1.75), 0, 0) for w in WIRES for q in chunks(w)] + [(line(q, 1.0), 3, 1) for w in WIRES for q in chunks(w)]
-    return s
+    return s + [(poly(px(S.JUNCTION["nose"]), 0.9), 3, 1)]
 
 
 def rail_studs():
@@ -818,22 +789,25 @@ MICE = [175 + 22 * k for k in range(3)]
 
 
 def board():
-    return [(rect(149, 159, 160, 235), 0, 0), (rect(150, 160, 159, 234), ("row", 0, 2), "row"), (rect(150, 160, 152, 234), 3, 1), (rect(150, 160, 159, 161), 3, 1), (rect(150, 233, 159, 234), 3, 1)]
+    """The pillar they live in, its rings, its cap and foot; and the slate before it, screwed down, the pit's edge round it."""
+    s = [(rect(159, 158, 180, 233), 0, 0), (rect(177, 158, 178, 214), 1, 1), (rect(177, 215, 178, 232), ("row", 0, 1), "row3"), (rect(166, 158, 177, 159), 1, 1)]
+    s += [(rect(149, 157, 160, 235), 0, 0), (rect(150, 162, 152, 230), 3, 1), (rect(153, 162, 159, 230), ("row", 0, 2), "row")]
+    for y, up in ((157, 0), (229, 1)):
+        s += [(rect(148, y, 161, y + 6), 0, 0), (rect(149, y + up, 160, y + 2 + up), 3, 1), (rect(149, y + 3 + up, 160, y + 4 + up), 3, 1)]
+    s += [(rect(x, y, x + 1, y + 1), 1, 1) for x in (164, 173) for y in (161, 230)]
+    return s + [(both(circ(154.5, y, 6.0, 3.0), rect(149, y - 3, 160, y + 3)), 3, 1) for y in (186, 208)]
 
 
 def mouse(pose):
-    """A hole of the skirting (the first; the three are one picture), and what is in it. look, sniff: he is up.
-    leap: just caught. in: nobody home but a tail."""
+    """A hole of the pillar (the first; the three are one picture), and what is in it. look, sniff: he is up. leap: just
+    caught. in: nobody home."""
     y = MICE[0]
-    s = [(rect(152, y - 11, 176, y + 10), 0, 0), (rect(152, y - 11, 159, y + 10), ("row", 0, 2), "row")]
     hole = both(circ(161, y, 8.6, 8.0), rect(152, y - 8, 159, y + 8))
-    s += [(both(grow(hole, 1.3), rect(152, y - 11, 159, y + 10)), 3, 1), (hole, 0, 0), (rect(159, y - 11, 176, y + 10), 0, 0)]
-    s += [(rect(160, y - 9, 172, y - 8), 1, "col"), (rect(160, y + 7, 172, y + 8), 1, "col")]                              # his mat
+    s = [(rect(152, y - 11, 176, y + 10), 0, 0), (rect(152, y - 11, 159, y + 10), ("row", 0, 2), "row"), (both(grow(hole, 1.3), rect(152, y - 11, 159, y + 10)), 3, 1), (hole, 0, 0)]
+    s += [(rect(152, y - 11, 160, y - 9), 3, 1), (rect(152, y + 9, 160, y + 10), 0, 0), (rect(161, y - 11, 176, y - 10), ("col", 0, 1), "col")]
     if pose == "in":
-        t = [(158, y + 3), (162, y + 5), (165, y + 3), (168, y + 4), (171, y + 1.6)]
-        return s + [(line(t, 0.7), 2, 1)]
-    dx = dict(look=0, sniff=1, leap=2)[pose]
-    x0, y0 = 152 + dx, y - 8
+        return s
+    x0, y0 = 152 + dict(look=0, sniff=1, leap=2)[pose], y - 8
     art = "\n".join(("..." + r[3:] if j < 5 else r) for j, r in enumerate(S.MOUSE.split()))       # (without its key: at this size it is a third ear)
     big = Bits(x0, y0, art, "LDP")
     s += [(Bits(x0 + i, y0 + j, art, "LDP"), 0, 0) for i, j in ((1, 0), (0, -1), (0, 1))]
@@ -945,9 +919,9 @@ def panel2():
 
 # ===================================================================== the middle: shafts, box, levers
 def shafts():
-    """The line shaft that carries the drive up."""
+    """The line shaft that carries the drive up; and the screw that takes it off to the music box."""
     s = []
-    for a, b in (((156, 412), (156, 240)), ((156, 281), (120, 275)), ((156, 314), (178, 309.6))):
+    for a, b in (((156, 412), (156, 240)), ((156, 314), (178, 309.6))):
         s += [(line([a, b], 5.4), 0, 0), (line([a, b], 4.4), 1, 1), (line([a, b], 3.4), 0, 0)]
         n = int(math.hypot(b[0] - a[0], (b[1] - a[1]) * A) / 6)
         ux, uy = (b[0] - a[0]) / n, (b[1] - a[1]) / n
@@ -957,6 +931,10 @@ def shafts():
             s.append((line([(p[0] - nx, p[1] - ny / A), (q[0] + nx, q[1] + ny / A)], 0.7), 2, 1))
     for x, y in ((156, 254), (156, 300), (156, 352), (156, 402)):
         s += [(rect(147, y - 3, 165, y + 3), 0, 0), (rect(148, y - 2, 164, y + 2), 1, 1), (rect(151, y - 0.6, 161, y + 0.6), 0, 0)]
+    s += [(line([(127, 276), (145.4, 279.2)], 5.8), 0, 0), (line([(127, 276), (145.4, 279.2)], 2.9), 1, 1)]
+    for j in range(5):
+        x, y = 129.4 + 3.8 * j, 276.4 + 0.66 * j
+        s.append((line([(x - 0.9, y + 3.0), (x + 0.9, y - 3.0)], 0.75), 0, 0))
     for q in ([(149, 283), (163, 283), (160, 288), (152, 288)], [(147, 273), (147, 286), (151.5, 282.5), (151.5, 276.5)],
               [(149, 316), (163, 316), (160, 321), (152, 321)], [(165, 306), (165, 319), (161, 315.5), (161, 309.5)]):
         s += solid(poly(q), 2, 1, 1.2)
@@ -992,59 +970,52 @@ def bq(u0, w0, u1, w1, r=0.0):
 
 
 def musicbox():
-    s = [(poly(S.BOX, 4.0), 0, 0), (poly(S.BOX, 2.0), 3, 1), (poly(S.BOX, -1.0), 0, 0)]
-    # the lid: silk, a sun, two stars
-    s += [(bq(3.4, 3.4, LA - 3.4, 18.6), C2, 0.25)]
-    c = bx(LA / 2, 18.6)
-    lid = bq(3.4, 3.4, LA - 3.4, 18.6)
-    for k in range(9):
-        a = math.radians(180 + 22.5 * k)
-        d = lambda r: bx(LA / 2 + r * math.cos(a), 18.6 + r * math.sin(a))                 # noqa: E731
-        s += [(both(line([d(6.6), d(14.0)], 1.7), lid), 0, 0)]
-    for k in range(9):
-        a = math.radians(180 + 22.5 * k)
-        d = lambda r: bx(LA / 2 + r * math.cos(a), 18.6 + r * math.sin(a))                 # noqa: E731
-        s += [(both(line([d(7.6), d(13.4)], 0.8), lid), 3, 1)]
-    s += [(both(circ(c[0], c[1], 6.4), lid), 0, 0), (both(circ(c[0], c[1], 5.2), lid), 3, 1)]
-    for u in (12, LA - 12):
-        p = bx(u, 10)
-        q = [(p[0] + (4.8 if j % 2 == 0 else 2.0) * math.sin(math.pi * j / 5 - 0.33), p[1] - (4.8 if j % 2 == 0 else 2.0) * math.cos(math.pi * j / 5 - 0.33) / A) for j in range(10)]
-        s += [(poly(q, 1.3), 0, 0), (poly(q), 3, 1)]
-    s += [(bq(0, 19.4, LA, 21.0), 3, 1)]
-    # the front: an inlaid band
-    s += [(bq(0, 45.4, LA, 47.0), 3, 1), (bq(2.6, 48.4, LA - 2.6, LB - 2.6), C2, 0.25)]
-    for k in range(-3, 4):
-        p = bx(LA / 2 + 8.8 * k, 52.0)
-        q = [(p[0] - 3.0, p[1]), (p[0], p[1] - 2.6), (p[0] + 3.0, p[1]), (p[0], p[1] + 2.6)]
-        s += [(poly(q, 1.2), 0, 0), (poly(q), 3 if k % 2 == 0 else 2, 1)]
-    for u, w, du, dw in ((0, 0, 7, 6), (LA, 0, -7, 6), (0, LB, 7, -6), (LA, LB, -7, -6)):
-        s.append((poly([bx(u, w), bx(u + du, w), bx(u, w + dw)]), 3, 1))
-    return s
+    """The cabinet: an outline; a lid with a sun, a star and the near lip of the mouth a ball goes in by (trap()); the works in the dark (barrel()); a front, two straps down to the floor, and the songs' lamps in it (song())."""
+    up = lambda p: (p[0], p[1] - S.TALL / A)                                               # noqa: E731
+    s = [(poly(S.BOX, 4.0), 0, 0), (poly(S.BOX, 2.0), 3, 1), (poly(S.BOX, -0.6), 0, 0)]
+    lid = bq(2.4, 2.4, LA - 2.4, 14.6)
+    s += [(lid, C2, 0.25)]
+    for r, r0, c, h in ((1.7, 6.4, 0, 0), (0.8, 7.2, 3, 1)):
+        for k in range(7):
+            a = math.radians(180 + 30 * k)
+            d = lambda q: bx(S.SUN + q * math.cos(a), 14.6 + q * math.sin(a))              # noqa: E731,B023
+            s.append((both(line([d(r0), d(11.5)], r), lid), c, h))
+    c = bx(S.SUN, 14.6)
+    s += [(both(circ(c[0], c[1], 6.0), lid), 0, 0), (both(circ(c[0], c[1], 4.8), lid), 3, 1)]
+    p = bx(LA - 9.4, 7.4)
+    q = [(p[0] + (4.0 if j % 2 == 0 else 1.68) * math.sin(math.pi * j / 5 - 0.33), p[1] - (4.0 if j % 2 == 0 else 1.68) * math.cos(math.pi * j / 5 - 0.33) / A) for j in range(10)]
+    s += [(poly(q, 1.2), 0, 0), (poly(q), 3, 1)]
+    s += [(both(bq(S.MOUTH - 11.5, -0.4, S.MOUTH + 11.5, 9.9), lid), 0, 0), (bq(S.MOUTH - 10.3, 4.4, S.MOUTH + 10.3, 8.8), 3, 1), (bq(S.MOUTH - 8.6, 0.8, S.MOUTH + 8.6, 7.2), 0, 0)]
+    s += [(bq(0, 14.6, LA, 16.0), 3, 1)]
+    a, b = S.BOX[3], S.BOX[2]
+    front = poly([up(a), up(b), b, a], -0.4)
+    s += [(front, 0, 0), (front, ("row", 0, 2), 0.25), (line([up(a), up(b)], 1.1), 3, 1)]
+    for f in S.STRAPS:
+        x, y = 52 + 72 * f, 314 - 22 * f
+        s += [(rect(x - 2.6, y - 16.0, x + 2.6, y + 7.0), 0, 0), (rect(x - 1.4, y - 15.6, x + 1.4, y + 6.2), 1, 1)]
+    # the drum's arbor comes out by a boss; the drive goes in by a gland
+    p = bx(-1.4, S.DRUM[2])
+    s += [(circ(p[0], p[1], 4.4, 5.0), 0, 0), (circ(p[0], p[1], 3.2, 4.0), 3, 1)]
+    return s + [(rect(120.0, 268.6, 127.0, 282.4), 0, 0), (rect(121.0, 269.6, 123.6, 281.4), 2, 1), (rect(124.6, 271.4, 126.4, 279.6), 2, 1)]
 
 
 def barrel(k):
-    """The works: a barrel of pins over a comb of steel. Three poses are a pin's way from the back to the teeth."""
-    s = [(bq(2.6, 21.6, LA - 2.6, 45.0), 0, 0)]
-    s += [(bq(13, 24.4, 62, 37.4), C2, 0.25), (bq(13, 24.4, 62, 25.6), 2, 1), (bq(13, 36.4, 62, 37.4), 2, 1)]
-    s += [(bq(12, 23.4, 14.4, 38.4), 3, 1), (bq(60.8, 23.4, 63.2, 38.4), 3, 1), (bq(5, 30, 12, 32), 1, 1), (bq(63, 30, 69, 32), 1, 1)]
+    """The works: a drum of pins over a comb of steel. Three poses are a pin's way from the back to the teeth."""
+    u0, u1, bc, r, c0, c1 = 13, 62, 22.4, 5.0, 28.8, 34.0
+    s = [(bq(u0 - 2, bc - r - 1.4, u1 + 2, c1 + 1.0), 0, 0)]
+    s += [(bq(u0, bc - r, u1, bc + r), C2, 0.25), (bq(u0, bc - r, u1, bc - r + 1.2), 2, 1), (bq(u0, bc + r - 1.0, u1, bc + r), 2, 1)]
+    s += [(bq(u0 - 1, bc - r - 1, u0 + 1.4, bc + r + 1), 3, 1), (bq(u1 - 1.4, bc - r - 1, u1 + 1, bc + r + 1), 3, 1)]
     rng = np.random.default_rng(12)
-    for j in range(15):
+    step = (2 * r - 3.0) / 3.0 / 1.33
+    for j in range(14):
         ph = (int(rng.integers(0, 3)) + k) % 3
-        u = 16.4 + 3.0 * j
-        for n in (0, 1):
-            w = 27.0 + 3.1 * ph + (9.3 if n else 0)
-            if w < 36.0:
-                p = bx(u, w)
-                s += [(rect(p[0] - 1, p[1] - 0.9, p[0] + 1, p[1] + 0.9), 3, 1)]
-    for j in range(19):                                    # the comb
-        u = 14.5 + 2.6 * j
-        s.append((line([bx(u, 39.4), bx(u, 43.6)], 0.62), 1, 1))
-    s.append((bq(13, 42.6, 62.4, 44.8), 1, 1))
-    gw = [(66.5 + 0.0, 24.5 + 3.4 * j + k * 1.13) for j in range(6)]
-    for u, w in gw:
-        if 24 < w < 41:
-            s.append((bq(65.0, w, 71.0, w + 1.7), 2, 1))
-    return s
+        for n in range(3):
+            w = bc - r + 2.4 + step * (ph + 3 * n)
+            if w < bc + r - 1.4:
+                p = bx(u0 + 3.6 + 3.0 * j, w)
+                s.append((rect(p[0] - 1, p[1] - 0.9, p[0] + 1, p[1] + 0.9), 3, 1))
+    s += [(line([bx(u0 + 2.2 + 2.6 * j, c0), bx(u0 + 2.2 + 2.6 * j, c1 - 1)], 0.62), 1, 1) for j in range(17)]                # the comb
+    return s + [(bq(u0 + 0.8, c1 - 2.0, u1 - 0.8, c1), 1, 1)]
 
 
 LEVERS, SIGNS = S.LEVERS, S.SIGNS
@@ -1096,13 +1067,13 @@ def lens(x, y, r, lit, art=None, c=1):
 
 NOTE = "...######.. ...######.. ...#....#.. ...#....#.. .###..###.. .###..###.."
 SONG = ("..###.. .#.#.#. #..#..# #..##.# #.....# .#...#. ..###..", "#..#..# #..#..# ##.#.## ####### ####### .......  #######", "....### ..##### .###.## ###.### ##.###. #####.. #......")
-SONGAT = ((71.4, 317.5), (96, 310.5), (119.5, 303.5))
+SONGAT = [(x + 0.5, y) for x, y in S.SONGS]                # in the box's front
 
 
 def song(k, lit=False):
     x, y = SONGAT[k]
     a = Bits(int(math.floor(x - 3.5 + 0.5)), int(round(y - 3.4)), SONG[k])
-    return lens(a.x + 3.5, a.y + 3.5, 8.0, lit, a, (2, 2, 1)[k])
+    return lens(a.x + 3.5, a.y + 3.5, 7.4, lit, a, (2, 2, 1)[k])
 
 
 WISH = (((150, 118), -18), ((140, 266), 180), ((139, 344), 176))
@@ -1259,6 +1230,8 @@ def trap(name, open_):
         s += [(q(-8.6, -4.6, 8.6, 4.6), 3, 1), (q(-0.7, -5.0, 0.7, 5.0), 0, 0), (q(-5.8, -5, -4.8, 5), 0, 0), (q(4.8, -5, 5.8, 5), 0, 0)]
     if open_:                                              # down it goes
         s += [(line([(x - 4.4, y / A - 2.6), (x, y / A + 1.6), (x + 4.4, y / A - 2.6)], 1.1), 3, 1)]
+    if name == "trapbox":                                  # and the mouth in the box's lid opens and shuts with it
+        s += [(bq(S.MOUTH - 8.6, 0.8, S.MOUTH + 8.6, 7.2), 0, 0)] + ([] if open_ else [(bq(S.MOUTH - 8.6, 1.9, S.MOUTH + 8.6, 5.6), 3, 1)])
     if name == "trapclaw":                                 # where the ball goes: an arrow in the floor below
         fx, fy = S.FALL[0], S.FALL[1] + 1
         ar = [(fx - 2.4, fy - 6), (fx + 2.4, fy - 6), (fx + 2.4, fy), (fx + 7, fy), (fx, fy + 8), (fx - 7, fy), (fx - 2.4, fy)]
@@ -1282,28 +1255,38 @@ def ramp():
     return s
 
 
-def siding_mouth():
+def junction_bed():
+    """What lies on the floor where the two roads become one: the siding's mouth, and the way there from the claw."""
+    q = px(S.BELL)
+    s = [(poly(q, 2.0), 0, 0), (poly(q, 1.0), ("row", 0, 2), 0.25), (line(q[1:-1], 0.9), 3, 1)]
     u = S.MOUTHWAY
-    at = lambda a, b: (206 + a * u[0] - b * u[1], 316 + (a * u[1] + b * u[0]) / A)          # noqa: E731
-    q = [at(-20, -7.4), at(-6, -9), at(10, -15.5), at(12.5, 0), at(10, 15.5), at(-6, 9), at(-20, 7.4)]
-    s = [(poly(q, 1.4), 0, 0), (poly(q), ("row", 0, 2), 0.25), (line([at(-4, -9), at(10, -15.5), at(12.5, 0), at(10, 15.5), at(-4, 9)], 0.9), 3, 1)]
-    for a in (20.0, 31.0, 42.0):                           # and the way there from the claw
-        p = at(a, 0)
-        c = chevron(p[0], p[1], math.degrees(math.atan2(-u[1], -u[0])), 7.0, 1.3)
+    for a in (20.0, 31.0, 42.0):
+        c = chevron(206 + a * u[0], 316 + a * u[1] / A, math.degrees(math.atan2(-u[1], -u[0])), 7.0, 1.3)
         s += [(grow(c, 1.3), 0, 0), (c, 1, 1)]
     return s
 
 
 def lane_arrows():
-    """Up between the bells and round over the clock; up the alley to the run."""
+    """Up between the bells and round over the clock."""
     s = []
     P = [(86, 167), (103, 147), (118, 127), (130, 105), (142, 84), (159, 64), (184, 50)]
     for a, b in zip(P, P[1:]):
         c = chevron(a[0], a[1], math.degrees(math.atan2((b[1] - a[1]) * A, b[0] - a[0])), 6.6, 1.2)
         s += [(grow(c, 1.2), 0, 0), (c, 1, 1)]
-    for x, y in ((35, 262), (35.5, 272), (36, 300), (36.5, 310)):
-        c = chevron(x, y, -90, 4.6, 0.9)
-        s += [(grow(c, 1.0), 0, 0), (c, 1, 1)]
+    return s
+
+
+def way_in():
+    """The way to the hole under the rail: on the floor, half under the rail as the ball goes. Laid on the rail's own black, under
+    its sleepers and wires, each between two of them. On the CGA they are escapement.py's arrows, in a colour of their own; on the
+    Hercules, where rail and arrows are the one white, they are three, and solid."""
+    s = []
+    for k, y in enumerate(S.WAY_IN):
+        x = 21.5 + 0.0125 * max(0.0, 268.0 - y) ** 2
+        s.append((line([(x - 6.4, y + 4.4), (x, y + 0.8), (x + 10.4, y + 6.6)], 0.9), 1, None))
+        if k % 2 == 0:
+            p = poly([(x + 10.6, y - 2.8), (x + 18.8, y + 5.4), (x + 2.4, y + 5.4)])
+            s += [(grow(p, 1.6), None, 0), (p, None, 1)]
     return s
 
 
@@ -1619,13 +1602,17 @@ def bowl(pose):
 
 
 def spin(pose):
-    """The little gate in the alley behind the box."""
-    s = [(rect(27, 278, 40, 292), 0, 0), (rect(27, 284.5, 40, 285.5), 1, 1)]
-    if pose == "flat":
-        return s + [(rect(29, 279, 38, 291), 2, 1), (rect(30, 280, 37, 284), 0, 0), (rect(30, 286, 37, 290), 0, 0), (rect(29, 284, 38, 286), 3, 1)]
-    if pose == "edge":
-        return s + [(rect(29, 284, 38, 286), 3, 1)]
-    return s + [(rect(29, 281.4, 38, 288.6), 3, 1), (rect(29, 284.5, 38, 285.5), 0, 0)]
+    """The paddle wheel in the alley, on the drum's own arbor and at its slope: two cheeks and its blades, a third of the way on
+    in each pose. escapement.py's own pixels."""
+    win, i, k = S.paddle()
+    x0, y0 = win[1].start, win[0].start
+    lit = {"flat": (-6, -5, 0, 1, 6), "half": (-4, -3, 2, 3), "edge": (-2, -1, 4, 5)}[pose]
+    art = "\n".join("".join("." if a < 0 else "C" if a in (0, 8) else "B" if b in lit else "o" for a, b in zip(p, q)) for p, q in zip(i, k))
+    f = lambda u0, w0, u1, w1: poly([bx(u0, w0), bx(u1, w0), bx(u1, w1), bx(u0, w1)])      # noqa: E731
+    w = S.DRUM[2]
+    s = [(f(-17.4, w - 2.0, -1.6, w + 2.0), 0, 0), (f(-16.6, w - 0.7, -2.0, w + 0.7), 1, 1), (f(-16.8, w - 4.2, -14.2, w + 4.2), 0, 0), (f(-16.2, w - 3.4, -14.8, w + 3.4), 3, 1)]
+    s += [(Bits(x0 + a, y0 + b, art, "CBo"), 0, 0) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
+    return s + [(Bits(x0, y0, art, "C"), 2, 1), (Bits(x0, y0, art, "B"), 3, 1)]
 
 
 # ===================================================================== flippers
@@ -1676,7 +1663,7 @@ def layers():
     pr("great", arms(GREAT, 0))
     st(sky(), arch(), panel1(), clock())
     pr("hour", hands(7))
-    st(shafts(), rods(), drawing(), ramp(), siding_mouth(), lane_arrows())
+    st(shafts(), rods(), drawing(), ramp(), junction_bed(), lane_arrows())
     st(panel2(), indicator(), cartouche(), apron(), drain(), wedge(), catch_case(), pend_case())
     pr("pendulum", pendulum(3))
     for n in range(3):
@@ -1686,9 +1673,11 @@ def layers():
     st(mouserun(), board(), vane_wire())
     pr("vane", vane("a"))
     for n in range(3):
-        pr("song%d" % n, song(n)), pr("wish%d" % n, wish(n)), pr("dest%d" % n, dest(n)), pr("back%d" % n, back(n))
+        pr("wish%d" % n, wish(n)), pr("dest%d" % n, dest(n)), pr("back%d" % n, back(n))
     st(musicbox())
     pr("barrel", barrel(0))
+    for n in range(3):                                     # (they are in its front)
+        pr("song%d" % n, song(n))
     st(frame_case(), lever_stubs())
     for n in range(3):
         pr("arm%d" % n, lever_arm(n, n == 0)), pr("lever%d" % n, lever_lamp(n))
@@ -1701,7 +1690,7 @@ def layers():
     st([(grow(q, 1.3), 0, 0) for q in steel + brass] + [(q, 3, 1) for q in steel + brass] + [(circ(p[0], p[1], r), 3, 1) for p, r in POSTS])
     for n in range(6):
         st(key(n))
-    st(rail(True))
+    st(rail(True), way_in())
     pr("over rail", rail() + rail_studs())
     st(signal_post())
     pr("points", points(0)), pr("trapbox", trap("trapbox", True)), pr("trapclaw", trap("trapclaw", False))
