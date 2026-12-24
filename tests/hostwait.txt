@@ -314,6 +314,14 @@ tests/flipper/ffk2.py              advance     6  # Floppy Flipper's checks step
 
 tests/flipper/ffocc.py             advance     2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
 
+tests/flipper/ffs1.py              advance     3  # ESCAPEMENT's checks step the guest by whole frames (guest time, never host), as Floppy Flipper's others do; what is judged is read from the guest
+
+tests/flipper/ffs2.py              advance     6  # ESCAPEMENT's checks step the guest by whole frames (guest time, never host), as Floppy Flipper's others do; what is judged is read from the guest
+
+tests/flipper/ffs4.py              advance     1  # ESCAPEMENT's checks step the guest by whole frames (guest time, never host), as Floppy Flipper's others do; what is judged is read from the guest
+
+tests/flipper/ffsp.py              advance     1  # ESCAPEMENT's checks step the guest by whole frames (guest time, never host), as Floppy Flipper's others do; what is judged is read from the guest
+
 tests/fmtreach.py                  poll        2  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 
 tests/fontview.py                  poll        1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise

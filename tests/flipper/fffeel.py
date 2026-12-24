@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Floppy Flipper: A FLIP WITH THE BALL ON IT, timed (FLIPPER-SPEC 99).
 
-    python3 tests/flipper/fffeel.py [vga|cga|herc ...] [--table eh|k640] [--all-cards] [--turbo] [--parts] [--every]
+    python3 tests/flipper/fffeel.py [vga|cga|herc ...] [--table eh|k640] [--all-cards] [--turbo] [--parts] [--every] [--machine M]
 
 A replay's late frames say little of the feel: they are few, and they all fall where the
 player looks - a flipper struck under the ball. So: the shipped engine, the ball put on each
@@ -29,7 +29,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
 import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
 
-FRAMES = 9                 # from the key's on: the swing is two, the ball leaves in four
+FRAMES = int(os.environ.get("FF_FRAMES", "9"))                 # from the key's on: the swing is two, the ball leaves in four
 
 
 def spots(fl, ball_r):
@@ -51,27 +51,44 @@ def spots(fl, ball_r):
     return out
 
 
-def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1):
+# A TABLE: its floppy, its own code's map in build/, and where its flippers are (docs/plans/floppy-flipper)
+PLANS = ROOT / "docs/plans/floppy-flipper"
+TABLES = {"k640": ("640k-360.img", "ffk640", None),
+          "eh": ("flipper360.img", "ffeh", PLANS / "sim/eh.table.json"),
+          "esc": ("escape-t720.img", "ffesc", PLANS / "esc/escapement.table.json")}
+
+
+def table_of(name, B):
+    """-> (the floppy, its flippers, the ball's radius, the engine's constants), and ffe1 set to its symbols."""
     import ffe1
-    import ffe10
-    if table == "k640":
+    img, code, js = TABLES[name]
+    ffe1.B = B
+    if js is None:
         import ffk2
-        T, img = ffk2.T, "640k-360.img"
-        ffe1.Game = ffk2.Game
-        fl, ball_r = T.simmods()[1]["flippers"], T.simmods()[1].get("ball_r", 9)
+        ffk2.TEST, ffe1.Game, T = B, ffk2.Game, ffk2.T
+        fl, r = T.simmods()[1]["flippers"], T.simmods()[1].get("ball_r", 9)
     else:
         import fftable as T
-        img, t = "flipper360.img", json.loads((ROOT / "docs/plans/floppy-flipper/sim/eh.table.json").read_text())
-        fl, ball_r = t["flippers"], t["ball_r"]
-    A = T.A
-    ball_r = ball_r / 256 if ball_r > 100 else ball_r
+        ffe1.Game.TABLE = code
+        t = json.loads(js.read_text())
+        fl, r = t["flippers"], t["ball_r"]
+    if not (B / img).exists():
+        sys.exit("%s: no such floppy (%s)" % (B / img, name))
+    return B / img, fl, r / 256 if r > 100 else r, T.A
+
+
+def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1, machine=None):
+    import ffe1
+    import ffe10
     rate = {"vga": 140, "cga": 120, "herc": 100}[card]
     B = Path(os.environ.get("FF_BUILD") or ROOT / "build")
-    ffe1.B = B
-    if table == "k640":
-        ffk2.TEST = B
-    rows, late_parts = [], []
-    with os88ui.boot("build/os8088-360.img", apps=str(B / img), machine=ffe1.MACHINE[card], quick=True) as ui:
+    img, fl, ball_r, A = table_of(table, B)
+    rows, late_parts, paid = [], [], []
+    system = "build/os8088-360.img"
+    if ffe1.Game.TABLE == "ffesc" and not machine:  # (it and the package are for a 720KB drive: ffs1.py)
+        import ffs1
+        machine, system = ffs1.MACHINE[card], "build/os8088-%d.img" % (720 if card == "herc" else 360)
+    with os88ui.boot(system, apps=str(img), machine=machine or ffe1.MACHINE[card], quick=True) as ui:
         g = ffe10.launch(ui, card)
         m = g.m
         end = g.eat("..@ffe_t_out")            # (behind ffe_period: [ffe_per] is this frame's)
@@ -127,12 +144,16 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1)
                 if parts:
                     hits, per, moved = trace(M, m, g, names, end, ref, FRAMES, key if not hold else None, pose, p0)
                 else:
+                    owes = []
                     for i in range(FRAMES):
                         per.append(frame())
+                        owes.append(m.read(g.eat("ffe_owe"), 1)[0] if "ffe_owe" in g.e else 0)
                         if moved is None and pose() != p0:
                             moved = sum(per)
                         if i == 2 and not hold:
                             m.key(key, down=False, up=True)
+                    # (the images from the press to the last that owed a step, and the most that were owed)
+                    paid.append((max([i + 1 for i, v in enumerate(owes) if v] or [0]), max(owes)))
                 steps = (w("ffs_t") - t0) & 0xFFFF
                 if hold:
                     m.key(key, down=False, up=True)
@@ -157,6 +178,9 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1)
     print("==== %s, %s%s: %d flips of %d with a late frame; %d of %d frames late, %.2f refreshes a frame, %.0f at most; the clock %.2f "
           "in the mean, %.2f at worst; the flipper answers in %.1f refreshes at most" % (
               card, table, ", Turbo" if turbo else ", all cards" if cards else "", q["flips"], q["n"], q["late"], q["of"], q["mean"], q["worst"], q["pacem"], q["pace"], q["answer"]))
+    if paid:
+        print("     steps owed: %d at most, and none after image %d of a flip (%.1f in the mean)"
+              % (max(n for _, n in paid), max(i for i, _ in paid), sum(i for i, _ in paid) / len(paid)))
     if parts:
         for name, which, i, p in late_parts:
             print("     late %-12s %-6s frame %d: %s" % (name, which, i, "  ".join("%s %dk" % (n, v / 1000) for n, v in p if v >= 900)))
@@ -220,12 +244,20 @@ def trace(M, m, g, names, end, ref, n, tap, pose, p0):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
-    ap.add_argument("--table", choices=("eh", "k640"), default="k640")
+    ap.add_argument("--table", choices=tuple(TABLES), default="k640")
     ap.add_argument("--all-cards", action="store_true", help="640K with every card at its third")
     ap.add_argument("--turbo", action="store_true")
     ap.add_argument("--parts", action="store_true")
     ap.add_argument("--every", action="store_true", help="the ball at every refresh")
+    ap.add_argument("--machine", help="another machine than the card's 4.77 MHz one, with that card in it: a MartyPC machine's name, or "
+                    "vm/NAME, one of 86Box's (its cpu_speed is its 86box.cfg's); read, not judged")
     a = ap.parse_args()
+    if (a.machine or "").startswith("vm/"):
+        os.environ.update(OS88_EMU="86box", OS88_86BOX_VM=a.machine[3:])
+        a.machine = None if "286" not in os.environ["OS88_86BOX_VM"] else "at286_" + a.cards[0]
+        read = True
+    else:
+        read = a.machine is not None
     # what it is held to: frames late of a hundred, the clock's mean and its worst flip, flips answered late. Each is
     # between what the engine did before FLIPPER-SPEC 99 and what it does since, but for Event Horizon on the Hercules,
     # which was as good before. The ring cards' late frames are their rows', and the clock is what they are judged by
@@ -234,13 +266,13 @@ if __name__ == "__main__":
               ("herc", "k640"): (18, .96, .70, 6), ("herc", "eh"): (6, .96, .85, 4)}
     ok = True
     for c in a.cards:
-        q = run(c, a.table, a.all_cards, a.turbo, a.parts, a.every)
-        if a.every:
-            print("     %s: no limits at every refresh: read the figures" % c)
+        q = run(c, a.table, a.all_cards, a.turbo, a.parts, a.every, machine=a.machine)
+        if a.every or read or (c, a.table) not in LIMITS:
+            print("     %s: no limits here: read the figures" % c)
             continue
         late, mean, worst, slow = LIMITS[c, a.table]
         if a.turbo:                                         # five steps a frame: a long strike still owes some at the end
-            late, mean, worst, slow = max(9, late), min(.95, mean), min(.75, worst), 6
+            late, mean, worst, slow = max(8, late), min(.95, mean), min(.75, worst), 6
         elif a.all_cards:
             worst = min(.90, worst)
         good = 100 * q["late"] <= late * q["of"] and q["pacem"] >= mean and q["pace"] >= worst and q["slow"] <= slow

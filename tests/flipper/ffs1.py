@@ -31,7 +31,7 @@ import ffesc               # noqa: E402
 
 T = ffesc.describe()       # (from here ffe1's Picture is ESCAPEMENT's)
 # (with a 720KB drive for B:, which the table and the package together need; the Hercules's has two)
-MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
+MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_sb_720_gla"}
 B = Path(os.environ.get("FF_TESTDIR") or ROOT / "build")
 
 
@@ -41,10 +41,6 @@ def build():
         subprocess.run(["make", "BUILD=%s" % B.relative_to(ROOT)] + (["FFTEST=1"] if "fftest" in B.name else [])
                        + [str(B.relative_to(ROOT) / "escape-t720.img")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = B
-
-
-# (the package and this table are more than a 360KB disk holds: an 80-track B:)
-MACHINE = dict(vga="os8088_xt_vga_720b", cga="os8088_5150_cga_720b_gla", herc="os8088_5150_herc_sb_720_gla")
 
 
 def boot(card, ram=None, img=None):

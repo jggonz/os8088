@@ -28282,6 +28282,14 @@ SOAK += (
           "three, FLIPPER.CFG from 680 bytes to 1,020 and another boot from it "
           "(FLIPPER-SPEC 95.2 to 95.4)",
           (("vga", 78), ("cga", 56), ("herc", 59)), needs=("mtools",))
+    + _ff("window-scores", ("ffhs.py", "--window"), _FF_BOTH,
+          "what the window says after each of four games, from the disk that "
+          "ships: the best, and under it the player's own with its letters; "
+          "\"Reload tables\" is not left grey by a game (FLIPPER-SPEC 95.3)",
+          (("vga", 90), ("cga", 80)))
+    + _ff("k640-window-scores", ("ffhs.py", "--window", "--k640"), _FF_BOTH,
+          "...and 640K, whose own 640,000 stands over the first of them",
+          (("cga", 90),))
     + _ff("options", ("ffhs.py", "--options"), _FF_SHIPPED,
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
@@ -28435,6 +28443,15 @@ SOAK += (
     + _ff("k640-feel-turbo", ("fffeel.py", "--table", "k640", "--turbo"), _FF_K640_SHIPPED,
           "...in Turbo, every card fitted: five steps a frame",
           (("vga", 60),))
+    + _ff("shift-tap", ("fftap.py", "--table", "eh"), _FF_SHIPPED,
+          "A Shift tapped for 5 to 25 ms at 40 places of a frame, the ball on "
+          "its flipper, both Shifts and both sets of keys: every one a flip, "
+          "and a hold not a frame longer (FLIPPER-SPEC 100). 39 of 160 were "
+          "lost on 640K's VGA before. Red: ff_hook9's `call` taken out",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
+    + _ff("k640-shift-tap", ("fftap.py", "--table", "k640"), _FF_K640_SHIPPED,
+          "The same on 640K",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
     + _ff("rise", ("ffe16.py",), _FF_SHIPPED,
           "Is the blank a VGA frame waits for the one it takes, the wait begun "
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
