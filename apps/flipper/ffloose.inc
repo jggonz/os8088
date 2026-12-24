@@ -409,6 +409,131 @@ ffv_lready:
 .r:
     ret
 
+; ffv_lstale - loose sprite BX's cell is on the glass, and where the thing is not it is
+; GROUND THAT WAS KEPT: where that is a display's, the display's rows may have been
+; written since, and what they were came back with it (FLIPPER-SPEC 105.8: two dots of
+; a bar for as long as the page stood). So those rows are owed again, but for what the
+; thing itself lies over: that is asked for when it leaves. A thing by no display is
+; four compares. Preserves BX
+ffv_lstale:
+    push bx
+    mov ax, bx
+    shl bx, 1
+    mov si, [ffv_recp + bx]     ; SI = its record
+    mov dx, [si + FFJF_X]       ; the cell, out to whole dots of a display: [ffv_lsr] =
+    and dl, ~1                  ; from and past, across and down
+    mov [ffv_lsr], dx
+    mov dx, [si + FFJF_X]
+    add dx, [si + FFJF_W]
+    inc dx
+    and dl, ~1
+    mov [ffv_lsr + 2], dx
+    mov dx, [si + FFJF_Y]
+    and dl, ~1
+    mov [ffv_lsr + 4], dx
+    mov dx, [si + FFJF_Y]
+    add dx, [si + FFJF_H]
+    inc dx
+    and dl, ~1
+    mov [ffv_lsr + 6], dx
+    sub ax, [ffv_lfst]
+    shr ax, 1
+    mov ah, LS_SIZE
+    mul ah
+    add ax, ffv_ls
+    mov si, ax                  ; SI = the slot
+    xor di, di
+.d:
+    call .disp
+    add di, 4
+    cmp di, 8
+    jb .d
+    pop bx
+    ret
+.disp:                          ; the display at DI of the two: its rows and bytes that
+    mov ax, [ffv_dxy + di]      ; the cell has: AX, BX from and past, CX, DX down
+    mov bx, ax
+    add bx, 32
+    mov cx, [ffv_dxy + di + 2]
+    mov dx, cx
+    add dx, FV_DLINES
+    cmp ax, [ffv_lsr]
+    jae .x0
+    mov ax, [ffv_lsr]
+.x0:
+    cmp bx, [ffv_lsr + 2]
+    jbe .x1
+    mov bx, [ffv_lsr + 2]
+.x1:
+    cmp cx, [ffv_lsr + 4]
+    jae .y0
+    mov cx, [ffv_lsr + 4]
+.y0:
+    cmp dx, [ffv_lsr + 6]
+    jbe .y1
+    mov dx, [ffv_lsr + 6]
+.y1:
+    cmp ax, bx
+    jae .r
+    cmp cx, dx
+    jae .r
+.row:                           ; a dot row at a time (there are few)
+    push ax
+    push bx
+    cmp byte [si + LS_ON], 0
+    je .m
+    mov bp, [si + LB_Y]         ; is the thing on it?
+    cmp cx, bp
+    jb .m
+    add bp, [si + LB_H]
+    cmp cx, bp
+    jae .m
+    mov bp, [si + LB_A]         ; then as far as it, or from behind it on
+    cmp bp, ax
+    jbe .right
+    and bp, ~1
+    cmp bx, bp
+    jbe .m
+    mov bx, bp
+    jmp short .m
+.right:
+    add bp, [si + LB_W]
+    inc bp
+    and bp, ~1
+    cmp ax, bp
+    jae .m
+    mov ax, bp
+.m:
+    cmp ax, bx
+    jae .n
+    push cx
+    push dx
+    push di
+    sub ax, [ffv_dxy + di]      ; a canvas byte is two addresses, a row two lines
+    sub bx, [ffv_dxy + di]
+    sub cx, [ffv_dxy + di + 2]
+    shr ax, 1
+    shr bx, 1
+    shr cx, 1
+    mov dh, cl
+    mov dl, al
+    mov cl, bl
+    dec cx
+    mov ch, 1
+    call fd_mark
+    pop di
+    pop dx
+    pop cx
+.n:
+    pop bx
+    pop ax
+    inc cx
+    inc cx
+    cmp cx, dx
+    jb .row
+.r:
+    ret
+
 ; ffv_ldone - write mode 0 again, all four planes
 ffv_ldone:
     mov dx, 3CEh
@@ -1178,6 +1303,7 @@ ffv_ln:     dw 0, 0, 0, 0       ; the thing's box now
 ffv_lb:     dw 0, 0, 0, 0       ; the cell's
 %ifdef FFLO_VGA
 ffv_lin:    dw 0, 0, 0, 0       ; ffv_lcell: the thing's in it, from and past
+ffv_lsr:    dw 0, 0, 0, 0       ; ffv_lstale: the cell, from and past, across and down
 %endif
 ffv_ls:     times FFLO_MAX * LS_SIZE db 0
 ffv_lon:    db 0                ; slots with a thing on the table

@@ -2360,6 +2360,8 @@ ffv_pone:
     mov ax, [ffv_pstr]          ; (the store's addresses a line)
     call ffv_pcopy
     pop bx
+    cmp bx, [ffv_lfst]
+    jae ffv_lstale              ; (a loose thing's cell: ffloose.inc)
     ret
 
 ; ffv_vband - a rectangle of a flipper kept in bands, store to glass

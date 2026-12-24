@@ -7547,6 +7547,22 @@ as long as it stood there. `ffv_leave` now asks for the display's rows too; one 
 `ffe9.py --half` stages it (the view a row up and back while a page is kept back): 24 of 32 looks
 wrong on the Hercules and 16 on the CGA before, on this section's build and, on the Hercules, on the tip without it; none now.
 
+### 105.8 A display's rows under the bug (640K, the VGA)
+
+`flipper-k640-displays-vga`, three looks at PROGRAM END: two dots of the program's bar at the right end of row 22 with the
+layer dark there, for as long as the page stood. The display had written them dark. The bug walks by that corner, its
+cell over it, and on the VGA the ground under a loose thing is KEPT and put back as it goes (81): what was put back was the
+corner as it had been. Only a third of the way from place 9 to 10 is by a display, and only a VIDEO card of two levels
+has it stop there.
+
+When a loose thing's cell has gone on the glass (`ffv_pone`), the rows and bytes of a display that it lies over are owed
+again, but for what the thing itself is over: those are asked for when it leaves (`ffv_lstale`, `ffloose.inc`). So
+nothing is written over the thing, and beside it no old ground stays. For a thing by no display it is a few compares. The CGA
+and the Hercules make the ground from the picture and never had this.
+
+`ffk2.py vga --corner` (`flipper-k640-corner-vga`) puts the bug at all 39 places, turns a display's rows over under it and sends it
+on: 16 pixels stay wrong without this, none with it.
+
 ## 106. 640K's drive: a disk read with the door shut (2026-12-24)
 
 **What was wrong.** A pose is its box's whole rectangle. The disk's box went to x 44 and the door has 37 to 42, which

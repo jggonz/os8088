@@ -1061,6 +1061,77 @@ def displays(card, secs=None):
             and never <= most and not clock)                             # (half a second: a spot that stays is red)
 
 
+def corner(card):
+    """A DISPLAY'S ROWS THAT CHANGE UNDER THE BUG are the display's when the bug has gone
+    (FLIPPER-SPEC 105.8; the VGA keeps the ground under a loose thing, and puts back what
+    was there). The bug is put at every place of its round and on the way between them.
+    Where it meets a display the rows it meets are turned over in the module's layer and
+    owed; when it has gone on, what the card has of that display is held to the layer."""
+    import ffdmd
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, np = g.m, Picture(card).np
+        end, bss, disp = g.eat("..@ffe_t_end"), g.vat("ffv_dbss"), T.card_desc(card)["disp"]
+        two = 992                                    # (ffdmd.inc FD_BSS1, where its tables are the includer's: the VGA)
+        m.pause()
+        m.bp_exec(end)
+
+        def images(n, bug, third=0):
+            """n images with the bug at a place of its round, or a third or two of the way to the next (which it
+            has with a VIDEO card of two levels, in the last quarter of its time)"""
+            t = g.word(g.eat("ffq") + T.A["FFQ_BUG_T"])
+            for _ in range(n):
+                for k, v in (("ffs_bug_i", bug), ("ffs_bug_on", 1), ("ffs_cards", 3), ("ffs_bug_t", (t - 1, t * 3 // 16, t // 16)[third])):
+                    m.write(g.eat(k), struct.pack("<H", v))
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+
+        def box():
+            b = m.read(g.vat("ffv_ls"), 9)       # (slot 0's: address, line, addresses, lines; it is there)
+            return struct.unpack("<4H", b[:8]) if b[8] else None
+        images(60, 0)
+        n, bad = len(ffk640.ksim_()[1]["bug"]["pos"]), []
+        met = 0
+        for i in range(n):
+            for third in range(3):                   # (it walks on: is it by a display here?)
+                images(12, i, third)
+                b, hit = box(), None
+                for d, (dx, dy) in enumerate(disp):
+                    if b[0] >= dx + 32 or b[0] + b[2] <= dx or b[1] >= dy + 48 or b[1] + b[3] <= dy:
+                        continue
+                    hit = d, dx, dy, b
+                    for r in range((max(b[1], dy) - dy) // 2, (min(b[1] + b[3], dy + 48) - dy + 1) // 2):
+                        row = m.read(bss + 16 * r, 16)
+                        m.write(bss + 16 * r, bytes(v ^ 0x55 for v in row))
+                        for tab in (768, two):       # (the module's spans: both displays' rows, whole)
+                            m.write(bss + tab + 2 * r, b"\x00\x0f")
+                    for k, tab in (("fd_nd", 768), ("fd_nd2", two)):
+                        sp = m.read(bss + tab, 48)
+                        m.write(g.vat(k), bytes([sum(sp[2 * r + 1] != 255 for r in range(24))]))
+                if not hit:
+                    continue
+                d, dx, dy, b = hit
+                met += 1
+                images(12, i, third)
+                images(6, *((i, third + 1) if third < 2 else ((i + 1) % n, 0)))      # (a step on, one cell for both places;
+                images(30, (i + n // 2) % n)                                        # and far off, the old place's ground alone)
+                want = np.array(ffdmd.render(card, m.read(bss, 384), m.read(g.vat("ffv_dmode"), 1)[0], 80), dtype=np.int32)
+                pl = m.planes(offset=dy * 80 + dx, length=47 * 80 + 32)
+                got = np.zeros((48, 128), dtype=np.int32)
+                for p in range(4):
+                    got[:, p::4] = np.frombuffer(bytes(pl[p]) + bytes(48), dtype=np.uint8)[:48 * 80].reshape(48, 80)[:, :32]
+                waits = m.read(g.vat("fd_nd"), 1)[0] + m.read(g.vat("fd_nd2"), 1)[0]
+                wrong = int((got != want).sum())
+                if wrong or waits:
+                    ys, xs = np.nonzero(got != want)
+                    bad.append((i, b, d, wrong, waits, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())) if wrong else None))
+        m.bp_exec(); m.run(); m.key("Escape"); m.advance(frames=30)
+    print("==== %s: the bug is by a display at %d of %d places; rows changed under it, and it gone on: %s" % (
+        card, met, 3 * n, "the display's own" if met and not bad else "WRONG: %s (place, its box, the display, pixels, rows waiting, where)" % bad if met else "NOT ONE"))
+    return bool(met) and not bad
+
+
 def sound(card, secs=None):
     """WHAT IS HEARD IS WHAT THE PAGE ASKS FOR (FLIPPER-SPEC 88): the game of
     --displays, and at every frame what the engine hands the spine - the effect, the
@@ -1463,6 +1534,7 @@ if __name__ == "__main__":
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the displays show against the page the owner has played")
+    ap.add_argument("--corner", action="store_true", help="a display's rows changed under the bug, on the VGA")
     ap.add_argument("--sound", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the engine asks of the sound against the page")
     a = ap.parse_args()
@@ -1479,6 +1551,8 @@ if __name__ == "__main__":
     if a.halves or a.pages:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)
+    if a.corner:
+        sys.exit(0 if all([corner(c) for c in a.cards]) else 1)
     if a.sound:
         sys.exit(0 if all([sound(c, a.sound) for c in a.cards]) else 1)
     if a.displays:

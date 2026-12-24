@@ -28458,6 +28458,11 @@ SOAK += (
           "for frame, the glass is what the module holds, and a pause and "
           "help's refusal come over a page and go (FLIPPER-SPEC 86, 87)",
           (("vga", 125), ("cga", 90), ("herc", 95)), needs=("node",))
+    + _ff("k640-corner", ("ffk2.py", "--corner"), _FF_K640,
+          "A display's rows that change while the bug lies over them are the "
+          "display's when it has gone on (FLIPPER-SPEC 105.8): the VGA puts back "
+          "the ground it kept. Red without ffv_lstale",
+          (("vga", 60),))
     + _ff("k640-sound", ("ffk2.py", "--sound"), _FF_K640,
           "The same game: at every frame the effect, the sting, the song, the "
           "sound card's fitting and HLT's stuck note the engine asks for are "
