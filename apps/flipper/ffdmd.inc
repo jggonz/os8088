@@ -217,6 +217,7 @@ fd_seg2:    dw 0                ; the other display: its segment (fd_point2)...
 fd_nd2:     db 0                ; ...its dirty rows...
 fd_cur2:    db 0                ; ...and the row fd_write2 starts at
 %endif
+fd_pg:      dw 0                ; ...the letter before's rows, 0: to be looked up
 fd_hc:      db 0                ; fd_smalld: 4, the line stands half a cell on
             db ' '              ; (the character before the first)
 fd_line:    times FD_ROWB db 0  ; a line of characters in its place
@@ -917,15 +918,19 @@ fd_smalld:
     mov bp, ax                  ; BP = the line's first byte on the text layer
     mov word [fd_tlo], 0x00FF   ; (and fd_thi: nothing drawn yet)
     mov byte [fd_cnt], 0        ; (the character before is what it was)
+    mov word [fd_pg], 0
     xor dl, dl                  ; DL = the character's column, its canvas byte
 .c:
     lodsb
     cmp al, [di]
     jne .new
     cmp byte [fd_cnt], 0
-    je .next
+    je .same
     mov byte [fd_cnt], 0
     jmp short .draw
+.same:
+    mov word [fd_pg], 0         ; (the next has the one before to look up)
+    jmp short .next
 .new:
     mov [di], al
     mov [fd_cnt], cl            ; (half a cell on, the next byte has some of it)
@@ -966,13 +971,19 @@ fd_smalld:
     jmp fd_mark
 .r:
     ret
-.half:                          ; the last two dots of the one before, the first two of
+.half:                          ; the last dot of the one before, the first two of
     push si                     ; this one
+    mov ax, bx
+    xchg ax, [fd_pg]            ; (its rows, if it was the last drawn)
+    or ax, ax
+    jnz .prev
     push bx
     mov al, [si - 2]
     call fd_gl3
-    mov si, bx
+    mov ax, bx
     pop bx
+.prev:
+    mov si, ax
 %rep 5
     mov ah, [si]
     mov al, [bx]

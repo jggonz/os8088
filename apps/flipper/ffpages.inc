@@ -164,6 +164,10 @@ ffg_cost:
     jne .n1
     mov al, [si]
     mov ah, 125
+    test byte [si + 3], 3       ; (not on whole bytes: half as much again)
+    jz .n0
+    mov ah, 185
+.n0:
     mul ah
     mov bx, ax
     ret

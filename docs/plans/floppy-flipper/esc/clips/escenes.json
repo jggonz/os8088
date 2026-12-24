@@ -58,10 +58,10 @@
    ]},
   {"name": "open3", "group": "the opening", "display": "either", "when": "the third", "until": "LAUNCH (the clip)", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "dial12", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "THEN", "level": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "STRIKE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "MIDNIGHT", "level": 3}
+    {"op": "sprite", "name": "dial12", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 2, "s": "THEN", "level": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 9, "s": "STRIKE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "MIDNIGHT", "level": 3}
    ]},
   {"name": "hold", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the shaft (on a first ball, the fourth of the turns)", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": 2, "PULL": 22}, "note": "PULL is how far the shaft is wound, 0 to 60.",
    "elements": [
@@ -158,17 +158,17 @@
    ]},
   {"name": "catchset", "group": "a job done", "display": "either", "when": "BIRD: the cuckoo hit", "until": "2 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "cup", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "THE CATCH", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "IS SET", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "10,000", "level": 2}
+    {"op": "sprite", "name": "cup", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "THE CATCH", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "IS SET", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "10,000", "level": 2}
    ]},
   {"name": "hoot", "group": "the night's work", "display": "upper", "when": "HOOT: a knock on her head", "until": "1 s, then `job`", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "owl", "x": 0, "y": 0},
-    {"op": "text", "font": "3x5", "x": 32, "y": 2, "s": "SHE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 32, "y": 9, "s": "THINKS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 32, "y": 16, "s": "AGAIN", "level": 3}
+    {"op": "sprite", "name": "owl", "x": 4, "y": 0},
+    {"op": "text", "font": "3x5", "x": 36, "y": 2, "s": "SHE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 36, "y": 9, "s": "THINKS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 36, "y": 16, "s": "AGAIN", "level": 3}
    ]},
   {"name": "song1", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(0)", "until": "SONG", "example": {}, "note": "`lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too.",
    "elements": [
@@ -265,51 +265,51 @@
    ]},
   {"name": "toowl", "group": "the rail", "display": "upper", "when": "ROUND: the top flipper's shot over the clock", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "ROUND TO", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE OWL", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "2,000", "level": 2}
+    {"op": "sprite", "name": "owlet", "x": 8, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 2, "s": "ROUND TO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 9, "s": "THE OWL", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "2,000", "level": 2}
    ]},
   {"name": "claw", "group": "the rail", "display": "either", "when": "TRAP(1): her trapdoor", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "BACK TO", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HER CLAW", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "1,500", "level": 2}
+    {"op": "sprite", "name": "owlet", "x": 8, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 2, "s": "BACK TO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 9, "s": "HER CLAW", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "1,500", "level": 2}
    ]},
   {"name": "siding", "group": "the rail", "display": "either", "when": "HUNT(1)", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "THE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "SIDING", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "AGAIN: X2", "level": 2}
+    {"op": "sprite", "name": "owlet", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "THE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "SIDING", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "AGAIN: X2", "level": 2}
    ]},
   {"name": "hunt", "group": "the rail", "display": "either", "when": "HUNT(n), n 2 to 5", "until": "1.5 s", "example": {"N": 3, "POINTS": "3,000"}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 1, "s": "HUNT", "level": 2},
-    {"op": "text", "font": "5x7", "x": 24, "y": 8, "s": "X{N}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "{POINTS}", "level": 3}
+    {"op": "sprite", "name": "owlet", "x": 12, "y": 2},
+    {"op": "text", "font": "3x5", "x": 36, "y": 1, "s": "HUNT", "level": 2},
+    {"op": "text", "font": "5x7", "x": 36, "y": 8, "s": "X{N}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 36, "y": 17, "s": "{POINTS}", "level": 3}
    ]},
   {"name": "ticks", "group": "the rail", "display": "upper", "when": "STRIKE: past the pendulum, the clock's job not done", "until": "1.5 s", "example": {"LEFT": 1}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "IT TICKS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "{LEFT} MORE", "level": 3}
+    {"op": "sprite", "name": "dial7", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 6, "s": "IT TICKS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 13, "s": "{LEFT} MORE", "level": 3}
    ]},
   {"name": "mousep", "group": "the mice", "display": "either", "when": "MOUSE(i); after `run`, when it took one", "until": "1.5 s", "example": {"LEFT": 2}, "note": "LEFT is how many are still up on the board.",
    "elements": [
-    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "SHE HAS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "A MOUSE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{LEFT} TO GO", "level": 2}
+    {"op": "sprite", "name": "mouse", "x": 8, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 2, "s": "SHE HAS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 9, "s": "A MOUSE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "{LEFT} TO GO", "level": 2}
    ]},
   {"name": "under", "group": "the mice", "display": "upper", "when": "UNDER with no mouse left to take, as the `run` clip ends", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "UNDER THE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "MACHINE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "2,000", "level": 2}
+    {"op": "sprite", "name": "mouse", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "UNDER THE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "MACHINE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "2,000", "level": 2}
    ]},
   {"name": "latched", "group": "the mice", "display": "either", "when": "LATCHED: the third mouse", "until": "2 s", "example": {"SECS": 15}, "note": "",
    "elements": [
@@ -320,15 +320,15 @@
    ]},
   {"name": "unlatched", "group": "the mice", "display": "either", "when": "UNLATCHED", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "open", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE DROP", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "IS OPEN", "level": 3}
+    {"op": "sprite", "name": "open", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "THE DROP", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "IS OPEN", "level": 3}
    ]},
   {"name": "mice", "group": "the mice", "display": "either", "when": "MICE: they are up again", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE MICE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "ARE BACK", "level": 3}
+    {"op": "sprite", "name": "mouse", "x": 8, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 6, "s": "THE MICE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 13, "s": "ARE BACK", "level": 3}
    ]},
   {"name": "mstart", "group": "midnight", "display": "either", "when": "as the `midnight` clip ends", "until": "2 s", "example": {"SECS": 45}, "note": "What gives a stroke is lit, and nothing else is (../ROUND7.md).",
    "elements": [
@@ -362,22 +362,22 @@
    ]},
   {"name": "caught", "group": "the catch", "display": "lower", "when": "CAUGHT(save): the half second before SPRING", "until": "SPRING, and 1 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "cup", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "CAUGHT!", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "UP YOU GO", "level": 3}
+    {"op": "sprite", "name": "cup", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "CAUGHT!", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "UP YOU GO", "level": 3}
    ]},
   {"name": "turnback", "group": "the catch", "display": "lower", "when": "CAUGHT(back): 0.9 s in the catch before TURNBACK", "until": "TURNBACK (the clip)", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "watch", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "TIME", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "TURNS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "BACK", "level": 3}
+    {"op": "sprite", "name": "watch", "x": 12, "y": 2},
+    {"op": "text", "font": "3x5", "x": 36, "y": 2, "s": "TIME", "level": 3},
+    {"op": "text", "font": "3x5", "x": 36, "y": 9, "s": "TURNS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 36, "y": 17, "s": "BACK", "level": 3}
    ]},
   {"name": "forward", "group": "the catch", "display": "either", "when": "FORWARD: time runs on again", "until": "1.5 s", "example": {"BACK": 1}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "watch", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "ON AGAIN", "level": 3},
-    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "{BACK} LEFT", "level": 2}
+    {"op": "sprite", "name": "watch", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 6, "s": "ON AGAIN", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 13, "s": "{BACK} LEFT", "level": 2}
    ]},
   {"name": "saved", "group": "the catch", "display": "lower", "when": "SAVED: lost down the middle with the save on", "until": "2.5 s, then `hold`", "example": {"SCORE": "14,900"}, "note": "",
    "elements": [
@@ -388,10 +388,10 @@
    ]},
   {"name": "warn", "group": "a ball ends", "display": "either", "when": "TILTWARN", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
-    {"op": "sprite", "name": "spring", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "STEADY!", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "ONE MORE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "TILTS IT", "level": 2}
+    {"op": "sprite", "name": "spring", "x": 8, "y": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 2, "s": "STEADY!", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 9, "s": "ONE MORE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "TILTS IT", "level": 2}
    ]},
   {"name": "tilted", "group": "a ball ends", "display": "either", "when": "TILT, as the `tilt` clip ends", "until": "SERVE or GAMEOVER", "example": {"BALL": 2}, "note": "",
    "elements": [
@@ -451,10 +451,10 @@
    ]},
   {"name": "away", "group": "the mice", "display": "either", "when": "LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away", "until": "2 s, then `latched`", "example": {"DID": 3, "NEED": 4}, "note": "DID and NEED are the mice's, whatever she asks for by then.",
    "elements": [
-    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{DID} OF {NEED}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THEY COME", "level": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "BACK", "level": 2}
+    {"op": "sprite", "name": "mouse", "x": 4, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "{DID} OF {NEED}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "THEY COME", "level": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "BACK", "level": 2}
    ]}
  ]
 }

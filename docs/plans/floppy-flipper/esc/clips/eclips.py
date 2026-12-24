@@ -1199,6 +1199,24 @@ def page_dots(p, lit=True, **now):
     return c
 
 
+def balance():
+    """A picture with words beside it that stands plainly to the left goes over by whole canvas bytes, all of it, to
+    where its two sides are nearest to even (FLIPPER-SPEC 106); less than four dots better, and it stays."""
+    for p in PAGES:
+        pic, *words = p["elements"]
+        if pic["op"] != "sprite" or not words or any(e["op"] != "text" or e.get("align") for e in words):
+            continue
+        xs = np.nonzero(np.array(page_dots(p)).any(axis=0))[0]
+        left, right = int(xs[0]), W - 1 - int(xs[-1])
+        by = min(range(0, right + 1, 4), key=lambda d: abs(left + d - (right - d)))
+        if abs(left - right) - abs(left + by - (right - by)) >= 4:
+            for e in p["elements"]:
+                e["x"] += by
+
+
+balance()
+
+
 def check_pages(data):
     """The pages packed by tools/ffpages.py, and its decoder's drawing of each held to
     the one here, both halves of the blink and three sets of figures. -> bytes."""
