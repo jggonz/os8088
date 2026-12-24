@@ -28403,6 +28403,16 @@ SOAK += (
           "640K played with real keys, every finished frame against the "
           "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
           (("vga", 55), ("cga", 38), ("herc", 50)))
+    + _ff("k640-door", ("ffk2.py", "--door"), _FF_K640_SHIPPED,
+          "A disk read with the drive's door shut, then open: every image of "
+          "the read and of four seconds after, the view still, gone and back "
+          "(FLIPPER-SPEC 106). 201 of 299 were wrong on the VGA. Red: the "
+          "disk's picture cut at x 44 again (k640/kprops.py disk())",
+          (("vga", 60), ("cga", 50), ("herc", 45)))
+    + _ff("k640-chips", ("ffk2.py", "--chips"), _FF_K640_SHIPPED,
+          "The 24 chips of 640K's memory knocked out one an image and all "
+          "back, each image against the picture",
+          (("vga", 25), ("cga", 20), ("herc", 20)))
     + _ff("k640-captive", ("ffk2.py", "--captive"), _FF_K640_SHIPPED,
           "640K's captive ball sent up its shaft at fifteen speeds, every frame "
           "against the picture: do its steps light beside it and leave no "

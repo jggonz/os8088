@@ -148,14 +148,15 @@ def door(up):
 
 
 def disk(off):
-    """A 5.25 inch disk over the turntable: a black square, a hub, the long hole the head reads through."""
+    """A 5.25 inch disk over the turntable: a black square, a hub, the long hole the head reads through. It ends where the
+    door begins (DX - 4): a disk is read with the door shut too, and neither may have a pixel of the other's box."""
     x, y = k.DSK[0] + 1.5 + off, k.DSK[1]
     s = [(rect(x - 14, y - 12, x + 14, y + 12), 0, 0, 0), (rect(x - 13, y - 11, x + 13, y + 11, 1), ti("chip", 2), 3, 1),
          (rect(x - 12, y - 10, x + 13, y + 11, 1), ti("chip", 1), 0, 0)]
     s += [(rect(x - 11, y - 9, x + 3, y - 4), ti("beige", 5), 2, 1), (rect(x - 9, y - 8, x + 1, y - 7), ti("red", 2), 0, 0), (rect(x - 9, y - 6, x - 2, y - 5), ti("beige", 2), 0, 0)]
     s += [(circ(x - 0.5, y + 1.4, 4.4), 0, 0, 0), (ring(x - 0.5, y + 1.4, 3.0, 4.6), ti("wall", 4), 1, 1), (circ(x - 0.5, y + 1.4, 1.4), ti("wall", 2), 3, 1)]
     s += [(rect(x - 2, y + 6.4, x + 1, y + 10.4, 1.4), k.rD if off == 0 else 0, 1, 1), (rect(x + 8, y - 1, x + 10, y + 1), 0, 1, 1)]
-    return [(C.both(q[0], rect(9.9, 380, 44, 416)),) + q[1:] for q in s if not isinstance(q[0], C.Word)]
+    return [(C.both(q[0], rect(9.9, 380, DX - 4, 416)),) + q[1:] for q in s if not isinstance(q[0], C.Word)]
 
 
 # ---- a card on its way into a slot, and a part on its way to the tape
@@ -793,8 +794,8 @@ def clear_of_captive():
 
 ORDER = ("flip_left flip_right flip_upper flip_middle chip chip7 chip15 chip23 bug door switch sling cap0 cap1 cap2 level want parts op0 op1 op2 op3 op4 disk head "
          "speaker anykey turbo card chip_out prog drive boot part drive_in fan extra heat save key_h key_a sign").split()
-# Boxes that share a pixel, as they stand (none may be added unseen): the door is open for good before a disk comes
-MEET = {"door disk": ["vga", "cga", "herc"]}
+# Boxes that share a pixel, as they stand (none may be added unseen; the VGA cannot put back what another box lay over)
+MEET = {}
 
 
 def meetings():

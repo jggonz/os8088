@@ -7384,6 +7384,26 @@ In play a hold cannot be cut. `ffkpage.js` now tells the page. No limit was move
 | behind by more than half a second, images | 39 to 139 | 0 |
 | late frames of 5,508 | 40, 47, 48, 56 | 48 to 60 |
 
+## 106. 640K's drive: a disk read with the door shut (2026-12-24)
+
+**What was wrong.** A pose is its box's whole rectangle. The disk's box went to x 44 and the door has 37 to 42, which
+was right while a disk only came through an open door; since the loading tray it comes in from above with the door
+shut. So the disk's picture took 25 lines out of the door while it was read, on every card. On the CGA and
+the Hercules a box that goes puts back what it lay over (`FFJ_PAIR`); the VGA does not, and there the hole stayed until
+the view had gone from it and come back.
+
+**The disk's picture ends where the door's begins** (`k640/kprops.py disk()`, x 36). The two boxes meet no more, and
+`kprops.py` holds every pair of boxes to that (`MEET` is empty): the VGA has no way to put back a box that another one lay over.
+No code changed. A disk that comes through the open door is cut at the door's line, 8 pixels sooner,
+for 0.09 s on the way in and out; where it lies it is whole. The page draws the same pictures. 768 bytes less on the VGA.
+
+`ffk2.py --door` (`flipper-k640-door-*`): the model's own read with the door shut and with it open, every image of it and of four
+seconds after, the view still, then gone from the drive and back; and the shut door whole in each. Before: 201 of 299 wrong on
+the VGA, and a hole during the read in 50 to 67 images on the three cards. The played games had it by luck of the hand.
+
+`ffk2.py --chips` ran into an IndexError: it wrote the hold's time behind `[ffs_state]`, where a flipper's angle is now. It is
+mended, and a row (`flipper-k640-chips-*`): no other sees all 24 out and back.
+
 ## 110. A table of another height
 
 ESCAPEMENT (`plans/floppy-flipper/esc/DESIGN.md`) is 640 lines; the others are 600.
