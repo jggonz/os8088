@@ -1821,7 +1821,7 @@ not twelve bytes.
 
 **A latch copy's rows are straight code too** (`ffv_lcopy`, `ffv_pcopy`: one
 routine now, `FFV_UCOPY` = 64 rows of eight bytes, entered by the rows asked
-for, more than 64 by going round). A row's loop was its `REP MOVSB`, two adds,
+for, more than 64 by going round; 32 since 60.8). A row's loop was its `REP MOVSB`, two adds,
 a count and a jump back - 20 of its 50 clocks were the jump and the queue it
 empties. Every copy on the VGA goes through it: the compose's three or four,
 the ball's write, a pose's, the wheel's calibration.
@@ -3864,6 +3864,45 @@ refresh, the build of 60.6, the cover on and then switched off with
 (19.4, 13.9 and 17.2 with the block in the file and nothing reading it; no
 launch was timed on this tree before the block).
 
+### 60.8 What else lies in the map's room, and the VGA's module 6KB smaller (2026-12-24)
+
+The VGA's module was 45,760 bytes and is 39,553, held for as long as a game and, with the window open, before
+it. Nothing on the screen is other than it was, no per-frame path has an instruction more but where this says so,
+and the three table files are byte for byte what they were.
+
+**The map's room (`FFCV_FINEV`, 13,376: Event Horizon's cover is 13,368 unpacked, ESCAPEMENT's 13,327) has three
+tenants**, `ffvga.asm`'s sections `.once` and `.state`:
+
+| bytes of it | what | while |
+|---|---|---|
+| the first 1.5KB | what runs ONCE: `FFV_INIT` and all that it alone calls (`FFV_ONCE` ... `FFV_STAY` round each) | until its last act, `ffv_covered`, unpacks the map over them |
+| the last 1.7KB | what runs A PALETTE BY STATE (82): `ffvpal.inc`'s code and tables (`FFV_STATE` ... `FFV_STAY`) | the game, of a table that has one: 640K |
+| all but the last 1.7KB (`FFCOV_HROOM`, 12,144; the header's `FFM_HROOM`) | help's chunk, notes and glyphs (66) | help is open |
+| all of it | the cover's map | the game, of a table that has a cover |
+
+Three rules follow, and each has something that holds it:
+
+- **`FFV_INIT` is called once to a module as it was fetched.** The spine drops the module after every launch
+  (`ff_unload`) and fetches or unpacks it afresh; a spine that kept one across games would have to stop.
+- **A table has a palette by state or a cover, not both.** `tools/fftable.py` refuses it, and `FFV_INIT` drops the
+  cover. (A table with two ends, 111, is the other kind and may have one: ESCAPEMENT does.)
+- **Help has `FFH_ROOMV`, 10,240 bytes, at the least**: the module does not assemble with less, and
+  `tools/fftable.py` holds the pages to it.
+
+The rest:
+
+| | bytes |
+|---|---|
+| what runs a palette by state, in the room | 1,663 |
+| what runs once, in the room | 1,456 |
+| the copy of `FFC_FLIP`: 1,928 (`FFJ_BYTESV`) where 3,072 were kept; what only the engine reads is not wanted here | 1,144 |
+| the cycles' and the mood's words (54, 32) lie over the palettes by state's: a table has the one kind or the other | 688 |
+| the map's room: 13,824 was no table's | 448 |
+| wide latch copies: 32 rows of straight code, not 64, begun by an AND and not a compare. Up to 31 rows of more than 14 addresses are some 10 clocks quicker; 42 (a flipper whose pose on the glass is not known) some 20 slower in 13,000 | 262 |
+| the displays' two tables stand at the module's 0100h, not on the next 256 line of 255 spare bytes | 240 |
+| the displays' source without the clips' own clock and four calls no module makes (`FD_STEPPED`; 208 on the CGA and the Hercules too) | 224 |
+| a loose thing's state without what the small cards alone keep of it | 90 |
+
 ## 61. The skill shot's page, and a plunger that ends a clip (E14)
 
 `sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
@@ -4443,7 +4482,7 @@ code needs the module's own picture, poses, start address and palette.
 **Nothing is kept for help during play but its code and 16 bytes of
 directory.** The chunk (`FFC_HELP`, 28, card `FFK_ALL`, stored) is read when H is
 pressed, into **the module's room: the cover's fine map** (section 60;
-13,824 bytes, the Hercules's 20,992), which is made from bytes that stay in
+13,824 bytes, 12,144 on the VGA since 60.8, the Hercules's 20,992), which is made from bytes that stay in
 memory and is made again when help shuts. The kernel's 760 bytes of glyphs
 are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
 bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
@@ -7613,7 +7652,7 @@ table's foot a CGA's 192 lines would cut half the score off.
 ### 114.5 The cover
 
 A loose ball is drawn under the rail, her head and the cuckoo's roof (60). It is 448 rows, and as two zones
-36,288 bytes; the VGA's module keeps 13,824. **No row was given up.** The cover is thin strips with nothing between
+36,288 bytes; the VGA's module keeps 13,376 (60.8). **No row was given up.** The cover is thin strips with nothing between
 them, so it is kept in eleven zones where they fit (`FFCV_ZONES`), chosen for the fewest bytes: VGA 13,327, CGA
 10,957, Hercules 17,071. What no floor ball can reach is left out (`tools/ffesc.py reached()`: 1,800 of the
 VGA's 13,400 pixels). A file of one or two zones is byte for byte what it was.

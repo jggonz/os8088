@@ -682,7 +682,7 @@ FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
 ; bits of each covered pixel. Hercules: a bit a pixel
-FFCV_FINEV  equ 13824           ; the unpacked map's room in each module,
+FFCV_FINEV  equ 13376           ; the unpacked map's room in each module,
 FFCV_FINEC  equ 13824           ; bytes: FFCV_PAD and every zone's lines
 FFCV_FINEH  equ 20992           ; must fit (tools/fftable.py refuses)
 ; the camera's speeds at one ball rate, lines an IMAGE: multiples of FFPC_ROW

@@ -33,7 +33,11 @@ LS_LN       equ 14
 LS_CB       equ 16              ; (the small cards) the cell's box...
 LS_AT       equ 24              ; ...where in it the thing's own box begins...
 LS_OB       equ 26              ; ...and the box the first sprite puts back
+%ifdef FFLO_VGA
+LS_SIZE     equ LS_CB
+%else
 LS_SIZE     equ 34
+%endif
 FFLO_MAXW   equ 4               ; the small cards: words a line of a picture has
 
 ; ffv_linit - the chunk's loose sprites, all away. Clobbers AX, BX, CX, DI

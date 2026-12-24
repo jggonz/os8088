@@ -100,7 +100,8 @@ FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
 FFV_R80N    equ 72              ; lines [ffv_r80] has: tools/ffk640.py checks
-FFV_UCOPY   equ 64              ; rows of a latch copy in straight code
+FFV_UCOPY   equ 32              ; rows of a wide latch copy in straight code (a
+                                ; power of 2)
 
 ; --- the header and the card block (FLIPPER-SPEC 5.3, 5.6) --------------------
 ffv_hdr:
@@ -1311,13 +1312,8 @@ ffv_pcopy:
     mov cx, [ffv_vseg]
     mov es, cx
     mov ds, cx
-.more:
-    mov cx, bp
-    cmp cx, FFV_UCOPY
-    jbe .n
-    mov cx, FFV_UCOPY
-.n:
-    sub bp, cx
+    mov cx, bp                  ; the rows over a whole number of blocks first,
+    and cx, byte FFV_UCOPY - 1  ; then the blocks
     shl cx, 1
     shl cx, 1
     shl cx, 1                   ; (a row's block is 8 bytes)
@@ -1332,8 +1328,8 @@ ffv_pcopy:
     add di, dx
 %endrep
 ..@ffv_ucopy1:
-    or bp, bp
-    jnz .more
+    sub bp, byte FFV_UCOPY
+    jnc ..@ffv_ucopy0
     pop ds
     ret
     times (8 * FFV_UCOPY) - (..@ffv_ucopy1 - ..@ffv_ucopy0) db 0 ; (a block IS 8 bytes,
