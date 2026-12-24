@@ -28246,6 +28246,11 @@ SOAK += (
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
           (("cga", 56),), needs=("mtools",))
+    + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
+          "Every ticked box of the options taken off and put on again, with the "
+          "mouse and by its key. Red where ffw_oload leaves a box's state as its "
+          "bit in the record and not 1",
+          (("cga", 30),))
     + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
           "The same letters, page and file over 640K's own displays, whose "
           "best score came with the table (FLIPPER-SPEC 95.3)",
@@ -28401,6 +28406,11 @@ SOAK += (
           "for the game's own - whose FLIPPER.CFG alone is written "
           "(FLIPPER-SPEC 85.5)",
           (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-swapped", ("ffe15.py", "--only", "swapped"), _FF_BOTH,
+          "...the disk changed BEFORE the first press: any disk with the same "
+          "FLIPPER.O88 is listed and played by that one press, one without or of "
+          "another build is refused; the score goes to the game's own",
+          (("vga", 90), ("cga", 70), ("herc", 80)), needs=("mtools",))
     + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
           "...what the window says of the wrong disk, one that cannot be read, "
           "one with no table, damaged and foreign ones, a table whose disk is "
