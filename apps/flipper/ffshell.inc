@@ -1371,19 +1371,17 @@ ff_shpic:
     mov cx, [ff_ent + FFD_PLEN]
     mov dx, [ff_ent + FFD_ULEN]
     mov di, [ff_wbuf]
-    test byte [ff_ent + FFD_FLAGS], FFDF_LZ4
-    push ds
-    mov ax, [ff_wds]
-    mov es, ax
-    mov ds, ax
+    mov es, [ff_wds]
+    test byte [ff_ent + FFD_FLAGS], FFDF_PACKED
     jz .raw
-    xor bx, bx
-    mov al, OSAPI_LZ_LZ4
-    call OSAPI_DECOMP
-    pop ds
+    mov bp, [ff_wds]
+    call ff_unz
     jc .r0
     jmp short .ok
 .raw:
+    push ds
+    mov ds, [ff_wds]
+    cld
     rep movsb
     pop ds
 .ok:

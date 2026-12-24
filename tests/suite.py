@@ -28347,6 +28347,19 @@ SOAK += (
           "figures before the disk is touched, holds nothing, says it again, "
           "and the window closes (FLIPPER-SPEC 23, 31)",
           (("cga", 20),))
+    + [Row("flipper-unpack", "soak", py("tests/flipper/ffunz86.py"), 20,
+           "The game's own unpacker (FLIPPER-SPEC 117) under Unicorn: every "
+           "packed stream of the three tables and the package byte for byte the "
+           "packer's, over itself and apart; 1,200 damaged ones that write and "
+           "read nothing outside their place and end; the packer's choices the "
+           "same on this host. Red with --break offset, end or source",
+           needs=("unicorn", "nasm", "numpy", "pil"),
+           wants=_FF_BOTH + ("build/escape360.img",))]
+    + _ff("hurt", ("ffhurt.py",), ("build/escape360.img", "build/os8088-360.img"),
+          "A wrong byte in each kind of ESCAPEMENT's chunks and no press of "
+          "Reload tables, so no sum is asked: the launch ends in \"Table "
+          "damaged\" with nothing held (FLIPPER-SPEC 117.4)",
+          (("vga", 105), ("cga", 80), ("herc", 95)), needs=("unicorn",))
     + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
            "Is every line that says it is in the middle there by its dots, on "
            "every flipper table, and has a page with a score the one frame "

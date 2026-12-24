@@ -23709,7 +23709,7 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 # study's renderer: it needs Pillow and numpy, which is why no part of `all`
 # builds it). Not on any standard image yet: apps/RETIRED.txt, `local`.
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size and each table's code (docs/FLIPPER-SPEC.md)
-#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K
+#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K, escape360.img with ESCAPEMENT, flipper3-720.img with all three
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
 FF_MODS := ffeng ffvga ffcga ffherc ffshell
@@ -23734,14 +23734,14 @@ $(FF_TBINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) $(BUILD)/ffexpt.inc
 # shared controls and the font tools/ffshart.py writes from tools/ffdmd.py's
 # drawing.
 $(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc
-$(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/os88lz.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
+$(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/ffpack.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
 	python3 tools/ffshart.py --selfcheck --inc $@
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm $(FF_INC) drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/os88data.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
-$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
+$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffpack.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
-	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress lz4
-FF_FFT := tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py tools/ffdmd.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*)
+	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-packer tools/ffpack.py
+FF_FFT := tools/fftable.py tools/ffpack.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py tools/ffdmd.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*)
 $(BUILD)/EVENTHZN.FFT: $(FF_FFT) $(BUILD)/ffeh.bin docs/plans/floppy-flipper/art/eh-vga.png
 	python3 tools/fftable.py --build $(BUILD) -o $@ --report
 FF_K640SRC := tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/k640/clips/*.json docs/plans/floppy-flipper/k640/*.py docs/plans/floppy-flipper/k640/k640.table.* docs/plans/floppy-flipper/k640/out/*.json docs/plans/floppy-flipper/k640/out/*.png docs/plans/floppy-flipper/k640/out/props/*-vga.png docs/plans/floppy-flipper/k640/out/props/*-cga.png docs/plans/floppy-flipper/k640/out/props/*-herc.png docs/plans/floppy-flipper/k640/ball/out2/*.json docs/plans/floppy-flipper/k640/ball/out3/*.json docs/plans/floppy-flipper/k640/music/kmusic.py docs/plans/floppy-flipper/k640/music/bank.bmb docs/plans/floppy-flipper/k640/music/*.bmu docs/plans/floppy-flipper/k640/music/sfx.map) tools/ffmusic.py
@@ -23750,11 +23750,10 @@ $(BUILD)/640K.FFT: $(FF_FFT) $(FF_K640SRC) $(BUILD)/ffk640.bin
 FF_ESCSRC := tools/ffesc.py tools/ffescshow.py tools/ffpages.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/sim/ffhelp.py docs/plans/floppy-flipper/esc/clips/*.json docs/plans/floppy-flipper/esc/music/emusic.py docs/plans/floppy-flipper/esc/music/bank.bmb docs/plans/floppy-flipper/esc/music/*.bmu docs/plans/floppy-flipper/esc/music/sfx.map docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png docs/plans/floppy-flipper/esc/out/*.json docs/plans/floppy-flipper/esc/out/props/flip_*.png docs/plans/floppy-flipper/esc/ball/out/*.json)
 $(BUILD)/ESCAPE.FFT: $(FF_FFT) $(FF_ESCSRC) $(BUILD)/ffesc.bin
 	python3 tools/ffesc.py --build $(BUILD) -o $@ --report
-flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape-t720.img
+flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape360.img $(BUILD)/flipper3-720.img
 # ESCAPEMENT's floppy, with the package beside the table as "Reload tables" wants it (FLIPPER-SPEC 85.5).
-# NOT IN flipperdisk YET: the two are 403 clusters of its 354 until table files are packed closer (115.5);
-# escape-t720.img is there for it
-$(BUILD)/escape-360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
+# (Section 117 has how the two came to fit. The game wants one cluster more, for FLIPPER.CFG)
+$(BUILD)/escape360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # (ESCAPE.FFT joins this one when the owner says so)
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
@@ -23767,8 +23766,10 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-# ...and with the package, for the rows (tests/flipper/ffs1.py): the two are more than a 360KB
-# disk, so this one is for a 720KB drive
+# All three tables and the game on one 720KB floppy (117.6)
+$(BUILD)/flipper3-720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
+# ...and for a 720KB drive, which the rows that began before 117 boot (tests/flipper/ffs1.py)
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's

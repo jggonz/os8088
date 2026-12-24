@@ -46,7 +46,6 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
 os.environ.setdefault("OS88_BOOTCACHE", "0")
 import heapmap as H        # noqa: E402
 import os88marty as M      # noqa: E402
-import os88lz              # noqa: E402
 import os88pkg             # noqa: E402
 import os88ui              # noqa: E402
 import ffe1                # noqa: E402
@@ -534,15 +533,7 @@ def ready(card):
     for what, part, flag in (("the engine", "ffeng", "ff_eng"), ("the video module", ffe1.MODULE[card], "ff_fetched"), ("the table's code", None, "ff_tabin")):
         f = bytearray(packed if part else (B / "EVENTHZN.FFT").read_bytes())
         lo, z = where(f, part)
-        old = (B / (part or "ffeh")).with_suffix(".bin").read_bytes()
-        for o in range(lo + 200, lo + len(z) - 200):   # (a byte that is a literal: the stream stays one)
-            y = bytearray(z); y[o - lo] ^= 0x10
-            try:
-                d = os88lz.decompress(bytes(y), os88lz.LZ4, len(old))
-            except Exception:                          # noqa: BLE001 - any refusal will do
-                continue
-            if len(d) == len(old) and sum(a != b for a, b in zip(d, old)) == 1:
-                break
+        o = lo + len(z) - 1                            # (its last byte is the output's last, as it is: tools/ffpack.py)
         f[o] ^= 0x10
         p = OUT / ("y" + card); p.mkdir(exist_ok=True)
         q = p / ("FLIPPER.O88" if part else "EVENTHZN.FFT"); q.write_bytes(f)

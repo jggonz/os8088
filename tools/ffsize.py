@@ -125,7 +125,7 @@ def tables(build, show):
             b = (build / (p.stem + ".bin")).read_bytes()
             n, z = struct.unpack_from("<HH", b, 4)
             print("  %-7s %6d bytes, %d of zeros, %d of fixups; %d as stored" % (p.stem, n, z, len(b) - n, len(
-                __import__("os88lz").compress(b, __import__("os88lz").LZ4))))
+                __import__("ffpack").packed(b, build / "ffpack")[0])))
     return bad
 
 

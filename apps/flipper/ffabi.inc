@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 17
+FF_ABI      equ 18
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -388,7 +388,7 @@ FFD_SUM     equ 16              ; word: the stored bytes as words, added (an odd
                                 ; one with a 0; an inline chunk: 0, the head has
                                 ; its own) - a launch after "Reload tables" checks
 FFD_SIZE    equ 18
-FFDF_LZ4    equ 1               ; an OSAPI_DECOMP LZ4 stream (SPEC.md 20.13)
+FFDF_PACKED equ 1               ; a stream of tools/ffpack.py (FLIPPER-SPEC 117)
 FFDF_INLINE equ 2               ; one of the head's: FFD_OFF is where in it
 
 FFDF_GROUP  equ 4               ; a launch's read begins here (FLIPPER-SPEC 102.2)

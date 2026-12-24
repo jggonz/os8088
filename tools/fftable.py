@@ -10,8 +10,8 @@ study's renderer in ball/ffball.py. Every number shared with the guest comes
 out of apps/flipper/ffabi.inc - this file holds no copy of a layout.
 
 The file is a HEAD (header, directory and the small chunks, one read) and
-then each card's large chunks, contiguous, each an OSAPI_DECOMP LZ4 stream
-(tools/os88lz.py; SPEC.md 20.13). A machine reads the head and its own
+then each card's large chunks, contiguous, each a stream of tools/ffpack.py's
+(FLIPPER-SPEC 117). A machine reads the head and its own
 card's chunks and nothing else.
 
 Importable: tests/flipper/ffe1.py uses art(), ball_pixels() and the card
@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = ROOT / "docs/plans/floppy-flipper"
 sys.path.insert(0, str(ROOT / "tools"))
+import ffpack                                    # noqa: E402
 import os88lz                                    # noqa: E402
 
 CARDS = ("vga", "cga", "herc")
@@ -2130,11 +2131,11 @@ def turned(data, boxes, maybe=True):
     return t
 
 
-def packed(data):
-    """A chunk as the file has it: (its stored bytes, FFDF_*)."""
+def listed(data):
+    """A chunk's bytes as they are packed: (a list of records and the boxes by columns behind it, the
+    list's bytes), or as they are."""
     if not getattr(data, "boxes", None):
-        z = os88lz.compress(data, os88lz.LZ4, tight=True)
-        return (z, A["FFDF_LZ4"]) if len(z) < len(data) else (bytes(data), 0)
+        return bytes(data), 0
     rec = b"".join(struct.pack("<BBH", w, n, h) for w, h, n in data.boxes)
     rec += bytes(-len(rec) % 8)
     assert len(rec) & ~A["FFDF_LIST"] == 0 and all(w < 256 and n < 256 for w, h, n in data.boxes), "a list of %d boxes" % len(data.boxes)
@@ -2145,7 +2146,27 @@ def packed(data):
             out += b"".join(box[x::w] for x in range(w)) if w else box
             at += len(box)
     assert at == len(data) and unturned(out, len(rec)) == data
-    return os88lz.compress(bytes(out), os88lz.LZ4, tight=True), A["FFDF_LZ4"] | len(rec)
+    return bytes(out), len(rec)
+
+
+SECS = {}                                          # a stream: the seconds it takes to unpack
+
+
+def packed(data):
+    """A chunk as the file has it: (its stored bytes, FFDF_*)."""
+    b, n = listed(data)
+    z, clocks = ffpack.packed(b, BUILD / "ffpack")
+    if z is None or len(z) >= len(b) and not n:
+        return bytes(data), 0
+    SECS[z] = clocks / 4772727
+    return z, A["FFDF_PACKED"] | n
+
+
+def unpacked(z, flags, n):
+    """The n bytes in memory of a chunk whose directory entry has these flags (the tests read files with it)."""
+    rec = flags & A["FFDF_LIST"]
+    b = ffpack.unpack(z, n + rec) if flags & A["FFDF_PACKED"] else bytes(z)
+    return unturned(b, rec) if rec else b
 
 
 def unturned(b, n):
@@ -2185,12 +2206,12 @@ BYTES_SEC = 20 * 1024                             # what a second of a launch is
 
 
 def turn_secs(c):
-    """What ffl_turn takes of a launch for a packed chunk, seconds: measured on MartyPC
-    (FLIPPER-SPEC 102.5), clocks a byte, a column and a box, and a byte that is
-    not turned."""
+    """What a packed chunk takes of a launch behind its read, seconds: unpacked (tools/ffpack.py's own
+    reckoning), and put back into rows by ffl_turn, which was measured on MartyPC (FLIPPER-SPEC 102.5):
+    clocks a byte, a column and a box, and a byte that is not turned."""
     if not c[7] & A["FFDF_LIST"]:
-        return 0
-    return sum(n * (w * (22 * h + 230) + 300) if w else 13 * h for w, h, n in c[5].boxes) / 4772727
+        return SECS.get(c[6], 0)
+    return SECS[c[6]] + sum(n * (w * (22 * h + 230) + 300) if w else 13 * h for w, h, n in c[5].boxes) / 4772727
 
 
 def stage(card, chunks):
@@ -2205,8 +2226,8 @@ def group_fits(card, group, size):
     """May these chunks be one read? They come to the buffer's end, whole
     clusters: as much as a cluster less a byte before them, and behind them. One
     that is unpacked at the buffer's front - what is turned, the VGA's bands, a ring
-    card's first map - may cover its own packed bytes, which an LZ4 stream decoded
-    down allows as long as it ends no later than they do (SPEC.md 20.13.7),
+    card's first map - may cover its own packed bytes, which a stream unpacked
+    down allows as long as it ends no later than they do (its tail: tools/ffpack.py),
     and so covers none that come after it."""
     n = sum(len(c[6]) for c in group)
     if -(-(ALIGN - 1 + n) // ALIGN) * ALIGN > size:
@@ -2243,6 +2264,8 @@ def grouped(big, headlen):
     from itertools import permutations, product
     K = {c: A["FFK_" + c.upper()] for c in CARDS}
     out, plain = [], {}
+    ffpack.ahead_of([listed(v)[0] for c in big for v in ((c[5], bytes(c[5])) if getattr(c[5], "boxes", None) and c[5].maybe else (c[5],))],
+                    BUILD / "ffpack")
     for cid, card, seq, a, b, data in big:
         assert len(data) <= 0xFB00, "a chunk and its read must fit a segment"
         out.append((cid, card, seq, a, b, data) + packed(data))
@@ -2493,7 +2516,7 @@ def build():
         for cid, card, seq, a, b, data, z, flags in g:
             dirb += struct.pack("<BBBBIHHHHH", cid, card, flags, seq, off, len(z), len(data), a, b, words(z))
             body += z
-            report.append((cid, card, seq, len(z), len(data), ("lz4" if flags & A["FFDF_LZ4"] else "raw") + ", group %d" % i
+            report.append((cid, card, seq, len(z), len(data), ("packed" if flags & A["FFDF_PACKED"] else "raw") + ", group %d" % i
                            + (", by columns" if flags & A["FFDF_LIST"] else "")))
             off += len(z)
             if cid == A["FFC_CODE"]:               # (a launch's first read takes it with the head)

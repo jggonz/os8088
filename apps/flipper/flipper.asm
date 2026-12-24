@@ -42,7 +42,8 @@
 %include "os88api.inc"
 
     OS88_HEADER 'Flipper', ff_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_DEFAULT
-%define OP_NO_LAZYOK            ; EVERY part is lazy (FLIPPER-SPEC 71)
+%define OP_NO_LAZYOK            ; EVERY part is lazy (FLIPPER-SPEC 71),
+%define OP_UNPACKER ff_opunz    ; and packed as the tables are (117)
 %include "os88parts.inc"
     OS88_ICON16                 ; a ball over a flipper (mask, then lines)
     dw 0x0000, 0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x3ffc, 0x1ff8
@@ -1431,22 +1432,23 @@ ff_put:
     pop ax
     pop dx
     jc .badp
-    push ds
     mov es, dx
     mov cx, [ff_ent + FFD_PLEN]
-    test byte [ff_ent + FFD_FLAGS], FFDF_LZ4
-    mov ds, [ff_scr]
+    xor di, di
+    test byte [ff_ent + FFD_FLAGS], FFDF_PACKED
     jz .raw
     mov dx, ax
-    call ff_lz4
+    mov bp, [ff_scr]
+    call ff_unz
     jmp short .un
 .raw:
-    xor di, di                  ; stored as it is: moved down
+    push ds
+    mov ds, [ff_scr]            ; stored as it is: moved down
     cld
     rep movsb
+    pop ds
     clc
 .un:
-    pop ds
     pop dx                      ; DX = where it lives
     jc .r
     mov al, [ff_ent + FFD_FLAGS]
@@ -1730,8 +1732,7 @@ ff_getchunk:
 ; -----------------------------------------------------------------------------
 ; ff_rdchunk - the chunk whose entry is ff_ent, into the buffer at DX:0 of AX
 ; bytes (its unpacked size and 1,024 at least): read to the buffer's top and
-; unpacked DOWN to offset 0 (FLIPPER-SPEC 6.3; an LZ4 stream needs no margin,
-; SPEC.md 20.13.7). A read is whole clusters and the chunk may begin inside one:
+; unpacked DOWN to offset 0 (FLIPPER-SPEC 6.3; a stream needs no margin, 117.1). A read is whole clusters and the chunk may begin inside one:
 ; what lies before it is read and stepped over. -> CF = 0, DX kept. No toast: it runs
 ; inside the bracket too. Clobbers AX, BX, CX, SI, DI
 ; -----------------------------------------------------------------------------
@@ -1768,22 +1769,21 @@ ff_rdchunk:
     call ff_sum                 ; (after "Reload tables": what was read is what the
     jc .bad                     ; table's tool wrote)
     push dx
-    push ds
     mov cx, [ff_ent + FFD_PLEN]
     mov si, bx
-    test byte [ff_ent + FFD_FLAGS], FFDF_LZ4
-    mov bx, [ff_ent + FFD_ULEN]
     mov es, dx
-    mov ds, dx
+    xor di, di
+    test byte [ff_ent + FFD_FLAGS], FFDF_PACKED
     jz .raw
-    mov dx, bx
-    call ff_lz4
-    pop ds
+    mov bp, dx
+    mov dx, [ff_ent + FFD_ULEN]
+    call ff_unz
     pop dx
     jc .bad
     jmp short .ok
 .raw:
-    xor di, di                  ; stored as it is: moved down
+    push ds
+    mov ds, dx                  ; stored as it is: moved down
     cld
     rep movsb
     pop ds
@@ -1798,14 +1798,25 @@ ff_rdchunk:
     pop es
     ret
 
-; ff_lz4 - CX bytes at DS:SI unpacked to DX at ES:0. CF = 1: not a stream
-ff_lz4:
-    xor bx, bx
-    xor di, di
-    mov al, OSAPI_LZ_LZ4
+; ff_unz - fpk_unpack, by a name the clocks are read at (tests/flipper/ffload.py). Keeps BP
+ff_unz:
+    push bp
 ..@ff_t_decomp0:
-    call OSAPI_DECOMP
+    call fpk_unpack
 ..@ff_t_decomp1:
+    pop bp
+    ret
+
+; ff_opunz - op_fetch's: DX bytes at ES:DI of the CX at DS:SI, our DS above the return
+; address. Changes DS, which op_fetch has kept
+ff_opunz:
+    push bp
+    mov bp, sp
+    mov ax, ds
+    mov ds, [bp + 4]
+    mov bp, ax
+    call ff_unz
+    pop bp
     ret
 
 ; ff_had - ff_ent is the table's code and came with the head's read ([ff_hgot]
@@ -2898,6 +2909,7 @@ ff_vgaart:
 .r:
     ret
 
+%include "ffunz.inc"            ; fpk_unpack
 %include "ffload.inc"           ; ffl_*: the directory, the shifts, the upload, the link
 
 ; --- data -----------------------------------------------------------------------
@@ -2966,6 +2978,7 @@ ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t
     %1 equ os88_image_end + FF_NBSS
     %assign FF_NBSS FF_NBSS + (%2)
 %endmacro
+FFVAR fpk_room, FPK_ROOM        ; fpk_unpack's tables (ffunz.inc), which looks for them here
 FFVAR ff_win, 2
 FFVAR ff_wx, 2
 FFVAR ff_wy, 2
