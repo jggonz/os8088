@@ -41,7 +41,7 @@
       if (paused) this.send(["pause", true]);
     }};
   game.sound = (...m) => { if (snd.send) snd.send(m); };
-  game.high = Math.max(640000, +store.get("high", 0) || 0);
+  game.high = +store.get("high", 0) || 0;
   game.onHigh = n => store.set("high", n);
 
   function start(robot) {

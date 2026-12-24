@@ -210,7 +210,6 @@ ffe_v_init:
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
     call ffp_setup
     call ffp_reset
-    call ffn_seed
     call ffe_speed              ; (the ball's rate, by this machine's speed)
     mov si, [ffe_l + FFL_PATH]  ; the path: its pole, its first segment
     mov ax, [si + FFA_POLE]

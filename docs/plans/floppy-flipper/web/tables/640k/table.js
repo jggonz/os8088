@@ -3,9 +3,8 @@
 (function (root) {
   "use strict";
   const M = root.K640, P = root.K640Page, G = P.Game.prototype, commas = P.commas;
-  Object.defineProperty(G, "best", {get() { return this.high; }, set(n) { this.high = Math.max(640000, n); }});      // 640K is enough
+  Object.defineProperty(G, "best", {get() { return this.high; }, set(n) { this.high = n; }});
   Object.assign(G, {
-    floor: 640000,                                 // the best score before there is one
     start(robot) { this.reset(this.rate, robot); }, tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam); }, ended() { return this.S.state === M.ST_OVER; }, score() { return this.S.score; },
     sway() { const s = this.shake; return s ? Math.round(Math.sin(this.now * 55) * s) + (this.shakeWay || 0) * Math.round(s / 2) : 0; },
     tune() {                                       // the song the game is in now, for a sound that has only now been turned on

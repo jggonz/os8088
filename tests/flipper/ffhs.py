@@ -25,6 +25,7 @@ tilt takes, both sets of keys and the help pages' words for them (95.5). --windo
 window after each of four games, from the disk that ships. Exit status 1 when anything is wrong.
 """
 import argparse
+import os
 import struct
 import subprocess
 import sys
@@ -220,7 +221,7 @@ def engine_part(r):
     """The count and the letters."""
     g, m, eh = r.g, r.m, r.stem == "EVENTHZN"
     first = r.hs()
-    r.say("the engine has the disk's one best score, with no name", first[0] == (640000 if r.stem == "640K" else OLDBEST, "---") and first[1][0] == 0, first)
+    r.say("the engine has the disk's one best score, with no name", first[0] == (OLDBEST, "---") and first[1][0] == 0, first)
     r.begin()
     if eh:
         r.lose(ffs_ball=1, ffs_bonus=23, ffs_mult=3, ffs_score=40000)
@@ -307,7 +308,7 @@ def engine_part(r):
 
 
 def cfgfile(img):
-    p = OUT / "read.cfg"
+    p = OUT / ("read-%d.cfg" % os.getpid())
     subprocess.run(["mcopy", "-o", "-i", str(img), "::SYSTEM/APPDATA/FLIPPER.CFG", str(p)], check=True)
     return p.read_bytes()
 
@@ -374,13 +375,12 @@ def options(card, stem):
 def disk(card, stem, bits=0):
     """The game and a table, with the settings file as it was before (680 bytes)."""
     OUT.mkdir(parents=True, exist_ok=True)
-    img, fft = OUT / ("%s-%s.img" % (stem, card)), B / (stem + ".FFT")
+    img, fft = OUT / ("%s-%s-%d.img" % (stem, card, os.getpid())), B / (stem + ".FFT")   # (rows run side by side)
     subprocess.run(["python3", "tools/os88disk.py", "-o", str(img), "--size", "720" if stem == "ESCAPE" else "360", "--folder", "SYSTEM/APPDATA", str(fft), str(B / "flipper.o88")],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    best = 640000 if stem == "640K" else OLDBEST
-    rec = stem.ljust(8).encode() + struct.pack("<II", fft.stat().st_size, best) + b"A TABLE".ljust(16, b"\0")
+    rec = stem.ljust(8).encode() + struct.pack("<II", fft.stat().st_size, OLDBEST) + b"A TABLE".ljust(16, b"\0")
     c = (b"FFY\1" + bytes([0, 1, 2 | bits, 0]) + stem.ljust(8).encode() + rec).ljust(680, b"\0")
-    p = OUT / "old.cfg"; p.write_bytes(c)
+    p = OUT / ("old-%d.cfg" % os.getpid()); p.write_bytes(c)
     subprocess.run(["mcopy", "-o", "-i", str(img), str(p), "::SYSTEM/APPDATA/FLIPPER.CFG"], check=True)
     return img
 
@@ -439,7 +439,7 @@ def window(card, stem):
     print("==== %s, %s: the window" % (stem, card))
     with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
         r = Run(ui, card, stem)
-        g, m, best, got = r.g, r.m, [] if eh else [(640000, "BEST")], None
+        g, m, best, got = r.g, r.m, [], None
         for n, (score, name) in enumerate(((123456, "ABC"), (50000, "DEF"), (800000, "GHI"), (300, None))):
             r.launch(); r.begin()
             r.lose(ffs_ball=3, ffs_score=score)

@@ -1263,17 +1263,26 @@ ff_shpic:
     mov cx, [ff_ent + FFD_PLEN]
     cmp cx, FFSH_BUFSZ - FFSH_HEADB
     ja .r0
+    mov ax, [ff_ent + FFD_OFF]
+    mov si, ax                  ; (it may begin inside a cluster: what lies before
+    and si, 1023                ; it is read and stepped over)
+    sub ax, si
+    add cx, si
     add cx, 1023
     and cx, 0FC00h
     mov bx, [ff_wbuf]
     add bx, FFSH_BUFSZ
     sub bx, cx
+    push si
     push bx
-    mov ax, [ff_ent + FFD_OFF]
     mov dx, [ff_ent + FFD_OFF + 2]
     call ff_shread
-    pop si                      ; SI = where the stored bytes are
+    pop si
+    pop bx
     jc .r0
+    add si, bx                  ; SI = where the stored bytes are
+    sub ax, bx
+    jb .afresh
     cmp ax, [ff_ent + FFD_PLEN]
     jb .afresh
     mov bx, si                  ; (added up, pressed or not: the entry may be of the

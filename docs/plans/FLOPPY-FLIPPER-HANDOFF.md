@@ -36,7 +36,8 @@ below may be those before it.
   `sim/checks.py`, `sim/trace_check.js`, `web/webcheck.js`.
 - **Browser page:** https://claude.ai/artifact/DnVbKFGitZDdUn2jaXs57c, public, every
   table on one page (the owner, 2026-12-23: "Page can replace the public one").
-  It is `docs/plans/floppy-flipper/web/site/`'s three files as they are, built by
+  It is `docs/plans/floppy-flipper/web/site/`'s files as they are, ESCAPEMENT's too (the owner,
+  2026-12-24: no second page for it), built by
   `web/mkpage.py` and checked by `web/webcheck.js`; `web/README.md` is how a table is
   added. The page before it was `sim/flipper.html`.
 - **Reports:** `docs/reports/FLIPPER-OCCLUSION-2026-12-22.md`,

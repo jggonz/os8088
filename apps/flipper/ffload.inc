@@ -29,7 +29,8 @@
 
 ; -----------------------------------------------------------------------------
 ; ffl_v_check - ES:SI = the head, CX = the bytes read. CF = 1: not a table
-; this build reads (magic, ABI, a directory that runs past the read)
+; this build reads (magic, ABI, a directory that runs past the read, a head
+; bigger than there is room for); else DX = the header and the directory, bytes
 ; -----------------------------------------------------------------------------
 ffl_v_check:
     FFL_IN
@@ -39,9 +40,6 @@ ffl_v_check:
     jne .bad
     cmp byte [es:si + FFT_ABI], FF_ABI
     jne .bad
-    mov ax, [es:si + FFT_HEADLEN]
-    cmp ax, cx
-    ja .bad
     mov dx, [es:si + FFT_NCHUNK]
     cmp dx, 255
     ja .bad
@@ -49,8 +47,12 @@ ffl_v_check:
     mul dx
     mov dx, ax
     add dx, FFT_DIR
+    cmp dx, cx
+    ja .bad
     mov ax, [es:si + FFT_HEADLEN]
-    cmp dx, ax
+    cmp ax, dx
+    jb .bad
+    cmp ax, FFE_HEADSZ
     ja .bad
     clc
     jmp short .out
@@ -271,6 +273,103 @@ ffl_four:
     jmp .row
 .r:
     mov di, ax
+    ret
+
+; -----------------------------------------------------------------------------
+; ffl_turn - DS:0 = a turned chunk, unpacked: AX bytes of records (FFDF_LIST), then its
+; boxes, each a column after a column. To ES:0, where it lives, as rows, and no byte
+; past CX (CF = 1: its list is not one). 21 clocks a byte, and some 60 a column.
+; Clobbers all but DS, ES, BP
+; -----------------------------------------------------------------------------
+ffl_turn:
+    push bp
+    mov bp, sp
+    push cx                     ; [bp - 2] the bytes it may write
+    push ax                     ; [bp - 4] the list's end
+    sub sp, 6                   ; [bp - 6] boxes to come, [bp - 8] a box's bytes,
+    mov si, ax                  ; [bp - 10] its width
+    xor bx, bx
+    xor di, di
+    cld
+.rec:
+    cmp bx, [bp - 4]
+    jae .out                    ; (CF = 0)
+    mov ax, [bx]                ; AL = W, AH = N
+    mov cx, [bx + 2]            ; CX = the rows
+    add bx, 4
+    or al, al
+    jz .raw
+    mov [bp - 6], ah
+    xor ah, ah
+    mov [bp - 10], ax
+    mul cx
+    jc .bad
+    mov [bp - 8], ax
+.box:
+    mov ax, di
+    add ax, [bp - 8]
+    jc .bad
+    cmp [bp - 2], ax
+    jb .bad
+    push ax                     ; (where the next one goes)
+    push bx
+    push cx
+    mov bx, cx
+    mov ax, [bp - 10]           ; AX = columns to come
+    mov dx, ax
+    dec dx                      ; DX = from a byte to the one below it
+.col:
+    push di
+    mov cx, bx
+    and cx, 7
+    jz .eights
+.one:
+    movsb
+    add di, dx
+    loop .one
+.eights:
+    mov cx, bx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    jz .next
+.eight:
+%rep 8
+    movsb
+    add di, dx
+%endrep
+    loop .eight
+.next:
+    pop di
+    inc di
+    dec ax
+    jnz .col
+    pop cx
+    pop bx
+    pop di
+    dec byte [bp - 6]
+    jnz .box
+    jmp short .rec
+.raw:
+    mov ax, di
+    add ax, cx
+    jc .bad
+    cmp [bp - 2], ax
+    jb .bad
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    jmp .rec
+.bad:
+    stc
+.out:
+    pop cx                      ; (the five words, and CF as it is: each pop by
+    pop cx                      ; itself, as tools/stkbalance.py reads them)
+    pop cx
+    pop cx
+    pop cx
+    pop bp
     ret
 
 ; -----------------------------------------------------------------------------

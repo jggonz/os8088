@@ -69,7 +69,6 @@ It calls `Flip.table(id, {...})` once with:
 | `sway()` | pixels the tube's picture is pushed sideways by a nudge. Leave it out if it never is |
 | `score()`, `ended()` | |
 | `best` | the page sets it before a game; the table's displays read it |
-| `floor` | a best score the table has before anybody plays, if any |
 | `sound(...)` | set by the page. The game calls it with one of the messages below |
 | `tune()` | the messages that bring a sound just turned on to where the game is |
 | `enter()`, `show` | the show between games, if the table has one. `show` is truthy while it runs |

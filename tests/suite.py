@@ -28299,7 +28299,7 @@ SOAK += (
           "\"Reload tables\" is not left grey by a game (FLIPPER-SPEC 95.3)",
           (("vga", 90), ("cga", 80)))
     + _ff("k640-window-scores", ("ffhs.py", "--window", "--k640"), _FF_BOTH,
-          "...and 640K, whose own 640,000 stands over the first of them",
+          "...and 640K, which has no best score of its own",
           (("cga", 90),))
     + _ff("options", ("ffhs.py", "--options"), _FF_SHIPPED,
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "

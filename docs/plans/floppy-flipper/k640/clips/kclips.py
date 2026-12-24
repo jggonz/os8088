@@ -942,7 +942,7 @@ page("over", "the end", LOW, "GAMEOVER, after its clip", "a key, 6 s, then `high
      [mid("{SCORE}", 0, 3, "5x7"), SCORE[1], mid("GAME OVER", 11), mid("PRESS ANY KEY", 18, 2, blink="on")], SCORE="318,150")
 page("high", "the end", LOW, "GAMEOVER, by turns with `over`", "a key",
      [mid("BEST SCORE", 1, 2), mid("{HIGH}", 9, 3, "5x7"), mid("640K IS ENOUGH", 19, 1)],
-     "The last line is there when the best is the one the table came with: 640,000.", HIGH="640,000")
+     "The last line is there when the best is 640,000 or more.", HIGH="640,000")
 page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
      [dict(op="frame", x=0, y=0, w=64, h=24, level=3, blink="on"), dict(op="frame", x=0, y=0, w=64, h=24, level=1, blink="off"),
       mid("NEW HIGH SCORE", 5), mid("{SCORE}", 13, 3, "5x7", blink="on"), mid("{SCORE}", 13, 2, "5x7", blink="off")],
