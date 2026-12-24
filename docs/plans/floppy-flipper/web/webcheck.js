@@ -434,6 +434,17 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
 return out;
     });
     ok(r.join() === "sjob,8,8,true,clip lid,awake,song,1,true,true,job1", "a ball wakes the music: the sting, the hand and the lamp as it goes in; the lid, the music wakes, the choice; then what she asks next: " + r.join());
+    // 7: while a song is chosen the box is in the view, with the top half of the display; and no clip pays for it
+    r = await p.evaluate(() => {
+      const g = flip.game, out = [], kinds = [() => {}, g => { g.S.did[2] = g.S.done = 1; }, g => g.setNight(3), g => { for (const i of [0, 1, 3, 4]) g.job(i); g.msg = null; }];
+      for (const kind of kinds) {
+        play(); kind(g); g.cam.at = 440; g.intoBox(); go(4, () => g.S.state === 6 || g.S.state === 7); const S = g.S, d = g.D.table.displays[1], t0 = S.timer; let at = 0, all = 0, cut = 0, words = 1;
+        while (S.state === 6 || S.state === 7) { go(1 / 60.5); const t = g.top(), c = g.clip(); if (S.state === 6 && !c) { all++; at += t === d[1] + 24 - 200; if (S.timer < 200 && S.timer > 40) words &= +(t <= 266); } else if (c && !(t <= d[1] - 6 && t + 200 >= d[3] + 6)) cut++; }
+        const l = FlipKit.line(S.y) - g.top(); out.push([at / all > .8, words, cut, l >= 40 && l <= 160].join("/"));
+      }
+      return out;
+    });
+    ok(r.every(x => x === "true/1/0/true"), "while a song is chosen the view has the music box and the display's top half, in the four kinds of hold; the lid's clip and midnight's have the display whole, and the ball comes out in the view: " + r.join(" "));
     // 6.1: several to a job. A lamp half lit for one begun; she passes over what must wait; and the pages say why
     r = await p.evaluate(() => {
       const g = flip.game, out = [], E = ESCAPE, lamp = i => { const seen = [], L = () => (g.lamps("jobs")(i) ? "L" : "-") + (g.lamps("jobs")(i + 5) ? "U" : "-"); for (let k = 0; k < 40; k++) { go(1 / 60.5); if (!seen.includes(L())) seen.push(L()); } return seen.sort().join("+"); };      // which halves, lower and upper, over a turn of the blink

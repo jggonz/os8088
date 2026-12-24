@@ -778,8 +778,8 @@ ffkw_val:
     cmp word [ffs_state], FFST_BUS
     jne .bx
     mov ax, [ffs_x]
-.bx:
-    sub ax, 24 * 256
+.bx:                            ; (it gets on a little left of 24: reckoned from -8)
+    add ax, 8 * 256
     mov dx, 13
     mul dx
     add ax, 1000h
@@ -789,7 +789,7 @@ ffkw_val:
     rcl dx, 1
 %endrep
     mov ax, dx
-    add ax, 5
+    sub ax, 8
     xor dx, dx
     ret
 .card:

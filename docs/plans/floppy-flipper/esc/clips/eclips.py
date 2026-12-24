@@ -1067,11 +1067,12 @@ page("hoot", "the night's work", UP, "HOOT: a knock on her head", "1 s, then `jo
 # the music box
 for _i, (_a, _b, _all) in enumerate(SONGS):
     page("song%d" % (_i + 1), "the music box", ANY, "GRAB, as the `lid` clip ends, and PICK(%d)" % _i, "SONG",
-         [dict(op="box", x=0, y=0, w=64, h=1, level=2), dict(op="box", x=0, y=1, w=1, h=13, level=2), dict(op="box", x=63, y=1, w=1, h=13, level=2),
-          dict(op="box", x=0, y=14, w=64, h=1, level=3), *([mid(_a, 2), mid(_b, 8)] if _b else [mid(_a, 5)]), T("<", 4, 8, 2, blink="on"), T(">", 57, 8, 2, blink="on"),
+         [dict(op="box", x=0, y=0, w=1, h=14, level=2), dict(op="box", x=63, y=0, w=1, h=14, level=2),
+          dict(op="box", x=0, y=14, w=64, h=1, level=3), *([mid(_a, 0), mid(_b, 6)] if _b else [mid(_a, 3)]), *[T(_s, _x, 6 if _b else 3, 2, blink="on") for _s, _x in (("<", 4), (">", 57))],
           P("barrel1", 0, 15, blink="on"), P("barrel0", 0, 15, blink="off")] +
          [P("b%d%s" % (k, "lit" if k == _i else ""), 40 + 8 * k, 15) for k in range(3)],
-         "`lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink." if _i == 0 else "")
+         "`lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view "
+         "stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too." if _i == 0 else "")
 page("playing", "the music box", ANY, "SONG(i), for its 30 s: it takes turns with `stand`, 3 s and 3 s", "SONGEND",
      TOP + [mid("{SONG}", 10), T("ALL X2", 0, 16, 2), T("{SECS}", None, 16, 3, align="right"), bar(22, "SECS", 30)],
      SCORE="301,900", SONG="MOUNTAIN KING", SECS=21)
@@ -1129,7 +1130,7 @@ page("atplay", "attract", ANY, "attract, by turns", "3 s", [mid("WIND IT UP", 6,
 page("athelp", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS H", 6), mid("FOR HELP", 13, 2)])
 # (last, so that the others keep their numbers)
 page("awake", "a job done", ANY, "JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE)", "1.2 s, then `song1` to `song3`",
-     [P("music", 0, 2), T("THE MUSIC", 20, 0), T("WAKES", 20, 6), T("{HOUR} O'CLOCK", 20, 12, 2), T("{POINTS}", 20, 18)],
+     [mid("THE MUSIC WAKES", 0), mid("{HOUR}:00 +{POINTS}", 6), mid("NOW CHOOSE", 13, 2), mid("A SONG", 19, 2)],
      "In place of `oclock`, which the choice of a song would lie over until the ball is out again. POINTS as on `oclock`.", HOUR=10, POINTS="20,000")
 page("begun", "the night's work", ANY, "GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut",
      "1.2 s, then `song1` to `song3`", [mid("THE MUSIC WAKES", 0), mid("{DID} OF {NEED}", 6, 3), mid("AGAIN AFTER", 12, 2), mid("THE SONG", 18, 2)],
@@ -1266,9 +1267,10 @@ def write_pages(lid_last):
     with open(where) as fh:
         back = json.load(fh)
     assert back == json.loads(json.dumps(data)), "escenes.json is not what was meant"
-    # `lid` ends on the song's page: the same dots, but for the words and the lit button
+    # `lid` ends on the song's page: the same dots, but for the lid's top edge, the words and the lit button
     song = page_dots(next(p for p in PAGES if p["name"] == "song1"))
-    song[1:14, 1:63] = 0
+    song[0:14, 1:63] = 0
+    song[0] = lid_last[0]
     song[15:24, 40:48] = lid_last[15:24, 40:48]
     assert (song == lid_last).all(), "`lid` does not end on the song's page"
     page_sheet().save(os.path.join(HERE, "escenes.png"))
@@ -1378,7 +1380,7 @@ NOTES = {
            "until the light comes; and the third mouse is mostly off the glass. One bit: the mice are middle-sized dots under a "
            "bold ear, and hold.",
     "lid": "A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the "
-           "dot, which the script checks: only the words and the lit button come. Weakest: the works are seen through the box's "
+           "dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the works are seen through the box's "
            "front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine "
            "dots, and the pins stand out of them.",
     "back": "Seamless: eleven frames, one turn, and frame 0 follows frame 10 as frame 1 follows frame 0. The hand has a trail and the trail is on the "

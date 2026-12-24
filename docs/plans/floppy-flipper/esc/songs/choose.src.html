@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escapement: choosing a song</title>
+<style>
+:root{color-scheme:dark;--bg:#14161c;--ink:#e9e6dc;--dim:#a3a7b3;--key:#2a2e39;--edge:#0b0c10;--on:#e2b04a;--onink:#1a1305}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:12px 14px 40px;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:20px;margin:2px 0 10px}
+canvas{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;background:#000;border-radius:4px;touch-action:manipulation}
+button{font:600 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--key);border:0;border-bottom:3px solid var(--edge);border-radius:6px;min-height:44px;padding:6px 10px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+#pick{grid-template-columns:1fr 1fr 1fr}#scene{grid-template-columns:1fr 1fr}
+#say{min-height:4.6em;margin:12px 0}
+h2{font-size:15px;margin:16px 0 0;color:var(--dim)}
+p.note{color:var(--dim);font-size:14px}
+@media(min-width:700px){#scene{grid-template-columns:repeat(4,1fr)}#say{min-height:3em}}
+</style></head><body>
+<h1>Escapement: choosing a song</h1>
+<canvas id="c" width="320" height="200" aria-label="The table's screen while a song is chosen"></canvas>
+<div id="pick" class="g"><button data-k="1">Left flipper</button><button id="stop" aria-pressed="false">Stop here</button><button data-k="2">Right flipper</button></div>
+<div id="opts" class="g"></div>
+<p id="say"></p>
+<h2>Which ball goes into the box</h2>
+<div id="scene" class="g"></div>
+<p class="note">This is the game itself, over and over from the ball's fall into the box. The flippers choose. Keys 1 to 3 pick the view, the arrows choose a song.</p>
+<script>/*CODE*/</script>
+<script>
+const PAGES=/*PAGES*/null,$=i=>document.getElementById(i);
+const OPTS=[
+ {name:"As it is",rows:0,text:"The whole display. The box and its three lamps are above the screen."},
+ {name:"Higher",rows:12,pages:PAGES,text:"The lid's clip has the whole display, as now. Then the view goes up 30 lines: the box, its drum, all three lamps, and the song's name in the display's upper half. The names are moved up two dots for it. Nothing on the table moves."},
+ {name:"A little higher",rows:16,text:"The same, but 22 lines: the pages are as they are now. The lamps show; of the box itself, only its front."}];
+const SCENES=[["The one that wakes the music",g=>{g.setNight(1)}],["Any other",g=>{g.setNight(1);g.S.did[2]=1;g.S.done=1}],["One of two (night 3)",g=>{g.setNight(3)}],
+ ["The fifth job: midnight",g=>{g.setNight(1);for(const i of[0,1,3,4])g.job(i);g.msg=null}]];
+let opt=1,scene=1,g,keys=0,stop=false,end=0,last=0;
+function go(){g.show=g.coming=null;g.reset(false);g.S.loose(232*256,30*307,-200,329);SCENES[scene][1](g);g.S.score=128400;g.cam.at=150;g.intoBox();end=0}
+function mark(){document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.o===opt));document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===scene));$('stop').setAttribute('aria-pressed',stop);$('say').textContent=OPTS[opt].text}
+const vx=$('c').getContext('2d'),img=new ImageData(320,640),out=new Uint32Array(img.data.buffer);
+function draw(){g.render();g.paint(out);vx.putImageData(img,0,-g.top())}
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;if(!stop){g.run(dt,keys);if(g.S.state!==5&&g.S.state!==6&&g.S.state!==7){end+=dt;if(end>1.1)go()}}draw()}
+OPTS.forEach((o,n)=>{const b=document.createElement('button');b.textContent=o.name;b.dataset.o=n;b.onclick=()=>{opt=n;mark()};$('opts').append(b)});
+SCENES.forEach((s,n)=>{const b=document.createElement('button');b.textContent=s[0];b.dataset.s=n;b.onclick=()=>{scene=n;stop=false;go();mark()};$('scene').append(b)});
+$('stop').onclick=()=>{stop=!stop;mark()};
+document.querySelectorAll('[data-k]').forEach(b=>{const k=+b.dataset.k;b.addEventListener('pointerdown',()=>{keys|=k;g.tap(k)});for(const e of['pointerup','pointercancel','pointerleave'])b.addEventListener(e,()=>{keys&=~k});b.addEventListener('keydown',e=>{if(!e.repeat&&(e.key===' '||e.key==='Enter'))g.tap(k)});b.addEventListener('contextmenu',e=>e.preventDefault())});
+addEventListener('keydown',e=>{const n='123'.indexOf(e.key),k={ArrowLeft:1,ArrowRight:2}[e.key];if(e.key&&n>=0){opt=n;mark()}if(k&&!e.repeat){g.tap(k);e.preventDefault()}});
+const ready=(async()=>{g=await Flip.def.load(Flip.d);g.board=new FlipBoard();FlipKit.rules(g.S,g.rules={balls:3,tilt:'normal'});SongView(g,()=>OPTS[opt]);go();mark();requestAnimationFrame(t=>{last=t;loop(t)})})();
+</script></body></html>
