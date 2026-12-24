@@ -1127,6 +1127,15 @@ page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
 page("atitle", "attract", ANY, "attract, by turns with `open1` to `open3`", "3 s", [mid("ESCAPEMENT", 4, 3, "5x7"), mid("FLOPPY FLIPPER", 15, 2)])
 page("atplay", "attract", ANY, "attract, by turns", "3 s", [mid("WIND IT UP", 6, blink="on"), mid("ANY FLIPPER KEY", 14, 2)])
 page("athelp", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS H", 6), mid("FOR HELP", 13, 2)])
+# (last, so that the others keep their numbers)
+page("awake", "a job done", ANY, "JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE)", "1.2 s, then `song1` to `song3`",
+     [P("music", 0, 2), T("THE MUSIC", 20, 0), T("WAKES", 20, 6), T("{HOUR} O'CLOCK", 20, 12, 2), T("{POINTS}", 20, 18)],
+     "In place of `oclock`, which the choice of a song would lie over until the ball is out again. POINTS as on `oclock`.", HOUR=10, POINTS="20,000")
+page("begun", "the night's work", ANY, "GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut",
+     "1.2 s, then `song1` to `song3`", [mid("THE MUSIC WAKES", 0), mid("{DID} OF {NEED}", 6, 3), mid("AGAIN AFTER", 12, 2), mid("THE SONG", 18, 2)],
+     "The box is shut while its song plays. DID and NEED are the music's, whatever she asks for by then.", DID=1, NEED=2)
+page("away", "the mice", ANY, "LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away", "2 s, then `latched`",
+     three("mouse", "{DID} OF {NEED}", "THEY COME", "BACK", lv=(3, 2, 2)), "DID and NEED are the mice's, whatever she asks for by then.", DID=3, NEED=4)
 
 # the values a page can show, their codes and their most characters: a proposal for the table's tool
 VALUES = ["SCORE", "HIGH", "POINTS", "BALL", "JOB", "DID", "NEED", "HOUR", "WORK", "SECS", "TIME", "STROKES", "NIGHT", "BACK", "LEFT",
@@ -1441,7 +1450,7 @@ column says which one the player is likely to be looking at.
 **What is said, and when**, is the played table's (`../../clockwork/tower/ttables.js`,
 `play.src.html`), said shorter where a picture says the rest. Every line ESCAPEMENT says there has its page.
 
-**Order.** A clip first, then its page. `hoot` and `oclock` give way to the `job` page of
+**Order.** A clip first, then its page; but a job done is seen within a second of it (../ROUND7.md, 6). `hoot` and `oclock` give way to the `job` page of
 what she asks next, and that to `stand`. While nothing is said `stand` is up, and `job` and
 `work` take a turn of 2 seconds in every 8, by turns; while a song plays, `playing` takes
 turns with `stand`. From MIDNIGHT until RUNS or MISSED only `strike` is up: a lever, a

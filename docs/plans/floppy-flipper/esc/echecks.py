@@ -736,7 +736,57 @@ def story(rate):
     for i in range(3):
         happen(S, "MOUSE", i)
     assert S.mid and S.strokes == 3 and S.drops == 7
-    n += 2
+    # and a ball that wakes the music is held 1.2 s longer, the first of two as well; one too many is not, nor the night's fifth job
+    def lid(did, night=1):
+        S = mk()
+        S.night = night
+        esim.nightfall(S)
+        S.did, S.done = list(did), sum(d >= k for d, k in zip(did, S.K["NIGHTS"][S.row]))
+        S.ev = [E["TARGET"] << 8 | T_BOX]
+        esim.erules(S)
+        return (S.fz_t if S.state == ST_FREEZE else S.timer) - S.K["HOLD_BOX"]
+    k = int(1.2 * rate + .5)
+    assert [lid([0] * 5), lid([0, 0, 1, 0, 0]), lid([0] * 5, 3), lid([0, 0, 1, 0, 0], 3), lid([4, 3, 0, 3, 2])] == [k, 0, k, k, 0]
+    # and she never asks for what cannot be gone on with now: the box shut for its song, the mice away (ROUND7.md, 6.1)
+    def third(ask):
+        S = mk()
+        S.night = 3
+        esim.nightfall(S)
+        S.ask = ask
+        return S
+    S = third(esim.MUSIC)
+    S.ev = [E["TARGET"] << 8 | T_BOX]
+    esim.erules(S)
+    assert S.did[esim.MUSIC] == 1 and S.done == 0 and S.ask == esim.MICE    # begun: on to the next, at once
+    while S.state == ST_BOX:
+        S.step(0)
+    assert S.song and S.ask == esim.MICE
+    S.hoot_t = 0
+    for want in (esim.CLOCK, esim.WIND, esim.SIGNALS, esim.MICE):       # her knocks pass over the music while its song plays
+        happen(S, "HEAD")
+        idle(S, .7)
+        assert S.ask == want, (S.ask, want)
+    S.song_t = 1
+    idle(S, .3)
+    assert S.song == 0 and S.ask == esim.MICE                           # it is over, and she does not turn back by herself
+    S.ask = esim.SIGNALS
+    happen(S, "HEAD")
+    assert S.ask == esim.MUSIC
+    S = third(esim.MICE)
+    for i in range(3):
+        happen(S, "MOUSE", i)
+        assert S.ask == (esim.MICE if i < 2 else esim.CLOCK)
+    assert S.did[esim.MICE] == 3 and S.done == 0
+    S.did, S.done = [6, 3, 2, 3, 3], 3                                  # only the clock and the mice are open: a knock leaves her on the clock
+    happen(S, "HEAD")
+    assert S.ask == esim.CLOCK
+    did(S, esim.CLOCK, 1)
+    assert S.ask == esim.MICE and S.drops == 0                          # nothing else is left: she asks for them all the same
+    S = third(esim.CLOCK)
+    for i in range(3):
+        happen(S, "MOUSE", i)
+    assert S.ask == esim.CLOCK                                          # it was not what she asked for: she stays
+    n += 5
     return n
 
 
@@ -751,7 +801,7 @@ def clone(S):
 
 def story_check():
     r = [story(rate) for rate in RATES]
-    say("(f) THE STORY: tstory.js's %d cases and 6 more hold at 140, 120 and 100 a second" % (r[0] - 6))
+    say("(f) THE STORY: tstory.js's %d cases and 9 more hold at 140, 120 and 100 a second" % (r[0] - 9))
     return 0
 
 
@@ -788,11 +838,13 @@ def holds_check():
         S.step(0)
         place(S, 25, 260 * 1.2, 0, -300)                 # up the alley into the run
         watch(S, 3)
-        for i in range(2):                               # the box; the fifth job
+        for i in range(3):                               # the box, and the music wakes; the fifth job; the box again
             S = new_sim(rate)
             S.step(0)
             place(S, 80, 225 * 1.2, 0, 50)
-            if i:
+            if i == 2:
+                S.did, S.done = [0, 0, 1, 0, 0], 1
+            if i == 1:
                 S.did, S.done, S.song, S.song_t = [4, 3, 1, 2, 2], 4, 1, 300
                 place(S, 200, 215 * 1.2, -300, 0)
                 S.drops = 7
@@ -819,7 +871,13 @@ def holds_check():
             if c == esim.CL_BACK:
                 continue
             v = got.get(c)
-            want = S.K["HOLD_BOX"] if c == esim.CL_LID else need[c]
+            want = need[c]
+            if c == esim.CL_LID:
+                want = S.K["HOLD_BOX"] + S.K["HOLD_WAKE"]
+                again = v[1] if v and len(v) == 2 else 0
+                line.append("lid, the music awake already %d of %d" % (again, S.K["HOLD_BOX"]))
+                fail += abs(again - S.K["HOLD_BOX"]) > 1
+                v = v[:1] if v else v
             ok = v and all(abs(x - want) <= 1 for x in v)
             fail += not ok
             line.append("%s %s of %d%s" % (esim.CLIP_NAMES[c], v[0] if v else "none", want, "" if ok else " WRONG"))

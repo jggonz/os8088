@@ -110,7 +110,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(!r[0].length, `the words, sounds and constants are the sources', and the model's ${r[1]} events have a sound or are known to be silent ${r[0].slice(0, 5).join("; ")}`);
     if (T.dots) {                                 // each page of the display, dot for dot, as the clips' own tool draws it
       const r = await p.evaluate(dots => { const D = flip.game.D, d = new FlipKit.Dots(), out = [], wide = []; let n = 0; for (const k in dots) for (const lit of [0, 1]) { n++; wide.push(...d.page(D.pages.pages[k], D.fonts, D.pages.sprites, dots[k].v, lit)); if (d.d.join("") !== dots[k].lit[lit]) out.push(k + " " + lit); } return [n, out, wide]; }, T.dots);
-      ok(r[0] === 100 && !r[1].length && !r[2].length, `the display's ${r[0] / 2} pages, both halves of the blink, are eclips.py's to the dot ${r[1].slice(0, 5)} ${r[2]}`);
+      ok(r[0] === 2 * Object.keys(T.dots).length && r[0] >= 100 && !r[1].length && !r[2].length, `the display's ${r[0] / 2} pages, both halves of the blink, are eclips.py's to the dot ${r[1].slice(0, 5)} ${r[2]}`);
     }
     quiet(id);
   }
@@ -399,9 +399,9 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       const g = flip.game; play(); go(2, () => g.S.rn > 90); const S = g.S, back = S.back; g.turnBack(); go(.05); const a = {...g.phase}, ph = S.phase, look = g.look(), page = g.page; go(.3); const dir = Object.keys(a).filter(k => g.phase[k] > a[k]), bob = (S.phase - ph & 0xFFFF) > 0x8000, well = g.pose("well"); go(9, () => S.state !== 9); const c = g.clip(), b = {...g.phase}; go(.2); return [look, page, dir.length, bob, well > 1 && well < 6, back - S.back, g.look(), Object.keys(b).some(k => g.phase[k] < b[k]), g.page];
     });
     ok(r.join() === "back,clip back,0,true,true,1,work,false,forward", "time runs back: its look, its clip, every wheel and the pendulum the other way and the watch spinning, and then all of it on again: " + r.join());
-    r = await p.evaluate(() => { const g = flip.game, out = []; play(); let S = g.S; g.shutDrop(); go(.2); out.push(g.pose("latch"), g.page); go(1); S.latch_t = 1; go(.3); out.push(g.pose("latch"), g.page); g.S.save_t = 0; g.S.back = 0; out.push(g.pose("well")); g.arm(true); out.push(g.pose("well")); g.intoCatch(true); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well); go(2, () => S.state === 0); go(.1); out.push(g.pose("well"), S.vy < 0); go(1); g.intoCatch(false); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well, g.pose("well") > 1); return out; });
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); let S = g.S; S.did[3] = 3; g.shutDrop(); go(.2); out.push(g.pose("latch"), g.page); go(1); S.latch_t = 1; go(.3); out.push(g.pose("latch"), g.page); g.S.save_t = 0; g.S.back = 0; out.push(g.pose("well")); g.arm(true); out.push(g.pose("well")); g.intoCatch(true); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well); go(2, () => S.state === 0); go(.1); out.push(g.pose("well"), S.vy < 0); go(1); g.intoCatch(false); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well, g.pose("well") > 1); return out; });
     ok(r.join() === "1,latched,0,unlatched,0,1,caught,1,6,true,turnback,2,true", "the drop shut and open again; the catch dark, armed, a save thrown up its lane, a turn back held: " + r.join());
-    r = await p.evaluate(() => { const g = flip.game, out = []; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); go(1.2); out.push(g.page.slice(0, 4), g.S.dest, JSON.stringify(told.find(m => m[0] === "song"))); const was = g.S.pick; go(.1, null, 2); go(.05); out.push((g.S.pick - was + 3) % 3, g.page === "song" + (g.S.pick + 1)); told = []; go(3, () => g.S.state === 0); out.push(told.filter(m => m[0] === "cut").map(m => m[3]).join(), g.S.song - 1 === g.last); g.msg = null; go(.2); out.push(g.page); return out; });
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); told = []; g.S.did[2] = g.S.done = 1; g.intoBox(); go(4, () => g.S.state === 6); go(1.2); out.push(g.page.slice(0, 4), g.S.dest, JSON.stringify(told.find(m => m[0] === "song"))); const was = g.S.pick; go(.1, null, 2); go(.05); out.push((g.S.pick - was + 3) % 3, g.page === "song" + (g.S.pick + 1)); told = []; go(3, () => g.S.state === 0); out.push(told.filter(m => m[0] === "cut").map(m => m[3]).join(), g.S.song - 1 === g.last); g.msg = null; g.turn = 0; go(.2); out.push(g.page); return out; });
     ok(r.join() === 'song,0,["song",null],1,true,1,true,playing', "the music box: silent while it is asked, a flipper turns to the next song, and the song begins in its full dress: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, S = g.S, out = []; play(); g.S.loose(30 * 256, 300 * 307, 0, -600); go(2, () => g.S.state === 2); go(.6); out.push(g.page, g.ballSeen(), g.top()); go(2, () => g.S.state === 0); const l = FlipKit.line(g.S.y) - g.top(); out.push(l > 8 && l < 192); go(.2); out.push(g.page, g.S.drops); return out; });
     ok(r.join() === "clip run,false,2,true,mousep,6", "the mouse run: its clip, the ball out of sight, the view already where it comes up, and a mouse the fewer: " + r.join());
@@ -427,7 +427,41 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(r.join() === "warn,tilted,1,clip tilt,hold,2,clip wound", "a warning, a tilt, its clip when the ball is lost, and the next ball's own clip: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, out = []; for (const best of [0, 1e7]) { play(); g.best = best; g.S.score = 5000; g.S.ball = 3; g.S.save_t = g.S.back = 0; told = []; g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.ended()); go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m[1]).pop() + "/" + told.filter(m => m[0] === "sting").map(m => m[1]).pop()); go(2); out.push(g.page); go(5); out.push(g.page); } return out; });
     ok(r.join() === "clip gameover,eattract/sbest,newhigh,over,clip gameover,eattract/sover,over,high", "the end of a game, with a best score and without one: " + r.join());
-    // ROUND 7: the job she asks for pays double; at midnight what gives a stroke flashes, and nothing else does
+    // ROUND 7: a job done is said when it is done, whatever is up; the box holds the ball that wakes the music for it, and the flippers choose meanwhile
+    r = await p.evaluate(() => {
+      const g = flip.game, out = [], T = 1 / 60; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); const S = g.S; go(.1);
+      out.push(told.filter(m => m[0] === "sting").map(m => m[1]).join(), S.hour, g.pose("hand"), g.lamps("jobs")(2)); const seen = {}; let was = "", k = 0; const pick = S.pick;
+      for (let i = 0; i < 300 && S.state === 6; i++) { const q = g.page.replace(/\d$/, ""); seen[q] = (seen[q] || 0) + T; if (q !== was) out.push(was = q); g.run(T, i === 30 ? 2 : 0); g.render(); }
+      out.push((S.pick - pick + 3) % 3, Math.abs(seen.awake - 1.2) < .05, Math.abs(seen.song - 1.57) < .05); go(.2); out.push(g.page);
+return out;
+    });
+    ok(r.join() === "sjob,8,8,true,clip lid,awake,song,1,true,true,job1", "a ball wakes the music: the sting, the hand and the lamp as it goes in; the lid, the music wakes, the choice; then what she asks next: " + r.join());
+    // 6.1: several to a job. A lamp half lit for one begun; she passes over what must wait; and the pages say why
+    r = await p.evaluate(() => {
+      const g = flip.game, out = [], E = ESCAPE, lamp = i => { const seen = []; for (let k = 0; k < 66; k++) { go(1 / 60.5); const v = String(g.lamps("jobs")(i)); if (!seen.includes(v)) seen.push(v); } return seen.sort().join("+"); };
+      const same = i => { const r = g.run_.jobs, at = 3 * (r.start + i); g.now = Math.floor(g.now) + .75; g.colours(); return [0, 1, 2].every(k => g.pal[at + k] === r.half[3 * i + k]); };
+      play(); g.setNight(3); let S = g.S; S.ask = 2; S.dest = 0; out.push(lamp(2), lamp(0)); g.intoBox(); go(4, () => S.state === 6); go(1.2);
+      out.push(g.page, S.did[2], S.ask, g.lamps("jobs")(2)); go(4, () => S.state === 0); go(.2); out.push(g.page, g.values().DID, same(2)); S.ask = 2; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, lamp(2), /when this song is over.* 1 of 2/.test(Escapement.goal(g)));
+      play(); g.setNight(3); S = g.S; S.loose(200 * 256, 300 * 307, 0, 0); S.ask = 3; S.did[3] = 2; S.drops = 4; g.raise(S => { S.board_t = 0; S.emit(E.EV.TARGET, 11); E.erules(S); }); go(.2);
+      out.push(g.page, g.msg.v.DID + "/" + g.msg.v.NEED, S.ask, g.lamps("jobs")(3)); const stay = s => { for (let k = 0; k < 4; k++) { S.loose(200 * 256, 300 * 307, 0, 0); go(s / 4); } }; stay(2); out.push(g.page); stay(2); out.push(g.page); S.ask = 3; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, /they are away.* 3 of 4/.test(Escapement.goal(g)));
+      return out;
+    });
+    ok(r.join() === "false+true,false,begun,1,3,half,job4,0,true,begun,half+true,true,away,3/4,4,half,latched,job5,away,true", "several to a job: a lamp dark, half or lit, she asks for what can be done, and the pages say what must wait: " + r.join());
+    r = await p.evaluate(() => {
+      const g = flip.game, out = [], E = ESCAPE, hit = n => S => { S.emit(E.EV.TARGET, n); E.erules(S); };
+      const ways = {key: [0, 3, hit(3)], lever: [1, 2, hit(7)], box: [2, 0, hit(9)], board: [3, 2, hit(11)], run: [3, 2, null], strike: [4, 1, hit(10)], round: [4, 1, S => { S.emit(E.EV.ROUND, 0); E.erules(S); }], ride: [4, 1, null]};
+      for (const [name, [i, did, f]] of Object.entries(ways)) for (const over of ["", "again", "latched"]) {
+        play(); const S = g.S; S.did[i] = did; if (name === "lever") S.levs = 5; if (i === 3) S.drops = 2; S.loose(200 * 256, 300 * 307, 0, 0);
+        if (name === "run") { S.loose(30 * 256, 262 * 307, 0, -500); } if (name === "ride") { S.dest = S.points = 1; S.state = 5; S.seg = S.T.segs.length - 1; S.s = 7000; S.v = 3000; }
+        g.msg = null; if (over) g.say(over, 3, 9, {SECS: 9}); if (f) g.raise(f);
+        let n = 0; while (!S.done && n++ < 120) go(1 / 60.5); const at = S.t; n = 0; while (!/^(oclock|awake)/.test(g.page) && S.t - at < 420) go(1 / 60.5);
+        const t = (S.t - at) / 140, one = S.done === 1; let up = 0; while (/^(oclock|awake)/.test(g.page) && up < 200) { go(1 / 60.5); up++; }
+        out.push([name + (over && " under " + over), one && t <= 1 && up >= 55, t.toFixed(2), up]);
+      }
+      return out;
+    });
+    ok(r.length === 24 && r.every(x => x[1]), "every way a job is done is said within a second, over whatever page or clip is up, and for a second: " + r.filter(x => !x[1] || x[2] > .1).map(x => x[0] + " " + x[2] + (x[1] ? "" : " NOT SO, up " + x[3])).join(", "));
+    // the job she asks for pays double; at midnight what gives a stroke flashes, and nothing else does
     r = await p.evaluate(() => { const g = flip.game, out = []; for (const [i, ask, song] of [[0, 0, 0], [0, 3, 0], [4, 4, 2]]) { play(); const S = g.S; S.ask = ask; S.song = song; S.song_t = song ? 300 : 0; const was = S.score; g.job(i); go(.1); out.push(g.page, g.msg.v.POINTS, S.score - was); } return out; });
     ok(r.join("|") === "oclock|20,000|20000|oclock|10,000|10000|oclock|40,000|40000", "the job she asks for pays 20,000 and any other 10,000, twice that in a song, and the display says which: " + r.join(" "));
     r = await p.evaluate(() => {

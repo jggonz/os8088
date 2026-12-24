@@ -102,7 +102,7 @@ twelve things that are hit (it compares the two ends only), `drops` the mice, `g
 | `ST_DRAINED` 3 | lost, or given back by the save: `SERVE_T`; a tilted ball, the tilt's clip | `serve` |
 | `ST_OVER` 4 | | |
 | `ST_RAIL` 5 | riding | an end, a trapdoor |
-| `ST_BOX` 6 | in the music box, 2.4 s | its hold: thrown at the claw |
+| `ST_BOX` 6 | in the music box, 2.4 s; 3.6 s for the ball that wakes the music | its hold: thrown at the claw |
 | `ST_FREEZE` 7 | everything stopped, the pendulum too | its hold: then what it stopped goes on |
 | `ST_CATCH` 8 | in the sprung cup: `well` 1 a save, 0.55 s; 2 a turn back, 0.9 s | its hold |
 | `ST_BACK` 9 | time runs back | the places are used up |
@@ -113,7 +113,7 @@ twelve things that are hit (it compares the two ends only), `drops` the mice, `g
 done by the lid, by the run or on the rail, and MIDNIGHT then stops a ball that is held, carried or riding.
 
 **`clip`**: 0 none, 1 stopped, 2 wound, 3 run, 4 lid, 5 back, 6 midnight, 7 runs, 8 missed, 9 tilt, 10 gameover. A hold is its
-clip's length rounded up to a whole step. `lid` is shown for all of the 2.4 s: its last picture is the page of the songs.
+clip's length rounded up to a whole step. `lid` is the word for the whole of the box's hold: its last picture is the page of the songs.
 `back` loops.
 
 **The clocks** are tenths of a second (14, 12 or 10 steps, exactly) and run in `ST_PLAY` and `ST_RAIL` only, so every one of them
@@ -211,9 +211,18 @@ code's own; the rules turn them into `KEY LEVER STRIKE GRAB MOUSE`, `HOOT`, and 
 **A night's numbers**, `NIGHTS[row]`, 12 words: what each of the five jobs needs, save, latch, slip, every how many jobs a turn back,
 how many held, midnight, W. From the sixth on they are the sixth's.
 
+**What she asks for** (`next_job`): the next open job, round the five, that can be gone on with now. Not the music while the box is shut (`song`, or a
+ball in it), nor the mice while `drops` is 0. If none can be, the last open one met: the one she asks for already, if it is open. When a job becomes so
+while she asks for it (a ball in the box that does not end the job; the third mouse of a night that wants more) she asks for another in the same
+step (`pass_over`). She does not turn back by herself.
+
 **A job done** (`job`) pays 20,000 if `ask` is that job at that moment, else 10,000, and only then is the next asked for. **JOB's argument says
 which**: the job in bits 0 to 2, and `ASKED` (8) if it was the one she asked for. The display takes the points from that, doubled while `song` is
 set; it need not watch the score or remember `ask`.
+
+**The box's hold** is `HOLD_BOX` 336 / 288 / 240. If the ball that goes in counts towards the music job, ended by it or not, `HOLD_WAKE` 168 / 144 / 120 more, added to `timer`
+in the same step, after `job`. Not when the job was done already, nor for the night's fifth job (then `mid` is set, and
+the freeze comes first). The keys choose from the first step either way. The display needs a flag of its own for it (set by GRAB with the job open, or by JOB while the state is `ST_BOX`): from `timer` alone the two holds cannot be told apart once it is under `HOLD_BOX`.
 
 ## 5. What had to be tuned, and why
 
@@ -242,23 +251,23 @@ solid. Nothing the pictures draw has moved.
 
 ## 7. Measured (`echecks.txt`)
 
-**Hard checks**: STUCK, TUNNEL, ESCAPE 0 in 58 hours of scripted play at three rates; and 0 in 665 hours more in `esim.js`, on every
-night (a scratch script, not kept; before the two rules of ROUND7.md, and not run again). Every case of `tstory.js` holds at each rate.
+**Hard checks**: STUCK, TUNNEL, ESCAPE 0 in 60 hours of scripted play at three rates; and 0 in 665 hours more in `esim.js`, on every
+night (a scratch script, not kept; before the rules of ROUND7.md, and not run again). Every case of `tstory.js` holds at each rate.
 
 **The player who fumbles**, `tclumsy.js`'s. The played table over 160 games, the model over 40 to 80 (100, 120: 40); midnights in 40 games:
 
 | misses | | a ball, median (mean) s | a game, min | jobs a game | midnights, won | lost left, middle | score |
 |---|---|---|---|---|---|---|---|
 | 10% | played | 144 (226) | 12.3 | 19 | 127, 65 | 40, 53 | 1,237,950 |
-| | 140 | 124 (216) | 11.6 | 15 | 103, 61 | 48, 58 | 1,235,900 |
+| | 140 | 131 (228) | 15.0 | 19 | 122, 74 | 30, 55 | 1,399,050 |
 | 25% | played | 51 (88) | 3.6 | 5 | 36, 16 | 25, 95 | 232,850 |
-| | 140 / 120 / 100 | 53 / 67 / 44 (87 / 97 / 72) | 3.6 / 4.1 / 3.2 | 4 / 5 / 4 | 27, 14 / 36, 12 / 15, 7 | 28, 92 at 140 | 245,800 |
+| | 140 / 120 / 100 | 53 / 71 / 52 (99 / 107 / 76) | 4.2 / 4.8 / 3.7 | 6 / 6 / 4 | 40, 20 / 39, 19 / 16, 7 | 20, 100 at 140 | 387,850 |
 | 40% | played | 33 (46) | 2.2 | 4 | 9, 2 | 20, 100 | 115,800 |
-| | 140 / 120 / 100 | 35 / 38 / 41 (48 / 49 / 47) | 2.2 / 2.1 / 2.2 | 3 / 3 / 3 | 10, 2 / 6, 1 / 5, 3 | 19, 101 | 122,450 |
+| | 140 / 120 / 100 | 35 / 45 / 34 (47 / 53 / 40) | 2.3 / 2.4 / 1.9 | 3 / 4 / 2 | 8, 1 / 9, 1 / 1, 1 | 14, 106 | 124,150 |
 | 55% | played | 23 (32) | 1.5 | 2 | 2, 0 | 24, 96 | 61,800 |
-| | 140 / 120 / 100 | 27 / 33 / 26 (35 / 37 / 33) | 1.6 / 1.6 / 1.5 | 2 / 2 / 1 | 1, 0 / 4, 0 / 0, 0 | 10, 110 | 49,850 |
+| | 140 / 120 / 100 | 30 / 33 / 27 (35 / 38 / 34) | 1.7 / 1.7 / 1.5 | 2 / 2 / 1 | 2, 0 / 1, 0 / 1, 0 | 10, 110 | 54,700 |
 
-Of the jobs done, the one she asked for: 39, 36, 27 and 16% at those four, by a player who aims at nothing. (The played table's scores have no such bonus.)
+Of the jobs done, the one she asked for: 41, 37, 27 and 20% at those four, by a player who aims at nothing. (The played table's scores have no such bonus.)
 At 10% a ball's median moves between 60 and 150 s from one 40 games to the next; the mean is the better figure.
 
 **What each flipper hits first**, `taim.js`, %, at 140:
@@ -280,8 +289,7 @@ At 10% a ball's median moves between 60 and 150 s from one 40 games to the next;
 
 ## 8. What is weak
 
-- **A good player does a little less**: 15 jobs a game for 19 and four midnights for five, at 10% misses. At 100 steps a second a ball
-  is a fifth shorter than at 120, and midnights are won least there.
+- **At 100 steps a second the table is harder**: at 25% misses a ball is a quarter shorter than at 120, and midnights come and are won least there.
 - **The claw loses twice as many as it did when nobody flips it in time** (7% for 3), and 13% at 120.
 - **The two bottom flippers and the top one hold three balls in 40 fewer** at 140.
 - **Touch is generous where the played table was not**: a mouse goes at any touch, however soft.

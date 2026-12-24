@@ -1,6 +1,6 @@
 # ESCAPEMENT: the display's clips and pages
 
-Ten clips for the table's 64 x 24 display and 50 pages of words and pictures, all
+Ten clips for the table's 64 x 24 display and 53 pages of words and pictures, all
 from `eclips.py` in this directory (run it with no arguments; it rewrites every file
 here, this one included). The clips are section 6 of `../DESIGN.md`; the medium, the
 format and the rules of cost are `../../clips/CLIPS.md`'s and are not repeated.
@@ -155,7 +155,7 @@ lengths are section 6's.
 `escenes.json` has them as data, in the form of `../../k640/clips/kscenes.json`;
 `escenes.png` is every page with example figures, `mono-escenes.png` the same on a
 one-bit card, `page-*.gif` the ones that move. `eclips.py` packs them with
-`tools/ffpages.py` as it stands (**4,707 bytes**; nothing is asked of `ffpages.inc`
+`tools/ffpages.py` as it stands (**4,878 bytes**; nothing is asked of `ffpages.inc`
 that it has not) and holds that file's own decoder to these pictures, both halves of the
 blink and three sets of figures.
 
@@ -165,7 +165,7 @@ column says which one the player is likely to be looking at.
 **What is said, and when**, is the played table's (`../../clockwork/tower/ttables.js`,
 `play.src.html`), said shorter where a picture says the rest. Every line ESCAPEMENT says there has its page.
 
-**Order.** A clip first, then its page. `hoot` and `oclock` give way to the `job` page of
+**Order.** A clip first, then its page; but a job done is seen within a second of it (../ROUND7.md, 6). `hoot` and `oclock` give way to the `job` page of
 what she asks next, and that to `stand`. While nothing is said `stand` is up, and `job` and
 `work` take a turn of 2 seconds in every 8, by turns; while a song plays, `playing` takes
 turns with `stand`. From MIDNIGHT until RUNS or MISSED only `strike` is up: a lever, a
@@ -227,6 +227,9 @@ and what the clock still needs on `ticks`.
 | `atitle` | ESCAPEMENT / FLOPPY FLIPPER | either | attract, by turns with `open1` to `open3` | 3 s |
 | `atplay` | WIND IT UP / ANY FLIPPER KEY | either | attract, by turns | 3 s |
 | `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
+| `awake` | THE MUSIC / WAKES / {HOUR} O'CLOCK / {POINTS} | either | JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE) | 1.2 s, then `song1` to `song3` |
+| `begun` | THE MUSIC WAKES / {DID} OF {NEED} / AGAIN AFTER / THE SONG | either | GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut | 1.2 s, then `song1` to `song3` |
+| `away` | {DID} OF {NEED} / THEY COME / BACK | either | LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away | 2 s, then `latched` |
 
 Notes on some of them:
 
@@ -243,3 +246,6 @@ Notes on some of them:
 - `mstart`: What gives a stroke is lit, and nothing else is (../ROUND7.md).
 - `strike`: Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.
 - `over`: Where the tower was left.
+- `awake`: In place of `oclock`, which the choice of a song would lie over until the ball is out again. POINTS as on `oclock`.
+- `begun`: The box is shut while its song plays. DID and NEED are the music's, whatever she asks for by then.
+- `away`: DID and NEED are the mice's, whatever she asks for by then.
