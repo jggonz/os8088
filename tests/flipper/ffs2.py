@@ -337,6 +337,8 @@ def late(card, images=768):
                 s = m.status()
                 at = m.lin(s["cs"], s["ip"])
                 if at != end:
+                    if not pal:                    # (the batch's own mark, on a card with no colours to time)
+                        continue
                     t0, spent = (s["cycles"], spent) if at == pal[0] else (0, spent + s["cycles"] - t0)
                     continue
                 st = g.state()

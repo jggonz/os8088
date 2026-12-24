@@ -1,31 +1,8 @@
 ; =============================================================================
-; os8088 - apps/flipper/ffescp.inc - ESCAPEMENT's half of the frame: no prop yet;
-; the VGA's runs told to go on (FLIPPER-SPEC 111).
+; os8088 - apps/flipper/ffescp.inc - ESCAPEMENT's half of the frame: its props and lamps
+; (ffescv.inc), where the ball is drawn and whether, whether it moves.
 ; =============================================================================
-ffe_props:
-    test byte [ffe_k + FFK_FLAGS], FFKF_PAL
-    jnz .vga
-    xor al, al                  ; a CGA's green, red and yellow, once (a Hercules's
-    cmp al, [ffz_look]          ; module does nothing with it)
-    je .r
-    mov [ffz_look], al
-    mov ah, FFV_CSET
-    FFE_VCALL FFV_POSE
-.r:
-    ret
-.vga:
-    xor al, al
-    cmp byte [ffe_long], 0      ; (a long image steps no run)
-    je .b
-    mov al, FFPL_BUSY
-.b:
-    mov [ffz_pl + FFPL_NEW], al
-    push ds
-    pop es
-    mov si, ffz_pl
-    mov ax, FFVP_LOOK
-    FFE_VCALL FFV_PAL
-    ret
+%include "ffescv.inc"
 
 ffe_ride:
 %ifdef FF_TEST
@@ -59,6 +36,24 @@ ffz_where:
     xor ah, ah
 .hid:
     mov [ffe_hide], ah
+    ; A BALL THAT IS LOOSE is on the floor, and is drawn under the rail, her head and the
+    ; roof of the cuckoo's house (FLIPPER-SPEC 114); one that rides, or is carried, is not
+    ; under anything. (Nothing else reads the level: the table has one map, and
+    ; ffz_loose, ffp_held put it back before the ball is moved)
+    xor ah, ah
+    cmp al, FFST_PLAY
+    je .lev
+    inc ah
+    cmp al, FFST_BACK           ; (going back, as it was when the place was kept)
+    jne .lev
+    mov bx, [ffs_rh]
+    shl bx, 1
+    shl bx, 1
+    cmp word [ffs_ring + bx + 2], FFZ_ONRAIL
+    jae .lev
+    dec ah
+.lev:
+    mov [ffs_level], ah
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
     jnz .r
     ; THE RING CARDS draw no ball further right than x = 307 (a stored row is six
@@ -76,13 +71,205 @@ ffz_where:
 .r:
     ret
 
-ffe_held:                       ; -> CL = 1: no ball moves
-    xor cx, cx
-    mov al, [ffs_state]
-    cmp al, FFST_PLAY
+ffe_held:                       ; -> CL = 1: no ball moves; 2: one does, or the view, and a
+    xor cx, cx                  ; clip may play - so the frame's reserve is whole. Keeps AX
+    cmp byte [ffe_attr], 0      ; (the engine has the clip a step asked for in it), BX, DX
+    jne .r                      ; (attract: a view that pans is as good as a ball)
+    cmp word [ffs_state], FFST_PLAY
     je .r
-    cmp al, FFST_RAIL
+    cmp word [ffs_state], FFST_RAIL
     je .r
     inc cx
+    cmp word [ffs_state], FFST_BACK
+    je .two
+    push ax
+    mov ax, [ffe_cam]
+    cmp ax, [ffe_shown]
+    pop ax
+    je .r
+.two:
+    inc cx
 .r:
+    ret
+
+; =============================================================================
+; THE VIEW, when the ball is not loose (FLIPPER-SPEC 114.4; the web page's look_(),
+; plans/floppy-flipper/web/tables/escapement/table.js)
+; =============================================================================
+; ffz_ahead - DI = the line the ball is on, or - carried, in the music box - will come out
+; on; AL = what it is doing, or was when the table stopped. BX = the card's FFC_DESC.
+; Clobbers AH, CX, DX
+ffz_ahead:
+    mov al, [ffs_state]
+    cmp al, FFST_FREEZE
+    jne .st
+    mov al, [ffs_fz_st]
+.st:
+    push si
+    push ax
+    mov si, ffo + FFO_DRAWER + 5 ; (a place's y, whole units)
+    cmp al, FFST_BOX
+    je .at
+    cmp al, FFST_CARRY
+    jne .r
+    mov si, [ffe_l + FFL_PROPS]
+    add si, FFO_LAUNCHP + 8 * 8 + 5
+    cmp word [ffs_path], 0
+    je .at
+    add si, FFO_UNDERP + 5 * 8 - FFO_LAUNCHP - 8 * 8
+.at:
+    mov ax, [si]
+    call ffe_yline
+    mov di, ax
+.r:
+    pop ax
+    pop si
+    ret
+
+; ffz_clippl - FFTH_CLIPPL, a clip's camera: a display, and that line beside it. Keeps BX, DI
+ffz_clippl:
+    push di
+    push bx
+    mov bx, [ffe_l + FFL_DESC]
+    mov di, [ffe_bcy]
+    call ffz_ahead
+    mov [ffe_ctp], di
+    mov word [ffe_ctn], 2
+    pop bx
+    pop di
+    clc
+    ret
+
+; ffz_view - [ffe_camh]: DI = the ball's line, BX = the card's FFC_DESC, SI = its speeds.
+;   riding, going back   CF = 1, AX = its speed down: it is followed as a loose one is
+;   in the cup           its line
+;   in the shaft, lost   the view stands on the lower display, its name over it
+;   carried              where it will come out: so a launch is seen from the clock
+;   in the box, stopped  the nearest display, whole - a clip or a song to choose is on it -
+;                        while there is time to be back for the ball
+; Keeps BX, SI
+ffz_view:
+    mov al, [ffs_state]
+    cmp al, FFST_RAIL
+    je .rail
+    cmp al, FFST_BACK
+    je .back
+    cmp al, FFST_CATCH
+    je .no
+    cmp al, FFST_WAIT
+    je .foot
+    cmp al, FFST_DRAINED
+    je .foot
+    cmp al, FFST_OVER
+    je .foot
+    call ffz_ahead
+    cmp byte [ffs_state], FFST_CARRY
+    jne .near
+.no:
+    clc
+    ret
+.back:
+    mov ax, [ffz_dy]            ; (16.8 a step: ffs_vy's 8.8)
+    stc
+    ret
+.rail:
+    push bx
+    mov bx, [ffs_seg]
+    mov cl, 4
+    shl bx, cl
+%if FFZS_UY != 10
+ %error "ffz_view has a segment in sixteen bytes"
+%endif
+    add bx, [ffe_l + FFL_PROPS]
+    mov ax, [ffs_v]             ; (5.11 up the rail, by the way up it is, 1.14: 8.8)
+    imul word [bx + FFO_SEGS + FFZS_UY]
+    pop bx
+    mov cl, 1                   ; DX:AX >> 17
+    sar dx, cl
+    mov ax, dx
+    stc
+    ret
+.foot:
+    mov ax, [bx + FFP_DISP + 6]
+    sub ax, [bx + FFP_ART]
+    sub ax, [bx + FFP_ART]
+    dec ax
+    dec ax
+    jmp .to
+.near:
+    push si
+    mov word [ffz_vo], 7FFFh
+    lea si, [bx + FFP_DISP + 2]
+    mov cx, 2
+.d:
+    mov ax, [si]                ; DX = the first line that has it whole
+    mov dx, ax
+    add dx, [bx + FFP_DLINES]
+    add dx, [bx + FFP_ART]
+    sub dx, [bx + FFP_VIEW]
+    cmp di, ax                  ; the ball over it: that one; under it: the last
+    jl .q
+    sub ax, [bx + FFP_ART]
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .q1
+    mov ax, [bx + FFP_MAXLINE]
+.q1:
+    cmp ax, dx
+    jge .q2
+.q:
+    mov ax, dx
+.q2:
+    or ax, ax
+    jns .q3
+    xor ax, ax
+.q3:
+    mov dx, di                  ; DX = how far the ball's own view is from it
+    sub dx, ax
+    cmp dx, [bx + FFP_ZB]
+    jg .o2
+    sub dx, [bx + FFP_ZT]
+    neg dx
+    jns .o3
+    xor dx, dx
+    jmp short .o3
+.o2:
+    sub dx, [bx + FFP_ZB]
+.o3:
+    cmp dx, [ffz_vo]
+    jae .n
+    mov [ffz_vo], dx
+    mov [ffz_vq], ax
+.n:
+    add si, 4
+    loop .d
+    pop si
+    mov ax, di                  ; the ball in the same view, or time to come back:
+    sub ax, [ffz_vq]
+    cmp ax, [bx + FFP_SHOW]
+    jl .t
+    add ax, [bx + FFP_SHOW]
+    cmp ax, [bx + FFP_VIEW]
+    jl .go
+.t:
+    mov ax, [ffz_vo]
+    xor dx, dx
+    div word [si + FFPC_DN]
+    add ax, 6
+    mul word [ffq + FFQ_STEPS]
+    cmp ax, [ffs_timer]
+    jae .no
+.go:
+    mov ax, [ffz_vq]
+.to:                            ; DI so that the camera's rule goes to line AX, whichever
+    mov cx, [bx + FFP_ROWL]     ; side of it the view is
+    dec cx
+    not cx
+    and ax, cx
+    mov di, [bx + FFP_ZT]
+    cmp ax, [ffe_cam]
+    jle .z
+    mov di, [bx + FFP_ZB]
+.z:
+    add di, ax
+    clc
     ret

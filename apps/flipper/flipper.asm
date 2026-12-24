@@ -2045,7 +2045,10 @@ ff_main:
     push dx                     ; events chose, what they do to the music,
     push cx                     ; then the sequencer's sub-ticks for the time
     mov ax, bx                  ; the frame took
-    xor dx, dx
+    mov dl, ah                  ; (its strength rides over its priority)
+    and dx, 00F8h
+    shr dl, 1
+    and ah, 7
 ..@ff_t_sfx:
     call fs_sfx
     pop cx
@@ -2602,8 +2605,8 @@ ff_music:
 .want:
     mov bx, si
     mov bl, bh
-    cmp bl, FFU_MAXSONG         ; (and FFUC_NONE: no opinion this frame)
-    jae .out
+    cmp bl, FFU_MAXSONG
+    jae .own
     xor bh, bh
     shl bx, 1
     mov dx, [ff_songs + bx]
@@ -2631,13 +2634,35 @@ ff_music:
     or al, FSC_HOLD
 .go:
     mov byte [ff_cutin], 1
+.cut:
     call fs_cut
 .out:
     pop dx
 .r:
     ret
+.own:                           ; A TABLE'S OWN CUT (FFUC_CUT), or no opinion
+    cmp bl, FFUC_NONE
+    je .out
+    xor al, al
+    test bl, FFUC_NOW
+    jnz .o1
+    cmp byte [fs_stg], 0        ; (a sting plays: it is what comes after it)
+    je .o1
+    mov al, FSC_BAR
+.o1:
+    and bx, FFUC_STOP
+    xor dx, dx
+    cmp bl, FFU_MAXSONG
+    jae .cut                    ; (silence)
+    mov [ff_muscur], bl
+    shl bx, 1
+    mov dx, [ff_songs + bx]
+    jmp short .cut
 .off:                           ; (the music off: what the state wants is
     mov bx, si                  ; still kept, for U and N to open with)
+    cmp bh, FFUC_NONE
+    je .r
+    and bh, FFUC_STOP
     cmp bh, FFU_MAXSONG
     jae .r
     mov [ff_muscur], bh

@@ -610,14 +610,15 @@ def anykey(w, waits=None):
           % (", ".join(tried), ", and the ball that waits" if waits is not None else "", late))
 
 
-def first(card, img):
+def first(card, img, boot=None):
     """THE FIRST KEY IS SEEN (FLIPPER-SPEC 98.1): a launch, nothing touched, then ONE press and a
     game begins - Space in one machine, X in another; and the first press after GAME OVER, after
     a pause and after help. (A frame whose map is the last one's looks at no key: 92.4.)"""
     from ffe11 import HWAIT
     over, bad = A["FFST_OVER"], []
+    boot = boot or (lambda c: os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=ffe1.MACHINE[c], quick=True))
     for key, other in (("Space", "KeyX"), ("KeyX", "Space")):
-        with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=ffe1.MACHINE[card], quick=True) as ui:
+        with boot(card) as ui:
             g = launch(ui, card)
             m, end = g.m, g.eat("..@ffe_t_end")
             on = lambda: m.read(g.eat("ffe_attr"), 1)[0]            # noqa: E731

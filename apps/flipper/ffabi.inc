@@ -53,13 +53,16 @@ FFE_INIT    equ 0               ; ES:DI = the link block: state from it and
                                 ; (0FFh: the table's own; FLIPPER-SPEC 68)
 FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; effect the frame's events ask for (0FFh:
-                                ; none), BH = its priority (FFC_SFX);
+                                ; none), BH = its priority (FFC_SFX), 1 to 7,
+                                ; and over it, bits 3 up, a quarter of its
+                                ; strength (fs_sfx; 0: as written);
                                 ; DX:CX = the frame's period, PIT counts;
                                 ; SI = what the music does (FFC_MUSIC): low
                                 ; a song to play ONCE over whatever plays (a
                                 ; sting; 0FFh none), high THE SONG THE GAME'S
                                 ; STATE WANTS playing (FLIPPER-SPEC 28; 0FFh:
-                                ; no opinion this frame); AH = the FITTING the
+                                ; no opinion this frame), or FFUC_CUT and what a
+                                ; table asks for itself; AH = the FITTING the
                                 ; music is to play in (ffsnd.inc's fs_fit), DI
                                 ; low an effect for when the one that plays is
                                 ; over (0FFh none), high the sub-ticks the song
@@ -84,6 +87,8 @@ FFE_HSLEN   equ 21              ; a dword and three letters each, the best first
                                 ; name's
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
 FFEN_MEM    equ 2               ; no memory for it
+FFE_OWNLEAST equ 8200           ; PIT counts [ffe_dleft] has when a table's page has its
+                                ; turn whether there is time or not (FLIPPER-SPEC 86)
 FFE_HEADSZ  equ 21504           ; the most a head takes, unpacked
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
@@ -434,6 +439,12 @@ FFU_SINGT   equ 14              ; word: steps of the model's clock an event's
                                 ; one pass of it
 FFU_SONG    equ 16              ; a pair of words a song: paragraph, paragraphs
 FFU_MAXSONG equ 24
+; what the frame's answer says of the music (FFE_FRAME's SI, high), beside a song's number:
+FFUC_CUT    equ 040h            ; + a song: TO IT, FROM ITS TOP, whatever played and even
+                                ; if it did - at once, or after a sting that plays
+                                ; (this frame's among them)
+FFUC_NOW    equ 020h            ; ...and with this, over a sting too
+FFUC_STOP   equ 01Fh            ; ...and this for a song: silence (FLIPPER-SPEC 115.2)
 FFUC_NONE   equ 0FFh
 FFUC_BACK   equ 0FEh            ; (sfx.map's `back` and `mode`: the engine
 FFUC_MODE   equ 0FDh            ; reads neither - what plays in a mode and
@@ -634,11 +645,15 @@ FFCV_ROWS   equ 4               ; word: offset in the block of the packed
                                 ; byte n, then n runs of (byte place in the
                                 ; line, byte bytes, the bytes). The module
                                 ; unpacks them once
-FFCV_NZONE  equ 6               ; word: zones (1 or FFCV_MAXZ)
+FFCV_AGAIN  equ 0FFh            ; (n: the line above, again. A table of more zones than
+                                ; FFCV_MAXZ alone has them)
+FFCV_NZONE  equ 6               ; word: zones (FFCV_ZONES at most)
 FFCV_ZONE   equ 8               ; the zones, FFCZ_SIZE each, top one first,
-                                ; each beginning on the line the last ended
-FFCV_MAXZ   equ 2
-FFCV_NEAR   equ 36              ; (FFCV_ZONE + FFCV_MAXZ x FFCZ_SIZE)
+                                ; none beginning before the last ended
+FFCV_MAXZ   equ 2               ; (...room for so many at the least)
+FFCV_ZONES  equ 11              ; what a module has room for
+FFCV_NEAR   equ 36              ; (FFCV_ZONE + FFCV_MAXZ x FFCZ_SIZE; behind them
+                                ; all, where there are more)
                                 ; THE NEAR MAP, here: FFCV_NEARB bytes for
                                 ; every 4 lines from FFCV_NY0, a bit an
                                 ; address (bit 0 the first of eight): SET
@@ -854,34 +869,53 @@ FFBK_LOOSE  equ 4               ; word: 0, or offset of THE LOOSE SPRITES
 FFBK_PLAY   equ 6               ; word: what only the engine reads (past what
                                 ; a module copies: FFKY_*, ffk640a.inc)
 FFBK_SEG    equ 8               ; word: 1, on the Hercules: those sprites' poses
-                                ; are in FFL_MAP1's segment, behind the regions
+                                ; are in FFL_MAP1's segment, behind the regions;
+                                ; n: and those of the n - 1 props after them
 FFBK_PAL    equ 10              ; word: the VGA: 0, or THE PALETTE BY STATE's
                                 ; block in the ball's chunk (FLIPPER-SPEC 82;
                                 ; ffvpal.inc). The CGA: 0, or offset here of a
                                 ; pair of bytes a look - 3D8h, 3D9h
 FFBK_SIZE   equ 12
-; THE SPLIT PALETTE (FLIPPER-SPEC 111; ffvsplit.inc): another kind of block at
-; FFBK_PAL, told by its first word. Entries 48 to 63 and 192 to 255 are one end of
-; the table's in the lines above FFZ_TOP1, the other's from FFZ_LOW0 on
+; THE SPLIT PALETTE (FLIPPER-SPEC 111, 114; ffvsplit.inc): FFBK_PAL = 0FFFFh, and the
+; block is at the front of FFL_BALL1's segment, which has no second ball in it. Entries
+; 48 to 63 and 192 to 255 are one end of the table's in the lines above FFZ_TOP1, the
+; other's from FFZ_LOW0 on
 FFZ_TOP1    equ 200
 FFZ_LOW0    equ 424
 FFZ_LOW     equ 1               ; an end...
 FFZ_TOP     equ 2               ; ...and the other; 0 is both
-FFZB_ZERO   equ 0               ; word 0
-FFZB_LOW    equ 2               ; words, places in the block's segment: THE BANK of
-FFZB_TOP    equ 4               ; each end, 80 colours as the DAC takes them (48 up,
-                                ; then 192 up), as it first stands
-FFZB_NRUN   equ 6               ; byte: the runs that turn (FFZ_MAXRUN at most)
-FFZB_RUNS   equ 8               ; ...then they, FFZU_SIZE bytes each
-FFZ_MAXRUN  equ 16
+FFZB_ROOM   equ 0               ; words, places in the block: room for A BANK, an end's
+                                ; 80 colours as the DAC takes them (48 up, then 192
+                                ; up), and behind it for the lamps' own
+FFZB_ON     equ 2               ; ...the lamps' colours lit, and dark: every group's,
+FFZB_OFF    equ 4               ; one after another
+FFZB_BALL   equ 6               ; ...the ball's sixteen, and those of its flare,
+FFZB_FLARE  equ 8               ; FFZB_NFL frames of them (bytes: how many, and the
+FFZB_NFL    equ 10              ; refreshes one stands)
+FFZB_TFL    equ 11
+FFZB_GRP    equ 12              ; FFZ_NG groups, FFZU_SIZE bytes each; behind them the
+                                ; LOOKS, FFZL_SIZE bytes a group each
 FFZU_AT     equ 0               ; bytes: its first entry, its colours (24 at most),
 FFZU_N      equ 1
 FFZU_END    equ 2               ; ...whose it is: FFZ_LOW, FFZ_TOP or 0
 FFZU_FR     equ 3               ; ...its frames
-FFZU_SRC    equ 4               ; word: the first frame's colours...
-FFZU_STEP   equ 6               ; ...bytes: from a frame's to the next's, and
-FFZU_TICKS  equ 7               ; the refreshes one stands
-FFZU_SIZE   equ 8
+FFZU_SIZE   equ 4
+FFZL_SRC    equ 0               ; word: its first frame's colours in this look...
+FFZL_TICKS  equ 2               ; ...byte: the refreshes one stands
+FFZL_SIZE   equ 4
+; the groups, in their order (tools/ffesc.py GROUPS)
+FFZ_NART    equ 5               ; the art, in three; its sixteen of the low end, of the
+FFZ_GBALL   equ 5               ; top; the ball
+FFZ_GLAMP   equ 6               ; the lamps' groups
+FFZ_NLG     equ 8
+FFZ_GCYC    equ FFZ_GLAMP + FFZ_NLG ; what turns by the clock
+FFZ_NCYC    equ 9
+FFZ_GST     equ FFZ_GCYC + FFZ_NCYC ; what is shown by the state
+FFZ_NST     equ 15
+FFZ_NG      equ FFZ_GST + FFZ_NST
+FFZ_NLOOK   equ 5
+FFZB_LOOK0  equ FFZB_GRP + FFZ_NG * FFZU_SIZE
+FFZ_NLAMP   equ 29
 FFVP_LOOK   equ 80h             ; FFV_PAL with AL this, before the sync: ES:SI =
                                 ; FFPL_*, what the state wants of the colours
 FFPL_LOOK   equ 0               ; byte: 0 to 3 VIDEO's four, 4 Turbo, 5 BOOT, 6 to
@@ -895,10 +929,17 @@ FFPL_NRUN   equ 1               ; ...the runs, their times
 FFPL_NLAMP  equ 2               ; ...the lamps
 FFPL_BUSY   equ 4               ; ...and this image has much to do: no run steps in
                                 ; it, and one group of the rest is made
+FFPL_SAME   equ 8               ; ...and, a table with ends: all else is as it was told
 FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
 FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
 FFPL_LIT    equ 16              ; ...this; more: halfway to white
 FFPL_SIZE   equ FFPL_Q + 98
+; ...and to a table with ends, whose looks and runs are FFZ_*'s:
+FFPL_BACK   equ FFPL_HEAT       ; byte: 1, what turns turns the other way
+FFPL_FR     equ FFPL_Q          ; FFZ_NST bytes: the frame each group by state shows
+FFPL_ON     equ FFPL_FR + FFZ_NST ; a byte a group of lamps, a bit each: lit...
+FFPL_WHITE  equ FFPL_ON + FFZ_NLG ; ...and, of the first two, white
+FFPL_ZSIZE  equ FFPL_WHITE + 2 + FFZ_NST % 2
 FFV_SKIN    equ 82h             ; FFV_POSE with AH this, the VGA's: AL = which ball
                                 ; is drawn from this image on, 0 or 1 (FLIPPER-
                                 ; SPEC 83; FFL_BALL1 is the second's frames, the

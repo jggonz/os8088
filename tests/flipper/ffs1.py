@@ -30,6 +30,8 @@ import ffe1                # noqa: E402
 import ffesc               # noqa: E402
 
 T = ffesc.describe()       # (from here ffe1's Picture is ESCAPEMENT's)
+# (with a 720KB drive for B:, which the table and the package together need; the Hercules's has two)
+MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
 B = Path(os.environ.get("FF_TESTDIR") or ROOT / "build")
 
 
@@ -37,12 +39,13 @@ def build():
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     if not os.environ.get("FF_NOBUILD"):
         subprocess.run(["make", "BUILD=%s" % B.relative_to(ROOT)] + (["FFTEST=1"] if "fftest" in B.name else [])
-                       + [str(B.relative_to(ROOT) / "escape-t360.img")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                       + [str(B.relative_to(ROOT) / "escape-t720.img")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = B
 
 
-def boot(card, ram=None):
-    return os88ui.boot("build/os8088-360.img", apps=str(B / "escape-t360.img"), machine=ffe1.MACHINE[card], quick=True)
+def boot(card, ram=None, img=None):
+    return os88ui.boot("build/os8088-%d.img" % (720 if card == "herc" else 360), apps=str(img or B / "escape-t720.img"), machine=MACHINE[card],
+                       quick=True)
 
 
 class Game(ffe1.Game):
@@ -69,9 +72,14 @@ class Game(ffe1.Game):
 
     def state(self):
         st = super().state()
+        if self.card != "vga":                    # (a box that is due goes when there is time: what the GLASS has of each)
+            st["pose"] = tuple(self.m.read(self.vat("ffv_gp"), ffesc.A["FFZP_N"]))
         if self.card == "vga":                    # (what the module shows, which may not be what was asked)
             st["ask"], st["cam"] = st["cam"], self.word(self.vat("ffv_cur"))
             st["left"], st["cur"] = self.m.read(self.vat("ffv_zleft"), 1)[0], self.m.read(self.vat("ffv_zcur"), 1)[0]
+            A = ffesc.A                           # (what the colours are told: the look, each state's frame, the lamps)
+            b = self.m.read(self.eat("ffz_pl"), A["FFPL_ZSIZE"])
+            st["show"] = b[0], bytes(b[A["FFPL_FR"]:A["FFPL_ON"]]), bytes(b[A["FFPL_ON"]:A["FFPL_WHITE"] + 2])
         return st
 
 
@@ -80,25 +88,43 @@ class Picture(ffe1.Picture):
 
     def __init__(self, card):
         super().__init__(card)
-        if card != "vga":
-            return
-        np = self.np
-        a = ffesc.art_()
+        self.told, self.sets, self.slow, self.end, self.bank = {}, {}, 9, 0, -99
+
+    def colours(self, show):
+        """What the 256 entries are at each end, told `show`; and the runs that turn by the clock, any frame of
+        which will do: (entry, colours, end, frames) each - the ball's sixteen, which flare, one of them."""
+        if show in self.sets:
+            return self.sets[show]
+        np, a = self.np, ffesc.art_()
         six = lambda b: np.frombuffer(bytes(v >> 2 for v in b), np.uint8).reshape(-1, 3)      # noqa: E731
+        look, frames, lamps = ffesc.LOOKS[show[0]], show[1], show[2]
+        art, runs, rec = six(ffesc.look_art(look)), ffesc.look_runs(look), ffesc.runs_by_name()
         base = six(a["pal"].tobytes()).copy()
-        base[64:80] = np.frombuffer(T.ball_palette(), np.uint8).reshape(16, 3)
-        self.base = {"top": base, "low": base.copy()}
-        self.base["low"][48:64] = six(a["low"])
-        self.runs = []
-        for r in a["runs"]:
-            fr = [six(f) for f in r["frames"]]
+        base[:64] = art[:64]
+        ends = {"top": base, "low": base.copy()}
+        ends["low"][48:64] = art[64:]
+
+        def put(n, c):
+            r = rec[n]
             for z in ("top", "low"):
                 if r["zone"] in (None, z):
-                    self.base[z][r["start"]:r["start"] + r["n"]] = fr[0]
-            if r["kind"] == "cycle":
-                self.runs.append((r["name"], r["start"], r["n"], r["zone"], fr))
+                    ends[z][r["start"]:r["start"] + r["n"]] = c
+        for k, n in enumerate(ffesc.STATERUNS):
+            put(n, six(runs[n][0][frames[k]]))
+        for k, n in enumerate(ffesc.LAMPRUNS):
+            on, off = six(rec[n]["on_"]), six(rec[n]["off_"])
+            white = lamps[len(ffesc.LAMPRUNS) + k] if k < 2 else 0
+            put(n, np.array([(63, 63, 63) if white >> i & 1 else on[i] if lamps[k] >> i & 1 else off[i] for i in range(rec[n]["n"])], np.uint8))
+        turn = [(rec[n]["start"], rec[n]["n"], rec[n]["zone"], [six(f) for f in runs[n][0]]) for n in ffesc.CYCLERUNS]
+        turn.append((64, 16, None, [np.frombuffer(T.ball_palette(), np.uint8).reshape(16, 3)] + [six(f) for f in ffesc.flare()[0]]))
+        self.sets[show] = ends, turn
+        return self.sets[show]
 
-    CGA = ((0, 0, 0), (85, 255, 85), (255, 85, 85), (255, 255, 85))    # (3D8h 2Ah, 3D9h 10h: esc/CARDS.md)
+    # the sixteen colours, of which a mood has three and black (3D8h, 3D9h: esc/CARDS.md)
+    CGA16 = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0), (170, 170, 170), (85, 85, 85),
+             (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
+    MOODS = [c["colours"] for c in ffesc.cga_sets()]
+    mood = 0
 
     def observed(self, m):
         if self.card != "cga":
@@ -109,44 +135,102 @@ class Picture(ffe1.Picture):
         a = a[:, ::2] if wd == 640 else a
         y0 = (ht - self.d["view"]) // 2
         a = a[y0:y0 + self.d["view"]]
-        out = np.full(a.shape[:2], 9, np.uint8)
-        for i, c in enumerate(self.CGA):
-            out[(np.abs(a - np.array(c)) < 24).all(-1)] = i
-        return out
+        # (whichever mood it is nearest to: a frame may have been finished before the change)
+        def read(k):
+            v = np.full(a.shape[:2], 9, np.uint8)
+            for i, c in enumerate(self.MOODS[k]):
+                v[(np.abs(a - np.array(self.CGA16[c])) < 24).all(-1)] = i
+            return v
+        self.mood = min(range(len(self.MOODS)), key=lambda k: int((read(k)[::4, ::4] == 9).sum()))
+        return read(self.mood)
+
+    def note(self, st):
+        """The colours the module has been told by now."""
+        if self.card == "vga":
+            self.told[st["show"]] = max(st["frames"], self.told.get(st["show"], 0))
+            if st["left"] or st["cur"] != self.end:
+                self.end, self.bank = st["cur"], st["frames"]
 
     def judge(self, obs, st):
-        """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame})."""
+        """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame}). The
+        displays' dots are the game's to write (tests/flipper/ffs3.py judges them): not here."""
         np = self.np
         if self.card != "vga":
-            e = self.expect(st)
+            obs, e = self.undisplay(obs.copy(), self.expect(st), st["cam"])
             w = self.wrong(obs, e)
             self.where = str(self.bbox(obs, e)) if w else ""
             return w, 0, {}
         exp, top = self.expect(st), st["cam"]
+        self.note(st)
+        # (a change goes over in some seven windows: until then the old colour is as good)
+        # (...and later where the view crosses the gap in it: an end's bank goes before all that both ends have, so a new
+        # look's last runs stand in the old look's colours, whole and right, some ten images - FLIPPER-SPEC 111.2, 82)
+        slow = self.slow + (8 if abs(st["frames"] - self.bank) < self.slow + 8 else 0)
+        self.told = {k: v for k, v in self.told.items() if abs(st["frames"] - v) < slow}
         obs = obs[:200, :320]
         o = np.stack([(obs >> 18) & 63, (obs >> 10) & 63, (obs >> 2) & 63], -1).astype(np.uint8)
         line = top + np.arange(200)[:, None] + np.zeros((1, 320), int)
         low = line >= 424
-        want = np.where(low[..., None], self.base["low"][exp], self.base["top"][exp])
-        other = np.where(low[..., None], self.base["top"][exp], self.base["low"][exp])
-        at = {}
-        for name, s, n, zone, fr in self.runs:
-            m = (exp >= s) & (exp < s + n)
-            if zone:
-                m &= low if zone == "low" else line < 200
-            if not m.any():
-                continue
-            i, got = exp[m] - s, o[m]
-            miss = [int((f[i] != got).any(-1).sum()) for f in fr]
-            k = miss.index(min(miss))
-            at[name] = k
-            want[m] = fr[k][i]
-        bad = (o != want).any(-1)
+        good, foreign = np.zeros(exp.shape, bool), np.zeros(exp.shape, bool)
+        for show in self.told:
+            ends, turn = self.colours(show)
+            want = np.where(low[..., None], ends["low"][exp], ends["top"][exp])
+            other = np.where(low[..., None], ends["top"][exp], ends["low"][exp])
+            for s, n, zone, fr in turn:
+                m = (exp >= s) & (exp < s + n)
+                if zone:
+                    m &= low if zone == "low" else line < 200
+                if not m.any():
+                    continue
+                i, got = exp[m] - s, o[m]
+                miss = [int((f[i] != got).any(-1).sum()) for f in fr]
+                want[m] = fr[miss.index(min(miss))][i]
+            good |= (o == want).all(-1)
+            foreign |= (o == other).all(-1)
+        bad = ~good
+        for bx, by in self.d["disp"]:
+            bad[max(by - top, 0):max(by + 48 - top, 0), bx * 4:bx * 4 + 128] = False
         ys, xs = np.nonzero(bad)
         self.where = "" if not len(xs) else "x %d-%d, lines %d-%d of the view, entries %s" % (
             xs.min(), xs.max(), ys.min(), ys.max(), sorted(set(exp[bad].tolist()))[:12])
         zoned = (exp >= 192) | ((exp >= 48) & (exp < 64))
-        return int(bad.sum()), int((bad & zoned & (o == other).all(-1)).sum()), at
+        return int(bad.sum()), int((bad & zoned & foreign).sum()), {}
+
+    def either(self, obs, st, older):
+        """The emulator's finished frame is this image's or the last one's; and on a CGA and a Hercules a box that has
+        just changed went before the beam or after it: it is whole in the one pose or the other. -> (wrong, the other end's)."""
+        both = [v for v in (older, st) if v]
+        w, q, _ = min((self.judge(obs, v) for v in both), key=lambda v: v[0])
+        if not w or self.card == "vga" or len(both) < 2:
+            return w, q
+        best = self.where
+        for v in both:
+            v = dict(v, pose=list(v["pose"]))
+            for k in [k for k in range(len(v["pose"])) if older["pose"][k] != st["pose"][k]]:
+                keep, was = v["pose"][k], self.judge(obs, v)[0]
+                v["pose"][k] = older["pose"][k] + st["pose"][k] - keep
+                if self.judge(obs, v)[0] >= was:
+                    v["pose"][k] = keep
+            n = self.judge(obs, v)[0]
+            if n < w:
+                w, best = n, self.where
+        self.where = best
+        return w, q
+
+
+def boxes(pic, obs, older, st):
+    """A ring card's glass where a box has just changed, before the beam, after it or as it went by: -> the pixels that are
+    neither the one pose's nor the other's, in the view of either image."""
+    best = 1 << 30
+    for v in (older, st):
+        off = None
+        for p in (older, st):
+            o, e = pic.undisplay(obs.copy(), pic.expect(dict(v, pose=p["pose"])), v["cam"])
+            y, x = (pic.yoff if pic.card == "herc" else None) or (0, 0)
+            w = o[y:y + e.shape[0], x:x + e.shape[1]] != e
+            off = w if off is None else off & w
+        best = min(best, int(off.sum()))
+    return best
 
 
 def follow(g, pic, n, act=None, shots=None):
@@ -171,13 +255,21 @@ def follow(g, pic, n, act=None, shots=None):
         at_end = m.lin(s["cs"], s["ip"]) == end
         if g.card == "herc" and pic.yoff is None:
             pic.wrong(obs, pic.expect(st))
-        w, q, at = pic.judge(obs, st)
+        now = g.state()                            # (what has been told since: the colours in the middle of an image, a box
+        pic.note(now)                              # that went in the spare time)
+        w, q, _ = pic.judge(obs, st)
         where = pic.where
-        if w and older:                            # (the emulator's frame may end just after the stop)
-            w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
+        if w:
+            w, q = min(pic.either(obs, st, older), pic.either(obs, dict(st, pose=now["pose"]), st))
+        if w and g.card != "vga":                  # (...or a box as the beam went by it)
+            for a, b in ((older, now), (older, st), (st, now)):
+                if w and a:
+                    w = min(w, boxes(pic, obs, a, b))
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
+        if not older:                              # (the first image's two: attract's view was on its way, and there is no
+            w = 0                                  # state before it to judge by)
         if i < 2 and shots:                        # (a replay held for its keys: its first image is no image of a run)
             w = 0
         if w and not at_end and not q:             # (the first of the two refreshes: a flipper's lines or the ball's
@@ -251,8 +343,10 @@ def cross(card, rate2=False):
         put = lambda v: m.write(cam, struct.pack("<H", v))           # noqa: E731
 
         def drive(name, lines):
-            """An image a line. The camera is stopped where it has just decided."""
+            """An image a line. The camera is stopped where it has just decided. (FF_ONLY=jump: those runs alone)"""
             nonlocal ok
+            if os.environ.get("FF_ONLY", "") not in name:
+                return
             m.pause()
             pose, end, mid = g.eat("..@ffe_t_pose"), g.eat("..@ffe_t_end"), g.eat("..@ffe_t_mrise")
             st = older = None
@@ -272,9 +366,8 @@ def cross(card, rate2=False):
                     continue
                 obs = pic.observed(m)
                 if st and i > 3:
-                    w, q, _ = pic.judge(obs, st)
-                    if w and older:
-                        w, q, _ = min((w, q, 0), pic.judge(obs, older), key=lambda v: v[0])
+                    pic.note(g.state())
+                    w, q = pic.either(obs, st, older)
                     seen += 1
                     if w:
                         wrong += 1
@@ -282,7 +375,8 @@ def cross(card, rate2=False):
                         shots += 1
                         if shots <= 2:
                             M.write_png_rgb(str(ffe1.OUT / ("s1-cross-%s-%d.png" % (name.split()[0], shots))), *m.fbuf())
-                            print("     wrong (%s): %d pixels, %d the other end's; %s" % ("end" if at == end else "mid", w, q, st))
+                            print("     wrong (%s): %d pixels, %d the other end's; %s; view %d, shown %s" % (
+                                "end" if at == end else "mid", w, q, pic.where, st["cam"], st.get("show")))
                 if at == end:
                     older, st = st, g.state()
                     if st["ask"] != st["cam"]:
@@ -307,6 +401,7 @@ def cross(card, rate2=False):
         drive("turn-down in the gap, back down", [185, 200, 212, 199, 180, 180])
         drive("jump-up, in one image", [440, 440, 100, 100])
         drive("jump-down, in one image", [0, 0, 440, 440])
+        pic.slow = 30                              # (a bank an image goes in before all that both ends have)
         drive("shake, an end and the other", [100, 300] * 8)
         m.key("Escape"); m.advance(frames=30)
     return ok

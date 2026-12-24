@@ -1139,6 +1139,63 @@ def cover_bits(card):
     return a
 
 
+ZONES = 2                                         # the zones a table's cover may be kept in (FFCV_ZONES at most)
+
+
+def more_zones(fine, most):
+    """The lines a cover is kept in when two zones are too many bytes (FLIPPER-SPEC 114): [(first line, past,
+    first address, past, where its gap begins, ends - or None, None)], `most` at the most, the fewest bytes.
+    Lines with no cover are in none."""
+    import numpy as np
+    pad, step = A["FFCV_PAD"], 2
+    h = fine.shape[0] // step
+    rows = (fine != 0).reshape(h, step, -1).any(1)
+
+    def shape(cols):
+        nz = np.nonzero(cols)[0]
+        x0, x1 = int(nz[0]), int(nz[-1]) + 1
+        full = (x1 - x0 + pad, x0, x1, None, None)
+        if len(nz) < 2:
+            return full
+        d = np.diff(nz)
+        k = int(d.argmax())
+        a, b = int(nz[k]) + 1, int(nz[k + 1])
+        return min(full, (x1 - x0 - (b - a) + 2 * pad, x0, x1, a, b), key=lambda v: v[0]) if b - a > 2 * pad + 2 else full
+    far = 1 << 30
+    cost, form = np.full((h, h + 1), far), {}
+    for i in range(h):
+        if not rows[i].any():
+            continue
+        acc = np.zeros(rows.shape[1], bool)
+        for j in range(i, h):
+            acc = acc | rows[j]
+            if rows[j].any():
+                form[i, j + 1] = shape(acc)
+                cost[i, j + 1] = form[i, j + 1][0] * step * (j + 1 - i)
+    best, frm = [[0] + [0 if not rows[:j].any() else far for j in range(1, h + 1)]], []
+    for k in range(most):
+        now, src = [0], [None]
+        for j in range(1, h + 1):
+            v, s = (now[j - 1], None) if not rows[j - 1].any() else (far, None)
+            if rows[j - 1].any():
+                c = np.array(best[k][:j]) + cost[:j, j]
+                i = int(c.argmin())
+                v, s = int(c[i]), i
+            now.append(v)
+            src.append(s)
+        best.append(now)
+        frm.append(src)
+    out, j, k = [], h, most
+    while j and k:
+        s = frm[k - 1][j]
+        if s is None:
+            j -= 1
+            continue
+        out.append((s * step, j * step) + form[s, j][1:])
+        j, k = s, k - 1
+    return out[::-1]
+
+
 def cover_block(card):
     """-> (the card's cover block, FFCV_*: its head, the near map, the packed
     lines; a dict of what it is, for the report) or (b"", None).
@@ -1204,7 +1261,16 @@ def cover_block(card):
                               place=lambda a: a - x0))
         zones.append(dict(y0=yt, y1=y1, stride=x1 - x0 - (xb - xa) + 2 * pad, xl=x0, mid=xa, split=xb - pad,
                           xr=fold, place=lambda a, xa=xa, fold=fold: a - x0 if a < xa else a - fold))
-    assert len(zones) <= A["FFCV_MAXZ"]
+    if ZONES > 2:
+        zones = []
+        for a, b, xl, xr, ga, gb in more_zones(fine, ZONES):
+            if ga is None:
+                zones.append(dict(y0=a, y1=b, stride=xr - xl + pad, xl=xl, mid=never, split=never, xr=xl, place=lambda v, xl=xl: v - xl))
+                continue
+            fold = gb - (ga - xl + pad)
+            zones.append(dict(y0=a, y1=b, stride=xr - xl - (gb - ga) + 2 * pad, xl=xl, mid=ga, split=gb - pad, xr=fold,
+                              place=lambda v, xl=xl, ga=ga, fold=fold: v - xl if v < ga else v - fold))
+    assert len(zones) <= ZONES <= A["FFCV_ZONES"]
     unpacked = pad + sum(z["stride"] * (z["y1"] - z["y0"]) for z in zones)
     room = A["FFCV_FINE" + card[0].upper()]
     if unpacked > room:
@@ -1235,7 +1301,9 @@ def cover_block(card):
     rows = bytearray()
     spans = 0
     for z in zones:
+        above = None
         for y in range(z["y0"], z["y1"]):
+            begun = len(rows)
             nz = np.nonzero(fine[y])[0]
             runs = []                             # [place in the line, bytes]
             for x in nz.tolist():
@@ -1245,17 +1313,21 @@ def cover_block(card):
                     runs[-1][1] += bytes(at - (runs[-1][0] + len(runs[-1][1]))) + bytes([int(fine[y, x])])
                 else:
                     runs.append([at, bytes([int(fine[y, x])])])
-            assert len(runs) < 256
+            assert len(runs) < A["FFCV_AGAIN"]
             rows.append(len(runs))
             for at, data in runs:
                 assert len(data) < 256
                 rows += bytes([at, len(data)]) + data
             spans += len(runs)
+            line = bytes(rows[begun:])
+            if line == above and len(line) > 1 and len(zones) > A["FFCV_MAXZ"]:      # (a table of one or two zones is as it was)
+                rows[begun:] = bytes([A["FFCV_AGAIN"]])
+            above = line
     zrec = b"".join(struct.pack("<HHHHHHH", z["y0"], z["y1"] - z["y0"], z["stride"], z["xl"], z["mid"],
                                 z["split"], z["xr"]) for z in zones)
-    zrec += bytes(A["FFCV_MAXZ"] * A["FFCZ_SIZE"] - len(zrec))
-    head = struct.pack("<HHHH", ny0, nyh, A["FFCV_NEAR"] + len(near), len(zones)) + zrec
-    assert len(head) == A["FFCV_NEAR"] == A["FFCV_ZONE"] + A["FFCV_MAXZ"] * A["FFCZ_SIZE"]
+    zrec += bytes(max(0, A["FFCV_MAXZ"] * A["FFCZ_SIZE"] - len(zrec)))
+    head = struct.pack("<HHHH", ny0, nyh, A["FFCV_ZONE"] + len(zrec) + len(near), len(zones)) + zrec
+    assert len(zones) > A["FFCV_MAXZ"] or len(head) == A["FFCV_NEAR"] == A["FFCV_ZONE"] + A["FFCV_MAXZ"] * A["FFCZ_SIZE"]
     blk = head + near + bytes(rows)
     blk += bytes(len(blk) & 1)
     info = dict(pixels=int(cov.sum()), addresses=int(anyb.sum()), y0=y0, y1=y1, x0=x0, x1=x1,
@@ -1371,7 +1443,7 @@ def desc_chunk(card, cov=0):
     w = lambda off, v: struct.pack_into("<H", b, off, v)   # noqa: E731
     rowl = d["rowl"]
     w(A["FFP_TLINES"], d["tlines"]); w(A["FFP_VIEW"], d["view"]); w(A["FFP_ROWL"], rowl)
-    assert d["top"] % rowl == 0 and d["maxline"] % rowl == 0 and d["maxline"] == d["tlines"] - d["view"]
+    assert d["top"] % rowl == 0 and d["maxline"] % rowl == 0 and d["maxline"] <= d["tlines"] - d["view"]
     assert 0 < d["near"] < d["zt"] < d["zb"] < d["view"] - d["near"]
     for n in ("maxline", "top", "zt", "zb", "near", "edgeu", "edged", "cut", "keep", "show", "slack", "topg"):
         w(A["FFP_" + n.upper()], d[n])
@@ -2312,7 +2384,7 @@ def build():
     big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
     more = flip_store6()
     if more:                                      # (the Hercules's own copy, first: the finder takes the first
-        assert len(m1) == A["FFT_REGB"] and len(m1) + len(more) + 1024 + 15 <= 0xFFF0   # that is its card's or
+        assert len(m1) + len(more) + 1024 + 15 <= 0xFFF0   # that is its card's or
         big.append((A["FFC_COLL"], K["herc"], 1, 0, 0, turned(m1 + more, [(0, len(m1), 1)] + pose_boxes6())))                      # every card's)
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]

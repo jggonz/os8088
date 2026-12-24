@@ -184,16 +184,21 @@ ffv_v_init:
     mov bx, [ffv_fj + FFJ_FLS]  ; table's flippers, FLIPPER-SPEC 80)
     or bx, bx
     jz .fls
-    cmp word [ffv_fj + bx + FFBK_SEG], 0
-    je .fl0
+    mov cx, [ffv_fj + bx + FFBK_SEG]
+    jcxz .fl0
     mov ax, [ffv_fseg]
+    dec cx                      ; (CX = props that are there with them)
 .fl0:
     mov bx, [ffv_fj + bx + FFBK_N]
     mov [ffv_nfl], bx
+    add cx, bx
+    jmp short .fls1
 .fls:
+    mov cx, FFJ_NFLIP
+.fls1:
     mov [ffv_fseg], ax
     mov ax, FFJF_SIZE
-    mul byte [ffv_nfl]
+    mul cl
     add ax, ffv_fj + FFJ_FLIP
     mov [ffv_flend], ax
     call ffv_linit
@@ -2437,6 +2442,24 @@ ffv_posew:
     mov dx, [ffv_pp + FV_DOWE + 2] ; the display's rows: picture to glass
     or dx, dx
     jz .done
+    ; A PAGE THAT CHANGES OVER is made in the picture first, over as many images as it
+    ; takes, and put on the glass at one go when no row of it waits (FLIPPER-SPEC 115.6):
+    ; not where the view moves, a clip plays, or it has had FV_DHOLD images
+    cmp byte [ffv_dhold], 0
+    je .pay
+    mov ax, [ffv_vt]
+    cmp ax, [ffv_dhv]
+    jne .now
+    cmp byte [fd_play], 0
+    jne .now
+    mov al, [ffv_dmore]
+    or al, [fd_nd]
+    jz .now
+    dec byte [ffv_dhold]
+    jnz .done
+.now:
+    mov byte [ffv_dhold], 0
+.pay:
     mov word [ffv_pp + FV_DOWE + 2], 0
     mov ax, [ffv_pp + FV_DOWE]
     call ffv_dpay
@@ -2539,6 +2562,32 @@ FV_DNEAR    equ 64
 %macro FV_DHOOK 0               ; (a row goes through ffv_drowv)
     mov word [fd_wvec], ffv_drowv
 %endmacro
+FV_DHOLD    equ 8
+%macro FV_DBEGIN 1              ; all of the display shown is about to change; %1 = 1: its
+    push ax                     ; rows are still to come (FFV_DTEXT 5)
+    mov ax, [ffv_vt]
+    mov [ffv_dhv], ax
+    mov byte [ffv_dhold], FV_DHOLD
+    mov byte [ffv_dmore], %1
+    pop ax
+%endmacro
+%macro FV_DPAGE 0               ; FFV_DTEXT's rows: DH the first, CX how many, AL = 5 a
+    cmp al, 5                   ; page's own. Clobbers AL
+    jne %%n
+    or dh, dh
+    jnz %%m
+    FV_DBEGIN 1
+%%m:
+    mov al, dh
+    add al, cl
+    cmp al, FD_ROWS
+    jb %%n
+    mov byte [ffv_dmore], 0
+    cmp word [ffv_pp + FV_DOWE + 2], 0
+    je %%n
+    mov byte [ffv_nowed], 1     ; (the last of them may have changed nothing)
+%%n:
+%endmacro
 %macro FV_DVIS 0                ; the display shown, as a box to write and
     push ax                     ; its first line (ffv_drowv, FFV_BALLW)
     mov ax, [ffv_dxy + bx]
@@ -2547,9 +2596,30 @@ FV_DNEAR    equ 64
     mov [ffv_dfirst], ax
     and ax, ~(FV_RL - 1)
     mov [ffv_dbase], ax
-    pop ax
+    call ffv_dforget            ; (what a page kept back owes is the other's, and that is
+    pop ax                      ; out of the view: its rows are not held either)
 %endmacro
 %include "ffvdisp.inc"
+
+; ffv_dforget - no row of a display is owed to the glass. Keeps all but AX
+ffv_dforget:
+    push di
+    push cx
+    push es
+    push ds
+    pop es
+    xor ax, ax
+    mov [ffv_dhold], al
+    mov [ffv_pp + FV_DOWE + 2], ax
+    mov di, ffv_dsp
+    mov cx, FV_DSPN
+    mov ax, 00FFh
+    cld
+    rep stosw
+    pop es
+    pop cx
+    pop di
+    ret
 
 ; ffv_daddr - BX = 4 x a display: AX = the offset and DX = the segment of
 ; its first byte IN THE PICTURE (a display lies in one claim:
@@ -3412,7 +3482,17 @@ ffv_blit:
     ; the zone keeps nothing of. [ffv_cvl] = the next row's line, [ffv_cvn]
     ; = rows still to lay
     mov [es:ffv_cvn], cx
-    mov word [es:ffv_czp], ffv_cz
+    mov bp, ffv_cz              ; (the first that ends below the row)
+    mov ax, [es:ffv_cvl]
+.zs:
+    cmp ax, [es:bp + Z_Y1]
+    jb .zf
+    add bp, Z_SIZE
+    cmp bp, [es:ffv_cze]
+    jb .zs
+    jmp .plain
+.zf:
+    mov [es:ffv_czp], bp
 .zone:
     mov bp, [es:ffv_czp]
     mov cx, [es:ffv_cvn]
@@ -3451,6 +3531,10 @@ ffv_blit:
 .zl:
     sub ax, [es:bp + Z_XL]
 .zo:
+    mov cx, ax                  ; (a box beside all that the zone holds: another
+    add cx, byte FFCV_PAD       ; zone's lines are what it has of cover)
+    cmp cx, [es:bp + Z_STRIDE]
+    jae .zplain
     push ax
     push dx
     mov ax, [es:ffv_cvl]
@@ -3960,6 +4044,10 @@ ffv_gp:     times FFJ_MAXSPR2 db 0 ; ...the one the glass shows...
 ffv_gowe:   times FFJ_MAXSPR2 db 0 ; ...and whether the glass is owed it
 ffv_nspr:   dw 0                ; sprites this card has
 ffv_stale:  db 0                ; the picture is behind for some sprite
+ffv_dhold:  db 0                ; images a page that changes over may still be kept off it
+ffv_dmore:  db 0                ; ...rows of it are still to come from the engine
+    align 2, db 0
+ffv_dhv:    dw 0                ; ...the view's first line when it began
 ffv_nowed:  db 0                ; lines are owed to the glass
     align 2, db 0
 ffv_bx0:    times BX_SIZE db 0

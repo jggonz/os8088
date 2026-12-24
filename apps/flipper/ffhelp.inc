@@ -9,7 +9,8 @@
 ;   the ROOM   the cover's fine map ([ffv_cov], FFCOV_ROOM bytes), made again
 ;              as help shuts: the chunk from its first byte, and at its end
 ;              the notes below and the kernel's glyphs, 32 to 126
-;   the VGA    lines 600 to 799, kept whole in the claim the spine hands over
+;   the VGA    lines 619 to 818, its memory's last (HP_PAGE), kept whole in the claim
+;              the spine hands over
 ;   the ring   (CGA, Hercules) the glass, which FFV_SHOW writes again
 ;
 ; A UNIT is a byte of a line on the ring cards and an address on the VGA: four
@@ -71,9 +72,11 @@ HP_CHIP     equ 4
 HP_ROWS     equ 24
 
 %ifdef HP_VGA
-HP_LINE0    equ 604             ; the grid's first line: 192 centred in 200
+HP_PAGE     equ 65536 / FFV_STRIDE - 200 ; the screen's first line: as far down as the
+                                ; memory goes, for a table of 640 lines to have as many
+                                ; of its own as can be for the pictures (116.1)
+HP_LINE0    equ HP_PAGE + 4     ; ...and the grid's: 192 centred in 200
 HP_CELL     equ 8
-HP_PAGE     equ 600             ; ...and the screen's
 HP_DAC      equ 240             ; the four colours, when the chunk brings its own
  %macro HP_NEXT 0               ; DI: the same unit, a line down
     add di, FFV_STRIDE
@@ -121,6 +124,11 @@ ffv_v_help:
     jmp short .ok
 .tick:
     call fhp_tick
+%ifdef HP_VGA
+    cmp word [ffv_pbk], 0       ; (a palette by state: its runs are looked at once an
+    je .ok                      ; image, in the engine's word, and no image comes. What is
+    call ffv_pruns              ; due waits in the queue for the next tick's window)
+%endif
     jmp short .ok
 .open:
     cmp byte [ffv_cov], 1       ; (the format; and at least a page)
@@ -147,7 +155,7 @@ ffv_v_help:
 
 ; -----------------------------------------------------------------------------
 ; fhp_mend - the cover's fine map made again, as FFV_INIT made it. (A table
-; with no cover: [ffv_near] is 0, and ffv_covinit has nothing to do.)
+; with no cover: [ffv_cvb] is 0, and ffv_covinit has nothing to do.)
 ; Clobbers everything but DS
 ; -----------------------------------------------------------------------------
 fhp_mend:
@@ -158,11 +166,7 @@ fhp_mend:
 %else
     mov es, [ffv_img0]
 %endif
-    mov bx, [ffv_near]
-    or bx, bx
-    jz .m
-    sub bx, FFCV_NEAR
-.m:
+    mov bx, [ffv_cvb]
     call ffv_covinit
     pop ax
     mov [ffv_ounder], al
@@ -388,6 +392,22 @@ fhp_look:
 ; fhp_colour - AL = a look: every colour of it on the card, some seven refreshes,
 ; and the runs as they stand
 fhp_colour:
+    cmp word [ffv_zbk], 0       ; A TABLE WITH TWO ENDS (111): the high four bits are one,
+    je .looks                   ; whose bank goes in, in two windows
+    mov cl, 4
+    shr al, cl
+    call ffv_zend
+    mov word [ffv_zw + FFPL_WAKE], 0FFFFh ; (and all of that end that turns, turns: the engine
+    call ffv_zwake              ; says what does again in its next image)
+    mov cx, 8                   ; (bounded)
+.z:
+    push cx
+    call fhp_tick
+    pop cx
+    cmp byte [ffv_zleft], 0
+    loopne .z
+    ret
+.looks:
     mov ah, 1
     mov [FHP_PL + FFPL_LOOK], ax
   %if FFPL_HOLD != FFPL_LOOK + 1
@@ -418,6 +438,7 @@ fhp_colour:
 ; fhp_colour - AL = a look: its two registers, now, and the accent it has: its
 ; colour 1 - or white where that is every other dot of 640
 fhp_colour:
+    and al, 0Fh                 ; (the high four bits are the VGA's: 116.1)
     call ffv_setof
     push ax
     call fhp_blank
@@ -1017,6 +1038,12 @@ fhp_open:
     rep movsw
     mov byte [FHP_PL + FFPL_NEW], 0
     mov ax, [ffv_pwant + FFPL_LOOK]
+    cmp word [ffv_zbk], 0
+    je .was
+    mov al, [ffv_zcur]          ; (the end whose bank is in, or going in)
+    mov cl, 4
+    shl al, cl
+.was:
     mov [FHP_WAS], ax
     ret
 .four:                          ; THE FOUR COLOURS: 240 to 243, the chunk's in them

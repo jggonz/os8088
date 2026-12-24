@@ -127,15 +127,15 @@ def pages(H, F):
     out.append((p, LOW))
 
     p = H.Page(F, "THE JOBS: SPRING, SIGNALS, MUSIC")
-    p.pict(0, 1, 5, 9, ["keys left"])
-    p.tag("1", "keys left", "r")
-    p.pict(35, 1, 5, 8, ["keys right"])
-    p.tag("1", "keys right", "l")
-    p.text(6, 1, 28, """<1> {WIND THE SPRING}. Hit the brass {WINDING KEYS} in both side walls, three on
+    p.pict(0, 1, 8, 9, ["keys left"])
+    p.tag("1", "keys left", "r", dx=2)
+    p.pict(32, 1, 8, 8, ["keys right"])
+    p.tag("1", "keys right", "l", dx=-1)
+    p.text(9, 1, 22, """<1> {WIND THE SPRING}. Hit the brass {WINDING KEYS} in both side walls, three on
         the left and three on the right.""")
-    p.pict(0, 11, 12, 4, ["levers"])
+    p.pict(0, 11, 12, 5, ["levers"], up=8)
     p.tag("2", "levers", "r")
-    p.text(0, 16, 26, """<2> {SET THE SIGNALS}. Hit each of the three {LEVERS} over the great wheel.""")
+    p.text(0, 17, 26, """<2> {SET THE SIGNALS}. Hit each of the three {LEVERS} over the great wheel.""")
     p.pict(28, 10, 12, 10, ["box"])
     p.tag("3", "box", "c")
     p.text(0, 21, 40, """<3> {WAKE THE MUSIC}. Put a ball into the {MUSIC BOX}: the rail leads there.""")

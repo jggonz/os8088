@@ -475,8 +475,9 @@ def pages(card):
                 now = h.dac()
                 off = [k for k in range(256) if now[k] != s["dac"][k] and not 64 <= k < 80 and not 96 <= k < 158]
                 left = lambda b, a: [b[a + 10 * r + 8:a + 10 * r + 10] for r in range(13)]      # noqa: E731
-                if left(m.read(g.vbase, g.v["ffv_end"]), g.v["ffv_prn"]) != left(s["mod"], g.v["ffv_prn"]):
-                    h.fail("%s, after help: a run is not where it was" % name)      # (RN_LEFT, RN_N)
+                was, is_ = left(s["mod"], g.v["ffv_prn"]), left(m.read(g.vbase, g.v["ffv_end"]), g.v["ffv_prn"])
+                if any(a[1] != b[1] or not 1 <= b[0] <= max(1, b[1]) for a, b in zip(was, is_)):      # (RN_LEFT, RN_N: they turned meanwhile)
+                    h.fail("%s, after help: a run is at no frame of its own" % name)
                 if off and not owed:
                     h.fail("%s, after help: colours %s are not what they were" % (name, off[:8]))
                 if owed and not off:
