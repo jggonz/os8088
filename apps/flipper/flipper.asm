@@ -1086,6 +1086,12 @@ ff_slide:
     sub ax, bx
     add [ff_kcs], ax
 .w:
+    cmp [ff_vds], bx            ; (and help's room in the module, found before the claims:
+    jne .h                      ; the pages were unpacked over the game where it had been)
+    mov ax, dx
+    sub ax, bx
+    add [ff_hseg], ax
+.h:
     mov si, .list
 .n:
     lodsw
