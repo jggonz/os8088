@@ -2614,6 +2614,7 @@ ffv_dpay:
 ; a row that changed is composed again (FFV_BALLC's idle test). Two glass
 ; displays show the one canvas; the one the view shows is the one written.
 ; =============================================================================
+%define FD_WHOLE2               ; (the other display a line at a time too: 105.5)
 %if FV_KIND = FFK_CGA
  %define FD_CGA
  %define FV_DMODE fd_cga_mode
@@ -2622,7 +2623,6 @@ FV_DROWL    equ 2               ; ...and a dot row's
 FV_DMODES   equ 2
 %else
  %define FD_HERC
- %define FD_WHOLE2              ; (the other display a line at a time too: 105.5)
  %define FV_DMODE fd_herc_mode
 FV_DLINES   equ 72
 FV_DROWL    equ 3

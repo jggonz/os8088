@@ -7430,9 +7430,12 @@ of 768; 7 and 7 of the camera's 6,144 images, 8 and 12 before), but in a game pl
 images of 360 followed such a line, and 1 before: what was paid on the glass, 30k to 75k clocks where two lines
 had gone, fell on an image with a flipper's step or seven rows of its own. One line and the reserve left 3.5;
 the wait leaves 1.5, few images being a chase that old. The whole played game, side by side on one tip, 24 runs each: **15.4 late
-of 360 without the mends (sd 5.0), 16.6 with them (5.2)**. Runs of one build differ by more: 7 to 26.
+of 360 without the mends (sd 5.0), 16.6 with them (5.2)**: within the spread. On the build that was merged after it
+14.4 (10 runs, sd 4.2), and 19.4 (4.8) beside it with a page not kept back at all (`FV_DHOLD` 0), so that is not what costs. Runs of one build differ by more: 7 to 26.
 
-**The CGA keeps the old rules**: its row holds, and `--half` below finds nothing there.
+**The CGA has the second mend and not the first**: its row held, but in one run of four of `--half` below a line of its
+upper display came into view half made too, 5 images. With `FD_WHOLE2` none in three. Its late frames of 768 at half refresh are
+Event Horizon's 1, 0, 0 (one late image in fifteen runs without it) and 640K's 3, 4, 4, 4, 5 (4, 4, 5 without it on the same table).
 
 **The check**: `ffe9.py --half` (`flipper-lines-arrive-*`). A game paused as the ball goes up the lane, and
 resumed, twenty times, with time for the displays in one image of the way alone, more or less of it.
