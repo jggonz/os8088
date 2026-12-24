@@ -1581,16 +1581,17 @@ message of the page had to be re-fitted by hand to say less. So the SCORE
 stays 5 x 7 (ten columns is a score of 9,999,999 with its commas) and the
 WORDS are 3 x 5, sixteen columns - the page's own strings, as they are.
 
-**The layout is the page's lower display** (`sim/ffui.js drawDisplays`, the
-helm), on the one canvas both glass displays show:
+**The layout was the page's lower display** (`sim/ffui.js drawDisplays`, the
+helm); since section 106 it is every table's frame, a row lower, each line in the
+middle by its dots. On the one canvas both glass displays show:
 
 | dot rows | |
 |---|---|
-| 0-6 | the score, 5 x 7, bright |
-| 8 | a dim rule |
-| 10-14 | line A of the words, bright |
-| 16-20 | line B, mid |
-| 22-23 | the mode's clock: three dots a second left, 60 for the 20 |
+| 1-7 | the score, 5 x 7, bright |
+| 9 | a dim rule |
+| 11-15 | line A of the words, bright |
+| 17-21 | line B, mid |
+| 23 | the mode's clock: three dots a second left, 60 for the 20 |
 
 **The words** (chunk `SCENES` #0; `tools/fftable.py OBJECTIVES`, `MESSAGES`):
 an event's message for three seconds - `ffui.js`'s `a` and `b` lines, with
@@ -2440,8 +2441,8 @@ only when no row is waiting.
 
 **Now** (`ffdmd.inc fd_write` with `FD_GROUPS`; the tables are
 `ffvdisp.inc`'s `ffv_dgs` and `ffv_dge`): the canvas's rows are in groups -
-the score's seven, each line of words' five, the mode's clock's two, every
-other row alone - and **a group's dirty rows are written together or not at
+the score's seven, each line of words' five, every other row alone (rows:
+section 106) - and **a group's dirty rows are written together or not at
 all**. A group is taken only when what is left of the budget covers it (the
 first of a call too: one row could go whatever it cost, a line is 30k
 clocks on the VGA); one that does not fit waits whole, the groups after it
@@ -6552,7 +6553,7 @@ the rule. It is up when there is a best score.
     2 DEF   900,000
     3 GHI   250,000
 
-The top line is of the small letters where the score's big ones are: written as rows of
+The top line is of the small letters, in the middle of the rows the score's big ones have: written as rows of
 the canvas (`FFV_DTEXT` 5), after the layer was made dark (6), and dark again when the page
 goes. A score kept with no name shows `---`.
 
@@ -7447,6 +7448,63 @@ rule asked before each sprite and not once.
 
 **The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
 (`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
+
+## 106. A line in the middle, and the frame of a page (2026-12-24)
+
+The owner: "some of the text/lines/etc in displays are not centered", and "the fix should be generic if
+possible". Lines were put in the middle by whole cells, of 6 dots for the score and of 4 for words, a line with a
+figure for five digits whatever it had, and rows 0 to 20 of the 24 were used.
+
+### 106.1 The rule, for every table
+
+**A line that is in the middle has as many dots free on its left as on its right, or one more or less, by its own
+width with the figures it has now.** n letters are 6n - 1 dots in the 5 x 7 and 4n - 1 in the 3 x 5. That is odd and the
+display is even, so there are always two places as near: it takes the one that begins on an even dot, which is what a
+byte of four dots can be shifted to cheaply. `tools/ffdmd.py middle()` is the rule, and everything else is held to it.
+
+**A table computes no column.** It says what the line is, and this is done for it:
+
+| | who puts it there |
+|---|---|
+| the engine's lines (29): score, objectives, messages, attract's pages, the count, the letters | the video module, `ffdmd.inc fd_bigc` and `fd_smalld`: the blanks round a line are taken off, and what is left goes in the middle. A line in the table file begins at its first letter (`fftable.py text_line`), so a number has all the room there is |
+| a page of a table's own (86) | `align: "center"` in the page; `ffpages.py` places what never changes, `ffpages.inc` what has a figure |
+| the browser page | `FlipKit.middle` |
+
+`_` in one of the engine's lines is a blank that keeps its place: the letter that blinks, a space given in a name.
+
+**The frame** of a page with a score, on every table (`FFW_Y*` in `ffabi.inc`, `Y_*` in `ffdmd.py`, `FlipKit.FRAME`):
+
+| rows | |
+|---|---|
+| 1 to 7 | the score, or the letters. In small letters (the three best) rows 2 to 6 |
+| 9 | the rule, dots 2 to 61 |
+| 11 to 15, 17 to 21 | two lines of words |
+| 23 | a clock or a bar, one row, from dot 2 |
+
+A page composed otherwise has its own rows. It takes the rule sideways and nothing else.
+
+### 106.2 How it is drawn
+
+- **Small, an even number of letters:** a letter is a canvas byte, as before. **An odd number stands half a cell on:** a
+  byte is the last dot of one letter and the first two of the next, made of both and stored whole. It is drawn
+  when either has changed. When a line goes from even to odd or back, the cells it lay in are drawn too.
+- **Big:** pairs of letters are three bytes, from byte 0 for an odd number and from byte 2 for an even one, and come
+  out in the middle by whole letters. Nothing is shifted. When a score gains a figure and the pairs move, its rows are dark first:
+  six times in a game at most. **Ten characters, a score from 10,000,000 up, stand a dot and a half to the right**: their pairs
+  would begin half a byte in.
+- What a line last was says how it lay, so no state was added.
+- `fd_write`'s groups (48) are the frame's rows.
+- In `ffpages.inc` the runner could draw at any even dot already; it was told to stop at every fourth.
+
+### 106.3 What moved, and what did not
+
+- **Event Horizon:** every line. The skill shot's three lanes are seven rows high and were eight: the words stand on row 15 now,
+  and a dark row is wanted between. A tilt's message has a second line, BALL IS LOST, which the objective after it has;
+  TILT stood alone over an empty half. The seven clips are as they were: their words are in the middle, or beside a picture.
+- **640K:** the pages with a score have the frame, a card's page too. Kept: a program's load page, the bus, the memory, the processor,
+  the bug, PARITY CHECK and the best score. `EXTRA BALL`'s ball and +1 went four dots right: they were 16 and 23 from the sides.
+- **ESCAPEMENT:** the pages with a score have the frame; the work page, which has no rule, moved a row down whole. The pages of the
+  music box, seen cut at row 11 while a song is chosen (115), were centred sideways alone, and `eclips.py` refuses one whose first two lines go lower.
 
 ## 110. A table of another height
 

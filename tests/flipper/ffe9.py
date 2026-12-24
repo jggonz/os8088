@@ -86,9 +86,9 @@ T = ffe1.T
 A = T.A
 COLS = A["FFW_COLS"]
 # the canvas's rows in the bands the module writes whole (ffvdisp.inc ffv_dgs)
-BANDS = ((0, 7), (7, 8), (8, 9), (9, 10), (10, 15), (15, 16), (16, 21), (21, 22), (22, 24))
-BNAME = {0: "score", 2: "rule", 4: "line A", 6: "line B", 8: "bar"}
-PEND = {0: 1, 4: 2, 6: 4, 8: 8}                     # ffeng.asm [ffe_dpend], by band
+BANDS = ((0, 1), (1, 8), (8, 9), (9, 10), (10, 11), (11, 16), (16, 17), (17, 22), (22, 23), (23, 24))
+BNAME = {BANDS.index(v): k for k, v in ffdmd.BANDS.items()}
+PEND = {1: 1, 5: 2, 7: 4, 9: 8}                     # ffeng.asm [ffe_dpend], by band
 PTEXT = (b"     PAUSED     ", b"   P RESUMES    ")  # ffeng.asm ffe_ptext
 PAGE_CATCH = 5                                      # images the skill shot's page may be behind its own
                                                     # model (a blink is 1/6 s: 6, 5 and 4 images)
@@ -194,10 +194,8 @@ class Model:
         return bytes(out[:COLS]).decode("latin1")
 
     def words(self, s):
-        """-> (the score's ten, line A, line B, the bar's dots)."""
-        fig = commas(s["score"])[-A["FFW_LINE"]:]
-        left = (A["FFW_LINE"] - len(fig)) // 2
-        score = (" " * left + fig).ljust(A["FFW_LINE"])
+        """-> (the score, line A, line B, the clock's dots)."""
+        score = commas(s["score"])[-A["FFW_LINE"]:]
         if s["still"]:
             a, b = PTEXT[0].decode(), PTEXT[1].decode()
         elif self.page(s):
@@ -225,11 +223,7 @@ class Model:
         key = self.words(s)
         if key not in self.cache and key[0] == "skill":
             _, score, lane, lit, pull = key
-            dots = [[0] * 64 for _ in range(24)]
-            ffdmd.text_onto(dots, score, 0, 0, 3)
-            for x in range(2, 2 + A["FFW_BAR"]):
-                dots[8][x] = 1
-            ffdmd.small_onto(dots, "   PLUNGE FOR   ", 10, 3)
+            dots = ffdmd.page(score, "PLUNGE FOR")
             aim = 2 - ((pull - 1) >> 1) if pull else -2      # the cell aimed at; -1: the arrow
             for k in range(3):
                 cell = self.skill["hollow" if k != lane else "bright" if lit else "dim"]
@@ -247,14 +241,7 @@ class Model:
             self.cache[key] = ffdmd.pack([v for row in dots for v in row])
         if key not in self.cache:
             score, a, b, bar = key
-            dots = [[0] * 64 for _ in range(24)]
-            ffdmd.text_onto(dots, score, 0, 0, 3)
-            for x in range(2, 2 + A["FFW_BAR"]):
-                dots[8][x] = 1
-            ffdmd.small_onto(dots, a, 10, 3)
-            ffdmd.small_onto(dots, b, 16, 2)
-            for x in range(2, 2 + bar):
-                dots[22][x] = dots[23][x] = 3
+            dots = ffdmd.page(score, a, b, bar)
             if len(self.cache) > 4000:
                 self.cache.clear()
             self.cache[key] = ffdmd.pack([v for row in dots for v in row])

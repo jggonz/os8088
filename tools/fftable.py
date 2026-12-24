@@ -1779,7 +1779,7 @@ MESSAGES = {                                     # event: (flags, [(line, line) 
     "KICKBACK": (0, [("KICKBACK", "TARGETS RELIGHT")], None),
     "SAVED": (0, [("BALL SAVED", "SHOOT AGAIN")], None),
     "SERVE": (0, [("GET READY", "BALL {BALL}")], "launch"),
-    "TILT": (0, [("TILT", "")], "tilt"),
+    "TILT": (0, [("TILT", "BALL IS LOST")], "tilt"),
     "OVER": (0, [("GAME OVER", "{SCORE}")], None),
     # (the jackpot-class award. Argument 1 is the Gravity Shift hole's 10,000;
     # argument 2 is the Singularity's 100,000, which comes with
@@ -1798,7 +1798,8 @@ WARNING = ("DANGER", "ONE MORE TILTS")           # the engine's own: no event ha
 
 
 def text_line(t):
-    """A line of words -> FFW_COLS bytes, centred, each {FIGURE} its code."""
+    """A line of words -> FFW_COLS bytes, from the first, each {FIGURE} its code. The
+    module puts it in the middle, with the figures it then has (FLIPPER-SPEC 106)."""
     out, width, tail = bytearray(), 0, False
     for part in re.split(r"(\{\w+\})", t):
         if not part:
@@ -1814,8 +1815,6 @@ def text_line(t):
             width += len(part)
     n = A["FFW_COLS"]
     assert width <= n and len(out) <= n, t
-    left = (n - width) // 2
-    out = bytearray(b" " * left) + out
     return bytes(out) + b" " * (n - len(out))
 
 

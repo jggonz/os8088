@@ -139,9 +139,7 @@ def three(w):
 
 
 def canvas(score, page, hi):
-    """The display's dots for a page (FLIPPER-SPEC 29's layout)."""
-    fig = commas(score)[-A["FFW_LINE"]:]
-    left = (A["FFW_LINE"] - len(fig)) // 2
+    """The display's dots for a page (FLIPPER-SPEC 106)."""
     lines = []
     for t in (page["a"], page["b"]):
         raw = T.text_line(t)
@@ -152,13 +150,7 @@ def canvas(score, page, hi):
                 break
             out.append(ch)
         lines.append(bytes(out).decode())
-    dots = [[0] * 64 for _ in range(24)]
-    ffdmd.text_onto(dots, (" " * left + fig).ljust(A["FFW_LINE"]), 0, 0, 3)
-    for x in range(2, 2 + A["FFW_BAR"]):
-        dots[8][x] = 1
-    ffdmd.small_onto(dots, lines[0], 10, 3)
-    ffdmd.small_onto(dots, lines[1], 16, 2)
-    return ffdmd.pack([v for row in dots for v in row])
+    return ffdmd.pack([v for row in ffdmd.page(commas(score), *lines) for v in row])
 
 
 class Watch:

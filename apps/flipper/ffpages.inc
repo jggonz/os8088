@@ -416,7 +416,8 @@ ffg_draw:
     inc dx
     sub dl, al
     shr dl, 1
-    and dl, 0FCh                ; (centred, to a whole byte)
+    inc dx                      ; (in the middle, on the even dot of two as near:
+    and dl, 0FEh                ; FLIPPER-SPEC 106)
     jmp short .x
 .right:
     sub dl, al

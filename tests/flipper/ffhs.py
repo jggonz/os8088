@@ -40,7 +40,8 @@ import ffdmd               # noqa: E402
 
 T, A, B = ffe1.T, ffe1.T.A, ffe1.B
 OUT = B / "flipper" / "hs"
-W, L = A["FFW_COLS"], A["FFW_LINE"]
+W = A["FFW_COLS"]
+UNDER = 16 * ffdmd.Y_A          # the canvas from the words down
 OLDBEST = 5000
 
 
@@ -50,21 +51,7 @@ def commas(n):
 
 def canvas(big, a, b, top=None):
     """The display's 384 bytes: `big` in its line, or `top` in small letters there."""
-    d = [[0] * 64 for _ in range(24)]
-    if top is None:
-        ffdmd.text_onto(d, big.ljust(L), 0, 0, 3)
-    else:
-        ffdmd.small_onto(d, top.ljust(W), 1, 3)
-    for x in range(2, 2 + A["FFW_BAR"]):
-        d[8][x] = 1
-    ffdmd.small_onto(d, a.ljust(W), 10, 3)
-    ffdmd.small_onto(d, b.ljust(W), 16, 2)
-    return ffdmd.pack([v for row in d for v in row])
-
-
-def centred(n):
-    s = commas(n)
-    return " " * ((L - len(s)) // 2) + s
+    return ffdmd.pack([v for row in ffdmd.page(big, a, b, top=top) for v in row])
 
 
 def row(i, score, name):
@@ -209,7 +196,7 @@ def count(r, ball, last):
         wrem = rem
         if rem and n > 3:
             left = "BONUS %s X3" % commas(rem // 3).rjust(7)
-            words += r.layer()[160:] == canvas("", "  BALL %d OVER" % ball, left)[160:]
+            words += r.layer()[UNDER:] == canvas("", "BALL %d OVER" % ball, left)[UNDER:]
         r.frame(); n += 1
     r.say("%s: %d images, %d ticks of %s, from %s to %s, never back" % ("the last ball" if last else "ball %d" % ball, n, ticks - 1, commas(tot), commas(seen[0]), commas(seen[-1])),
           seen == sorted(seen) and seen[-1] == model and min(seen) <= model - tot + tot // 8 and 8 <= ticks - 1 <= 16, seen)
@@ -249,12 +236,12 @@ def engine_part(r):
     r.until(lambda: r.b("ffn_on") == 3, "the letters are asked for", 900)
     place = "1ST" + commas(score).rjust(W - 3)
     r.tap("ShiftRight"); r.tap("ShiftRight")
-    r.shows("C, the first letter, by two taps of a flipper", "  C - -", " ENTER INITIALS", place)
+    r.shows("C, the first letter, by two taps of a flipper", "C - -", "ENTER INITIALS", place)
     r.shot("entry")
     r.tap("Space")
     for _ in range(3):
         r.tap("ShiftLeft")
-    r.shows("9, the second, back round the ring", "  C 9 -", " ENTER INITIALS", place)
+    r.shows("9, the second, back round the ring", "C 9 -", "ENTER INITIALS", place)
     r.tap("ArrowDown")
     m.key("ShiftRight", down=True, up=False); r.frame(40); m.key("ShiftRight", down=False, up=True); r.frame(2)
     got = r.hs()[0][1]
@@ -263,14 +250,14 @@ def engine_part(r):
     r.say("the third taken ends it", r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"], r.b("ffn_on"))
     who = got
     if eh:
-        r.shows("GAME OVER again, and the score in its big letters", centred(score), "   GAME OVER", " " * ((W - len(commas(score))) // 2) + commas(score))
+        r.shows("GAME OVER again, and the score in its big letters", commas(score), "GAME OVER", commas(score))
     # --- typed, with letters that are keys in a game
     r.begin()
     r.lose(ffs_ball=3, ffs_score=top + 15000)
     r.until(lambda: r.b("ffn_on") == 3, "asked again", 900)
     r.frame(200)
     r.say("left alone for longer than attract waits, the name is still asked for", r.b("ffn_on") == 3 and not r.b("ffe_attr"), r.b("ffe_attr"))
-    r.shows("the last name stands ready", "  %s %s %s" % tuple(who), " ENTER INITIALS", "1ST" + commas(r.d("ffs_score")).rjust(W - 3))
+    r.shows("the last name stands ready", "%s %s %s" % tuple(who), "ENTER INITIALS", "1ST" + commas(r.d("ffs_score")).rjust(W - 3))
     for k in ("KeyF", "KeyX", "Backspace", "KeyH", "KeyP"):
         r.tap(k)
     r.say("F, X, Backspace, H, P typed are FHP: no key left, helped or paused", r.hs()[0][1] == "FHP" and r.b("ffn_on") == 3 and not r.b("ffe_set") & A["FFS_STILL"], r.hs())

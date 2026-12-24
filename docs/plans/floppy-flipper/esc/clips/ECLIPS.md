@@ -155,7 +155,7 @@ lengths are section 6's.
 `escenes.json` has them as data, in the form of `../../k640/clips/kscenes.json`;
 `escenes.png` is every page with example figures, `mono-escenes.png` the same on a
 one-bit card, `page-*.gif` the ones that move. `eclips.py` packs them with
-`tools/ffpages.py` as it stands (**4,873 bytes**; nothing is asked of `ffpages.inc`
+`tools/ffpages.py` as it stands (**4,865 bytes**; nothing is asked of `ffpages.inc`
 that it has not) and holds that file's own decoder to these pictures, both halves of the
 blink and three sets of figures.
 

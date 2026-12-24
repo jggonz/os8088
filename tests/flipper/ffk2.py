@@ -1014,16 +1014,9 @@ def displays(card, secs=None):
         said = []
 
         def lines(what, at):
-            dots = [[0] * 64 for _ in range(24)]
             text = m.read(g.eat(at), 32).decode()
-            score = "{:,}".format(g.word(g.eat("ffs_score")) + (g.word(g.eat("ffs_score") + 2) << 16)).center(10)
-            pad = 10 - len(score.strip())
-            ffdmd.text_onto(dots, " " * (pad // 2) + score.strip() + " " * (pad - pad // 2), 0, 0, 3)
-            ffdmd.small_onto(dots, text[:16], 10, 3)
-            ffdmd.small_onto(dots, text[16:], 16, 2)
-            for x in range(2, 62):
-                dots[8][x] = 1
-            want = ffdmd.pack([v for r in dots for v in r])
+            score = "{:,}".format(g.word(g.eat("ffs_score")) + (g.word(g.eat("ffs_score") + 2) << 16))
+            want = ffdmd.pack([v for r in ffdmd.page(score, text[:16], text[16:]) for v in r])
             stands(what, lambda _: m.read(bss, 384) == want)
 
         def stands(what, cond):

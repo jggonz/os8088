@@ -435,7 +435,7 @@ ffe_dline1:
     sub word [ffe_dleft], FFE_DLINEC
     test al, 1
     jz .d1
-    and byte [ffe_dpend], ~1    ; the score, centred in its ten
+    and byte [ffe_dpend], ~1    ; the score
     call ffn_big                ; (or what stands in its place: 95)
     jc .dno
     call ffn_score
@@ -445,23 +445,18 @@ ffe_dline1:
     push ds
     pop es
     mov di, ffe_dline
-    mov bx, FFW_LINE
-    cmp cx, bx
-    jbe .f1
-    add si, cx                  ; (over 9,999,999: its last ten)
-    sub si, bx
-    mov cx, bx
-.f1:
+    mov bx, FFW_COLS            ; (the module puts it in the middle: 106)
     sub bx, cx
-    mov dx, bx
-    shr dx, 1                   ; DX = blanks before, BX - DX after
-    sub bx, dx
-    xchg cx, dx
-    mov al, ' '
-    rep stosb
-    mov cx, dx
+    cmp cx, FFW_LINE
+    jbe .f1
+    add si, cx                  ; (over 99,999,999: its last ten)
+    mov cl, FFW_LINE
+    sub si, cx
+    mov bl, FFW_COLS - FFW_LINE
+.f1:
     rep movsb
     mov cx, bx
+    mov al, ' '
     rep stosb
     mov ax, 0300h
     call ffe_dsend

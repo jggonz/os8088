@@ -10,7 +10,7 @@
  */
 (function (root) {
   "use strict";
-  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw, rules} = root.FlipKit;
+  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, middle, FRAME, lampShow, helpPages, helpKeys, helpDraw, rules} = root.FlipKit;
   const {ST_PLAY, ST_HOLE, ST_WORM, ST_DRAINED, ST_OVER, K_LEFT, K_RIGHT, K_PLUNGE} = FF;
   const RATE = 140, IMAGE = 35;                    // the model's steps a second; the VGA game's images a second
   const BLINK = 23;                                // a lamp's half blink, in steps: the engine's, for the wanted shot's lamps and the hole's ring alike
@@ -222,17 +222,17 @@
       if (this.show && !this.showWords()) { this.board.three(d.d); return; }
       if (this.board.draw(d.d)) return;
       d.clear();
-      const put = (s, y, v) => { s = this.fill(s); if (s.length > 16) (this.wide || (this.wide = {}))[s] = 1; d.text(F3, s, 4 * Math.floor((16 - s.length) / 2), y, v); };
+      const put = (s, y, v) => { s = this.fill(s); if (s.length > 16) (this.wide || (this.wide = {}))[s] = 1; d.text(F3, s, middle(s.length, 4), y, v); };
       this.board.score(d.d, S.score);
-      d.box(2, 8, 60, 1, 1);
+      d.box(2, FRAME.rule, 60, 1, 1);
       if (!this.show && this.skill()) return this.drawSkill(d, put);
       const W2 = this.D.words, l = this.show ? this.showWords() : this.msg ? this.msg.l : W2.objectives[this.turn < 4 ? this.objective() : "status"];
-      put(l[0], 10, 3); put(l[1], 16, 2);
-      if (S.mode_t && !this.show) d.box(2, 22, Math.min(60, 3 * this.secs()), 2, 3);
+      put(l[0], FRAME.a, 3); put(l[1], FRAME.b, 2);
+      if (S.mode_t && !this.show) d.box(2, FRAME.clock, Math.min(60, 3 * this.secs()), 1, 3);
     }
     drawSkill(d, put) {                            // PLUNGE FOR, and the three top lanes; the wanted one is filled, and beats with its lamp
       const S = this.S, A = this.D.words.skill, pull = this.pulled(), aim = pull ? 2 - (pull - 1 >> 1) : -2;
-      put("PLUNGE FOR", 10, 3);
+      put("PLUNGE FOR", FRAME.a, 3);
       for (let k = 0; k < 3; k++) {
         const it = k === S.skill_lane;
         d.pic(A[it ? (Math.floor(S.t / BLINK) & 1 ? "bright" : "dim") : "hollow"], 8 + 16 * k, 16);

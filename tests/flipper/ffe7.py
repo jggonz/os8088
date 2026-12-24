@@ -698,7 +698,7 @@ def clips(card):
     return not bad
 
 
-GROUPS = ((0, 7), (10, 15), (16, 21), (22, 24))     # ffvdisp.inc ffv_dgs / ffv_dge
+GROUPS = ((1, 8), (11, 16), (17, 22), (23, 24))     # ffvdisp.inc ffv_dgs / ffv_dge
 
 
 def words(card):
@@ -736,10 +736,9 @@ def words(card):
                 nd, pend = m.read(g.vat("fd_nd"), 1)[0], R.b("ffe_dpend")
                 canvas = m.read(bss, 384)
                 shad = m.read(g.vat("ffv_dshad"), 12 + 2 * A["FFW_COLS"])
-                dots = [[0] * 64 for _ in range(24)]
-                ffdmd.text_onto(dots, shad[:10].decode("ascii", "replace"), 0, 0, 3)
-                ffdmd.small_onto(dots, shad[12:28].decode("ascii", "replace"), 10, 3)
-                if shad[28:44] == b"\xff" * 16:
+                skill = shad[28:44] == b"\xff" * 16
+                dots = ffdmd.page(*(shad[a:b].decode("ascii", "replace") for a, b in ((0, 10), (12, 28), (28, 28 if skill else 44))))
+                if skill:
                     # THE SKILL SHOT'S PAGE is up (the ball lies on the plunger;
                     # FLIPPER-SPEC 61): line 2's words are forgotten and its rows
                     # are the page's picture - the wanted lane's cell by the lamps'
@@ -747,10 +746,8 @@ def words(card):
                     art_, lane, lit = T.skill_art(), R.w("ffs_skill_lane"), R.b("ffe_bk")
                     for k_ in range(3):
                         cell = art_["hollow" if k_ != lane else "bright" if lit else "dim"]
-                        for r_ in range(5):
+                        for r_ in range(8):
                             dots[16 + r_][8 + 16 * k_:24 + 16 * k_] = [int(c) for c in cell[r_]]
-                else:
-                    ffdmd.small_onto(dots, shad[28:44].decode("ascii", "replace"), 16, 2)
                 want = ffdmd.pack([v for row in dots for v in row])
                 rows = [r for a, b in GROUPS[:3] for r in range(a, b)]
                 badc = [r for r in rows if canvas[16 * r:16 * r + 16] != want[16 * r:16 * r + 16]]

@@ -519,18 +519,23 @@ ffn_big:
     ret
 .let:
     mov di, ffe_dline
-    mov cx, FFW_LINE / 2
+    mov cx, FFW_COLS / 2
     mov ax, '  '
     rep stosw
     mov si, [ffn_name]
-    mov di, ffe_dline + 2
+    mov di, ffe_dline           ; (the module puts them in the middle: 106)
 .l:
     lodsb
     cmp cl, [ffn_pos]
-    jb .put                     ; (given)
+    jb .kept                    ; (given)
     ja .dash
     test byte [ffe_dsig + 2], 8 ; the one being chosen: it, and nothing, by turns
-    jz .next
+    jnz .dash
+    mov al, ' '
+.kept:
+    cmp al, ' '
+    jne .put
+    mov al, '_'                 ; (no dots, and its place kept)
 .dash:
     cmp al, ' '
     jne .put
@@ -586,7 +591,7 @@ ffn_big:
     pop es
     push dx
     mov dh, dl
-    inc dh
+    add dh, FFW_YTOP
     mov cx, 1
     mov si, ffe_dline
     mov al, 5

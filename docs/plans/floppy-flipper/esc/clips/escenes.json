@@ -65,20 +65,20 @@
    ]},
   {"name": "hold", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the shaft (on a first ball, the fourth of the turns)", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": 2, "PULL": 22}, "note": "PULL is how far the shaft is wound, 0 to 60.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "HOLD + RELEASE", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "BALL {BALL} OF 3", "level": 2, "align": "center"},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "PULL", "max": 60, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "HOLD + RELEASE", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "BALL {BALL} OF 3", "level": 2, "align": "center"},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "PULL", "max": 60, "level": 3, "ground": 1}
    ]},
   {"name": "stand", "group": "the night's work", "display": "lower", "when": "play, and nothing to say: the lower display's own", "until": "a message, or MIDNIGHT", "example": {"SCORE": "268,150", "JOB": "CATCH THE MICE", "BALL": 2, "DID": 1, "NEED": 3, "HOUR": 9, "WORK": 32}, "note": "Score, ball, job, how much of it is done, the hour; the bar is the whole night's work, WORK of 60.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 9, "s": "{JOB}", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "BALL {BALL}", "level": 2},
-    {"op": "text", "font": "3x5", "x": 28, "y": 16, "s": "{DID}/{NEED}", "level": 3},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{HOUR}:00", "level": 2, "align": "right"},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "WORK", "max": 60, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{JOB}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "BALL {BALL}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 17, "s": "{DID}/{NEED}", "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{HOUR}:00", "level": 2, "align": "right"},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "WORK", "max": 60, "level": 3, "ground": 1}
    ]},
   {"name": "job1", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 2, "NEED": 4}, "note": "The job she asks for pays 20,000, any other 10,000.",
    "elements": [
@@ -216,12 +216,12 @@
    ]},
   {"name": "playing", "group": "the music box", "display": "either", "when": "SONG(i), for its 30 s: it takes turns with `stand`, 3 s and 3 s", "until": "SONGEND", "example": {"SCORE": "301,900", "SONG": "MOUNTAIN KING", "SECS": 21}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{SONG}", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "ALL X2", "level": 2},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{SECS}", "level": 3, "align": "right"},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 30, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{SONG}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "ALL X2", "level": 2},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{SECS}", "level": 3, "align": "right"},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 30, "level": 3, "ground": 1}
    ]},
   {"name": "rail1", "group": "the rail", "display": "lower", "when": "LEVER(0): the rail is set", "until": "2 s", "example": {}, "note": "The three lamps of the instrument beside the lower display.",
    "elements": [
@@ -338,13 +338,13 @@
    ]},
   {"name": "strike", "group": "midnight", "display": "either", "when": "from then: the objective. Every STROKE(n) lights a cell", "until": "RUNS or MISSED", "example": {"SCORE": "702,900", "SECS": 27, "STROKES": 7, "TIME": 36}, "note": "Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "HIT ANY LIGHT", "level": 3, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "HIT ANY LIGHT", "level": 2, "blink": "off"},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{SECS}", "level": 3, "align": "right"},
-    {"op": "bar", "x": 2, "y": 16, "w": 60, "h": 4, "value": "STROKES", "max": 12, "level": 3, "ground": 1, "seg": [4, 1]},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "TIME", "max": 60, "level": 2, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "HIT ANY LIGHT", "level": 3, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "HIT ANY LIGHT", "level": 2, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{SECS}", "level": 3, "align": "right"},
+    {"op": "bar", "x": 2, "y": 17, "w": 60, "h": 4, "value": "STROKES", "max": 12, "level": 3, "ground": 1, "seg": [4, 1]},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "TIME", "max": 60, "level": 2, "ground": 1}
    ]},
   {"name": "up", "group": "midnight", "display": "either", "when": "RUNS, as the `runs` clip ends", "until": "3 s", "example": {"NIGHT": 2}, "note": "",
    "elements": [
@@ -381,10 +381,10 @@
    ]},
   {"name": "saved", "group": "the catch", "display": "lower", "when": "SAVED: lost down the middle with the save on", "until": "2.5 s, then `hold`", "example": {"SCORE": "14,900"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "BALL SAVED", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "HOLD + RELEASE", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BALL SAVED", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "HOLD + RELEASE", "level": 2, "align": "center"}
    ]},
   {"name": "warn", "group": "a ball ends", "display": "either", "when": "TILTWARN", "until": "1.5 s", "example": {}, "note": "",
    "elements": [
@@ -404,7 +404,7 @@
     {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
     {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "GAME OVER", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "NIGHT {NIGHT}, {HOUR}:00", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "NIGHT {NIGHT}, {HOUR}:00", "level": 2, "align": "center"}
    ]},
   {"name": "high", "group": "the end", "display": "lower", "when": "GAMEOVER, by turns with `over`", "until": "a key", "example": {"HIGH": "880,880"}, "note": "",
    "elements": [

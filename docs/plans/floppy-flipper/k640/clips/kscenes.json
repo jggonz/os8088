@@ -22,13 +22,13 @@
  "pages": [
   {"name": "anykey", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the keyboard", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": "2", "BALLS": "3"}, "note": "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "sprite", "name": "key", "x": 26, "y": 8, "blink": "on"},
-    {"op": "sprite", "name": "keydown", "x": 26, "y": 8, "blink": "off"},
-    {"op": "text", "font": "3x5", "x": 4, "y": 10, "s": "PRESS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 28, "y": 10, "s": "ANY", "level": 3, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 28, "y": 10, "s": "ANY", "level": 0, "blink": "off"},
-    {"op": "text", "font": "3x5", "x": 44, "y": 10, "s": "KEY", "level": 3},
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "sprite", "name": "key", "x": 26, "y": 9, "blink": "on"},
+    {"op": "sprite", "name": "keydown", "x": 26, "y": 9, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 11, "s": "PRESS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 28, "y": 11, "s": "ANY", "level": 3, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 28, "y": 11, "s": "ANY", "level": 0, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": 44, "y": 11, "s": "KEY", "level": 3},
     {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "BALL {BALL} OF {BALLS}", "level": 2, "align": "center"}
    ]},
   {"name": "onbus", "group": "waiting", "display": "upper", "when": "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "until": "OFFBUS", "example": {"BALLX": 31, "LIT": 0, "LEVELS": [1, 1, 0, 0, 0]}, "note": "The ball's column is 5 + 13 * (x - 24) / 32 for the ball's world x, 24 to 152: the slots are at 32 apart on the table and 13 here. The lit slot is the only one ever filled, in both halves of the blink. On the last of the four turns the words are LAST STOP, at column 14.",
@@ -47,171 +47,171 @@
    ]},
   {"name": "video1", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 1", "until": "3 s", "example": {}, "note": "On a CGA the first line is CYAN AND MAGENTA; on a Hercules, MORE LIGHT.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "VIDEO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "VIDEO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "FOUR COLORS", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "2 MORE CARDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "2 MORE CARDS", "level": 2, "align": "center"}
    ]},
   {"name": "video2", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 2", "until": "3 s", "example": {}, "note": "On a CGA the first line is GREEN AND RED; on a Hercules, MORE STILL.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "VIDEO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "VIDEO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SIXTEEN COLORS", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "1 MORE CARD", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "1 MORE CARD", "level": 2, "align": "center"}
    ]},
   {"name": "video3", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 3", "until": "3 s", "example": {}, "note": "On a CGA the first line is CYAN RED WHITE; on a Hercules, ALL THE LIGHT.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "VIDEO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "VIDEO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "256 COLORS", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "VIDEO IS FULL", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "VIDEO IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "sound1", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 1", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "SOUND", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "SOUND", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "THREE VOICES", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SPEAKER KICKS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "SPEAKER KICKS", "level": 2, "align": "center"}
    ]},
   {"name": "sound2", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "SOUND", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "SOUND", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "FM SYNTHESIS", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "1 MORE CARD", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "1 MORE CARD", "level": 2, "align": "center"}
    ]},
   {"name": "sound3", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 3", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "SOUND", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "SOUND", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "16-BIT STEREO", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SOUND IS FULL", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "SOUND IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "memory1", "group": "a card", "display": "upper", "when": "CARD(2), the slot now at 1", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "MEMORY", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "MEMORY", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BONUS X2", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "AT BALL'S END", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "AT BALL'S END", "level": 2, "align": "center"}
    ]},
   {"name": "memory2", "group": "a card", "display": "upper", "when": "CARD(2), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "MEMORY", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "MEMORY", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BONUS X3", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "AT BALL'S END", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "AT BALL'S END", "level": 2, "align": "center"}
    ]},
   {"name": "memory3", "group": "a card", "display": "upper", "when": "CARD(2), the slot now at 3", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "MEMORY", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "MEMORY", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BONUS X4", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "MEMORY IS FULL", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "MEMORY IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "disk1", "group": "a card", "display": "upper", "when": "CARD(3), the slot now at 1", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "DISK", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "DISK", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "DRIVE A IS OPEN", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SHOOT IT", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "SHOOT IT", "level": 2, "align": "center"}
    ]},
   {"name": "disk2", "group": "a card", "display": "upper", "when": "CARD(3), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "DISK", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "DISK", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "DISKS SCORE X2", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SHOOT DRIVE A", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "SHOOT DRIVE A", "level": 2, "align": "center"}
    ]},
   {"name": "disk3", "group": "a card", "display": "upper", "when": "CARD(3), the slot now at 3", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "DISK", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "DISK", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "DRIVE ALWAYS LIT", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "DISK IS FULL", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "DISK IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "turbo1", "group": "a card", "display": "upper", "when": "CARD(4), the slot now at 1", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "TURBO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "TURBO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SPACE FOR TURBO", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 12 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "RUNS 12 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "turbo2", "group": "a card", "display": "upper", "when": "CARD(4), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "TURBO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "TURBO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 1},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "MORE COOLING", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 16 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "RUNS 16 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "turbo3", "group": "a card", "display": "upper", "when": "CARD(4), the slot now at 3", "until": "3 s", "example": {}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "TURBO", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "TURBO", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3, "blink": "on"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "MORE COOLING", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 20 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "RUNS 20 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "cardfull", "group": "a card", "display": "upper", "when": "CARDFULL(i)", "until": "2 s", "example": {"CARD": "SOUND", "POINTS": "5,000"}, "note": "Not while a program or BOOT runs, whose page it would cover: the slot's lamps and the sound say it then. Nor `needparts`.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "{CARD}", "level": 3},
-    {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "{CARD}", "level": 3},
+    {"op": "box", "x": 44, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 51, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 58, "y": 2, "w": 6, "h": 5, "level": 3},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{CARD} OK", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "{POINTS}", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{POINTS}", "level": 2, "align": "center"}
    ]},
   {"name": "needparts", "group": "a card", "display": "upper", "when": "NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7", "until": "2 s", "example": {"SCORE": "51,700", "CARD": "MEMORY", "N": 2, "S": "S"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{CARD} CARD", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "NEEDS {N} PART{S}", "level": 2, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "NEEDS {N} PART{S}", "level": 1, "align": "center", "blink": "off"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{CARD} CARD", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "NEEDS {N} PART{S}", "level": 2, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "NEEDS {N} PART{S}", "level": 1, "align": "center", "blink": "off"}
    ]},
   {"name": "load1", "group": "a program starts", "display": "lower", "when": "PROGRAM(1), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -223,12 +223,12 @@
    ]},
   {"name": "run1", "group": "a program runs", "display": "either", "when": "from PROGRAM(1)'s page until PROGEND", "until": "PROGEND", "example": {"SCORE": "268,150", "SECS": 21, "SLOTS": 2}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "A>DEBUG", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "CATCH THE BUG", "level": 2},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "A>DEBUG", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "CATCH THE BUG", "level": 2},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
   {"name": "load2", "group": "a program starts", "display": "lower", "when": "PROGRAM(2), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -240,12 +240,12 @@
    ]},
   {"name": "run2", "group": "a program runs", "display": "either", "when": "from PROGRAM(2)'s page until PROGEND", "until": "PROGEND", "example": {"SCORE": "268,150", "SECS": 17, "SLOTS": 2}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "A>MEMTEST", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "HIT THE CHIPS", "level": 2},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "A>MEMTEST", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "HIT THE CHIPS", "level": 2},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
   {"name": "load3", "group": "a program starts", "display": "lower", "when": "PROGRAM(3), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -257,12 +257,12 @@
    ]},
   {"name": "run3", "group": "a program runs", "display": "either", "when": "from PROGRAM(3)'s page until PROGEND", "until": "PROGEND", "example": {"SCORE": "268,150", "SECS": 12, "SLOTS": 2}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "A>BENCHMARK", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "HIT THE CPU HARD", "level": 2},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "A>BENCHMARK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "HIT THE CPU HARD", "level": 2},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
   {"name": "load4", "group": "a program starts", "display": "lower", "when": "PROGRAM(4), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -274,13 +274,13 @@
    ]},
   {"name": "run4", "group": "a program runs", "display": "either", "when": "from PROGRAM(4)'s page until PROGEND", "until": "PROGEND", "example": {"SCORE": "268,150", "SECS": 8, "SLOTS": 2}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "A>RECALC", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "ANY 3 SLOTS", "level": 2},
-    {"op": "bar", "x": 50, "y": 16, "w": 11, "h": 5, "value": "SLOTS", "max": 3, "level": 3, "ground": 1, "seg": [3, 1]},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "A>RECALC", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "ANY 3 SLOTS", "level": 2},
+    {"op": "bar", "x": 50, "y": 17, "w": 11, "h": 5, "value": "SLOTS", "max": 3, "level": 3, "ground": 1, "seg": [3, 1]},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
   {"name": "load5", "group": "a program starts", "display": "lower", "when": "PROGRAM(5), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -292,46 +292,46 @@
    ]},
   {"name": "run5", "group": "a program runs", "display": "either", "when": "from PROGRAM(5)'s page until PROGEND", "until": "PROGEND", "example": {"SCORE": "268,150", "SECS": 4, "SLOTS": 2}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "A>SAVER", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "TOUCH ANYTHING", "level": 2},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "A>SAVER", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "TOUCH ANYTHING", "level": 2},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
   {"name": "total", "group": "a program runs", "display": "either", "when": "RECALC: the third slot, its 30,000", "until": "2 s", "example": {"SCORE": "318,150", "POINTS": "35,000"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "RECALC TOTAL", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{POINTS}", "level": 3, "align": "center", "blink": "on"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "RECALC TOTAL", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{POINTS}", "level": 3, "align": "center", "blink": "on"}
    ]},
   {"name": "progend", "group": "a program runs", "display": "either", "when": "PROGEND", "until": "2 s", "example": {"SCORE": "318,150", "PROGRAM": "MEMTEST", "POINTS": "38,000"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "A>{PROGRAM}", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{POINTS}", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "A>{PROGRAM}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{POINTS}", "level": 2, "align": "center"}
    ]},
   {"name": "sysdisk", "group": "the boot", "display": "either", "when": "PROGEND with all five run and VIDEO at 3, and then as the objective", "until": "DISK", "example": {"SCORE": "702,900"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "sprite", "name": "disk", "x": 1, "y": 11},
     {"op": "text", "font": "3x5", "x": 16, "y": 11, "s": "SYSTEM DISK", "level": 3, "blink": "on"},
     {"op": "text", "font": "3x5", "x": 16, "y": 18, "s": "SHOOT DRIVE", "level": 2}
    ]},
   {"name": "bootrun", "group": "the boot", "display": "either", "when": "from the `boot` clip's end, 40 s", "until": "PROGEND", "example": {"SCORE": "1,944,000", "SECS": 23, "KB": 832, "PAST": 192}, "note": "The bar is the memory's, not the clock's: 640K is the post at column 45 and it is past it. KB climbs with every shot from 640 toward 1024, and PAST is KB less 640.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "OS8088 IS UP", "level": 3},
-    {"op": "text", "font": "3x5", "x": 56, "y": 10, "s": "{SECS}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "ALL X10", "level": 2},
-    {"op": "text", "font": "3x5", "x": 63, "y": 16, "s": "{KB}K", "level": 3, "align": "right"},
-    {"op": "bar", "x": 2, "y": 22, "w": 42, "h": 2, "value": "KB", "max": 640, "level": 2, "ground": 1},
-    {"op": "box", "x": 45, "y": 21, "w": 1, "h": 3, "level": 3},
-    {"op": "bar", "x": 47, "y": 22, "w": 17, "h": 2, "value": "PAST", "max": 384, "level": 3, "ground": 0}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "OS8088 IS UP", "level": 3},
+    {"op": "text", "font": "3x5", "x": 56, "y": 11, "s": "{SECS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "ALL X10", "level": 2},
+    {"op": "text", "font": "3x5", "x": 63, "y": 17, "s": "{KB}K", "level": 3, "align": "right"},
+    {"op": "bar", "x": 2, "y": 23, "w": 42, "h": 1, "value": "KB", "max": 640, "level": 2, "ground": 1},
+    {"op": "box", "x": 45, "y": 22, "w": 1, "h": 2, "level": 3},
+    {"op": "bar", "x": 47, "y": 23, "w": 17, "h": 1, "value": "PAST", "max": 384, "level": 3, "ground": 0}
    ]},
   {"name": "memory", "group": "memory", "display": "either", "when": "CHIP(i)", "until": "2 s after the last chip", "example": {"KB": 448, "LEFT": 12, "NEXT": 4, "CHIPS": 28}, "note": "The bank is the one in `post`: its first two rows are the board's. A chip knocked out lights the next cell, not its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.",
    "elements": [
@@ -343,19 +343,19 @@
    ]},
   {"name": "turbo", "group": "heat", "display": "either", "when": "TURBOON; it takes turns with the objective while Turbo is on, and stays from 75", "until": "TURBOOFF", "example": {"SCORE": "401,300", "HEAT": 60}, "note": "Eleven cells. From 80 the word is HOT! and blinks.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "TURBO  ALL X2", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "HEAT", "level": 2},
-    {"op": "bar", "x": 19, "y": 16, "w": 43, "h": 7, "value": "HEAT", "max": 100, "level": 3, "ground": 1, "seg": [3, 1]}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "TURBO  ALL X2", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 18, "s": "HEAT", "level": 2},
+    {"op": "bar", "x": 19, "y": 17, "w": 43, "h": 7, "value": "HEAT", "max": 100, "level": 3, "ground": 1, "seg": [3, 1]}
    ]},
   {"name": "hot", "group": "heat", "display": "either", "when": "HOT: it has tripped out; after 3 s it takes turns with the objective", "until": "the bar is empty", "example": {"SCORE": "433,800", "HEAT": 88}, "note": "Every shot pays a quarter until the bar is empty.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "OVERHEATED", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "QUARTER SCORES", "level": 2, "align": "center"},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "HEAT", "max": 100, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "OVERHEATED", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "QUARTER SCORES", "level": 2, "align": "center"},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "HEAT", "max": 100, "level": 3, "ground": 1}
    ]},
   {"name": "pc", "group": "a hit", "display": "either", "when": "PCHIT, PC(k)", "until": "1.5 s", "example": {"OP": "JMP", "POINTS": "10,000", "STEP": 3}, "note": "The five steps as the shaft has them, NOP at the foot. Those up to the one reached are bright.",
    "elements": [
@@ -382,73 +382,73 @@
    ]},
   {"name": "switch", "group": "a hit", "display": "lower", "when": "SWITCH", "until": "2 s", "example": {"SCORE": "96,200"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "BIG RED SWITCH", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "BACK ON", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BIG RED SWITCH", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "BACK ON", "level": 2, "align": "center"}
    ]},
   {"name": "shut", "group": "a hit", "display": "lower", "when": "DRIVESHUT", "until": "1.5 s", "example": {"SCORE": "22,100"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "DRIVE NOT READY", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "FIT A DISK CARD", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "DRIVE NOT READY", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "FIT A DISK CARD", "level": 2, "align": "center"}
    ]},
   {"name": "next", "group": "waiting", "display": "either", "when": "play with no program on: the objective", "until": "a message or a program", "example": {"SCORE": "51,700", "CARD": "MEMORY"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "FILL THE SLOT", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{CARD}", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "FILL THE SLOT", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "{CARD}", "level": 2, "align": "center"}
    ]},
   {"name": "drivelit", "group": "waiting", "display": "either", "when": "no program on, the drive open and lit: the objective, by turns with `next` (alone when no card can be bought)", "until": "DISK", "example": {"SCORE": "51,700", "PROGRAM": "BENCHMARK"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "SHOOT DRIVE A", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "RUN {PROGRAM}", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SHOOT DRIVE A", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "RUN {PROGRAM}", "level": 2, "align": "center"}
    ]},
   {"name": "findparts", "group": "waiting", "display": "either", "when": "no program on, no card can be bought and the drive is not lit: the objective", "until": "a part", "example": {"SCORE": "51,700"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "EARN PARTS", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "BUG CHIPS CPU", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "EARN PARTS", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "BUG CHIPS CPU", "level": 2, "align": "center"}
    ]},
   {"name": "status", "group": "waiting", "display": "either", "when": "takes turns with the objective, 4 s and 2 s", "until": "", "example": {"SCORE": "51,700", "BALL": 2, "KB": 352, "HIGH": "640,000"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "BALL {BALL}", "level": 3},
-    {"op": "text", "font": "3x5", "x": 63, "y": 10, "s": "{KB}K", "level": 3, "align": "right"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "HIGH {HIGH}", "level": 2}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "BALL {BALL}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 63, "y": 11, "s": "{KB}K", "level": 3, "align": "right"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "HIGH {HIGH}", "level": 2}
    ]},
   {"name": "hltlit", "group": "extra ball", "display": "either", "when": "MEMFULL, the first of a game, after its clip", "until": "3 s", "example": {"SCORE": "355,000"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "HLT IS LIT", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "FOR EXTRA BALL", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "HLT IS LIT", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "FOR EXTRA BALL", "level": 2, "align": "center"}
    ]},
   {"name": "extra", "group": "extra ball", "display": "either", "when": "EXTRA, after the `halt` clip", "until": "3 s", "example": {}, "note": "",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "EXTRA BALL", "level": 3, "align": "center"},
-    {"op": "sprite", "name": "ball9", "x": 16, "y": 12},
-    {"op": "text", "font": "5x7", "x": 30, "y": 13, "s": "+1", "level": 3}
+    {"op": "sprite", "name": "ball9", "x": 20, "y": 12},
+    {"op": "text", "font": "5x7", "x": 34, "y": 13, "s": "+1", "level": 3}
    ]},
   {"name": "saved", "group": "a ball ends", "display": "lower", "when": "SAVED", "until": "2.5 s", "example": {"SCORE": "14,900"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "BALL SAVED", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "PRESS ANY KEY", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "BALL SAVED", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "PRESS ANY KEY", "level": 2, "align": "center"}
    ]},
   {"name": "warn", "group": "a ball ends", "display": "either", "when": "TILTWARN", "until": "1.5 s", "example": {"SCORE": "70,300"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "DANGER", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "ONE MORE TILTS", "level": 2, "align": "center"}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "DANGER", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "ONE MORE TILTS", "level": 2, "align": "center"}
    ]},
   {"name": "parityp", "group": "a ball ends", "display": "lower", "when": "TILT, once its clip has played", "until": "BALLEND", "example": {"BALL": 2}, "note": "No score and no rule: a machine that has stopped shows its message and a cursor.",
    "elements": [
@@ -458,20 +458,20 @@
    ]},
   {"name": "bonus", "group": "a ball ends", "display": "lower", "when": "BALLEND", "until": "2.5 s, or a key", "example": {"TOTAL": "57,600", "KB": 192, "MULT": 3, "BALL": 2}, "note": "TOTAL counts up a KB at a time as the bar empties into it, a second and a half in all, then goes to the score.",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{TOTAL}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{KB}K AT 100", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "MEMORY CARD X{MULT}", "level": 2, "align": "center"},
-    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "KB", "max": 384, "level": 3, "ground": 1}
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{TOTAL}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{KB}K AT 100", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "MEMORY CARD X{MULT}", "level": 2, "align": "center"},
+    {"op": "bar", "x": 2, "y": 23, "w": 60, "h": 1, "value": "KB", "max": 384, "level": 3, "ground": 1}
    ]},
   {"name": "over", "group": "the end", "display": "lower", "when": "GAMEOVER, after its clip", "until": "a key, 6 s, then `high` by turns", "example": {"SCORE": "318,150"}, "note": "",
    "elements": [
-    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
-    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "GAME OVER", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "PRESS ANY KEY", "level": 2, "align": "center", "blink": "on"}
+    {"op": "text", "font": "3x5", "x": null, "y": 17, "s": "PRESS ANY KEY", "level": 2, "align": "center", "blink": "on"}
    ]},
-  {"name": "high", "group": "the end", "display": "lower", "when": "GAMEOVER, by turns with `over`", "until": "a key", "example": {"HIGH": "640,000"}, "note": "The last line is there when the best is the one the table came with: 640,000.",
+  {"name": "high", "group": "the end", "display": "lower", "when": "GAMEOVER, by turns with `over`", "until": "a key", "example": {"HIGH": "640,000"}, "note": "The last line is there when the best is 640,000 or more.",
    "elements": [
     {"op": "text", "font": "3x5", "x": null, "y": 1, "s": "BEST SCORE", "level": 2, "align": "center"},
     {"op": "text", "font": "5x7", "x": null, "y": 9, "s": "{HIGH}", "level": 3, "align": "center"},
