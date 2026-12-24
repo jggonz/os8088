@@ -37,6 +37,7 @@ THE BLOB (offsets from its first byte, little-endian):
       9 (no y)      word: ops that several pages have, 0 ends them
     (a value is byte 7 of its op, whatever the kind)
 """
+import re
 import json
 import struct
 import sys
@@ -125,13 +126,15 @@ def merged(els):
     return out
 
 
-def pack(data, order, values, widest, constant=(), rename=None, room=(144, 12), slots="VSMDT"):
+def pack(data, order, values, widest, constant=(), rename=None, room=(144, 12), slots="VSMDT", both=None):
     """data: kscenes.json's; order: the pages' names by number; values: name ->
     code (80h up); widest: name, or (page, name) -> its most
     characters; constant: values that
     stand while a page does; rename(page, element) -> its text or None;
     room: FFG_OPS and FFG_NDYN of ffpages.inc;
-    slots: a letter each."""
+    slots: a letter each; both: {(two values' names): the code of a WORD that is another when either of them is}. An op looks
+    at one value to see whether what it shows has changed: words with two that move want such a code, and with `both` given
+    are refused without."""
     byname = {p["name"]: p for p in data["pages"]}
     assert sorted(byname) == sorted(order), sorted(set(byname) ^ set(order))
     tail, where, lists = bytearray(), {}, []
@@ -166,6 +169,9 @@ def pack(data, order, values, widest, constant=(), rename=None, room=(144, 12), 
                     else:
                         codes.append(ord(s[i]))
                         most, i = most + 1, i + 1
+                moving = tuple(dict.fromkeys(n for n in re.findall(r"{(\w+)}", s) if n not in constant))
+                if both is not None and len(moving) > 1:
+                    code = both[moving]
                 align = e.get("align")
                 c0 = cn = 0
                 assert not big or align != "right"

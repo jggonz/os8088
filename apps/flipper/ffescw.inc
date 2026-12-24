@@ -479,6 +479,10 @@ ffzw_pageq:
 .m1:
     call ffzw_page              ; -> AL
     mov [ffzw_pg], al
+    cmp byte [ffe_clip], 0FFh   ; (behind a clip it is not up yet, and its time not begun)
+    je .m2
+    mov byte [ffzw_up], 0
+.m2:
     mov ah, 6
     stc
     ret
@@ -681,7 +685,7 @@ ffzw_val:
     jmp [.tab - 2 * FFWV_SCORE + bx]
 .tab:
     dw .score, .high, .points, .ball, .balls, .did, .need, .hour, .work, .secs, .time, .strokes
-    dw .night, .back, .left, .pull, .n, .j, .j, .j, .j, .j, .job, .song
+    dw .night, .back, .left, .pull, .n, .j, .j, .j, .j, .j, .job, .song, .count, .when
 .score:
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
@@ -822,6 +826,19 @@ ffzw_val:
 .job:
     call .which
     mov si, [ffzw_jobs + bx]
+    ret
+.when:
+    mov ax, [ffs_night]
+    mov ah, [ffs_hour]
+    mov si, ax
+    ret
+.count:
+    call .need
+    mov ah, al
+    push ax
+    call .did
+    pop si
+    or si, ax                   ; (NEED's in the high byte)
     ret
 .song:
     mov bx, [ffs_song]
