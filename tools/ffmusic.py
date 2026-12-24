@@ -69,8 +69,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSDIR = os.path.join(ROOT, "apps", "flipper", "music")
 BANK = os.path.join(MUSDIR, "bank.bmb")
-# THE MANIFEST: song S is SONGS[S]. APPEND, never insert.
-SONGS = ["eh1.bmu", "eh2.bmu", "eh3.bmu", "eh4.bmu",       # the four candidates; eh3 is the table's
+# THE MANIFEST: song S is SONGS[S]; every user of a number asks this list by name. (The three candidates
+# for the table's music that were not chosen are in docs/plans/floppy-flipper/music/unused/, and `--only`
+# plays them from there.)
+SONGS = ["eh3.bmu",                                       # the table's: Gravity Well
          # the modes' cut-ins, in the modes' order, then the Singularity's
          "mdilate.bmu", "mgravity.bmu", "mlights.bmu", "mhawking.bmu", "mspag.bmu", "msingul.bmu",
          # the stings (one-shots: fs_sting plays one to its end and the music resumes)

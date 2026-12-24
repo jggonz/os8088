@@ -18,7 +18,7 @@ def eh():
     sys.path.insert(0, os.path.join(PLAN, *[".."] * 3, "tools"))
     import ffmusic as M
     bank, songs = M.load_all()
-    parts = {os.path.splitext(f)[0]: M.build_song(s, bank) for f, s in zip(M.SONGS, songs) if f not in ("eh1.bmu", "eh2.bmu", "eh4.bmu")}
+    parts = {os.path.splitext(f)[0]: M.build_song(s, bank) for f, s in zip(M.SONGS, songs)}
     return M, bank, M.build_snd(bank), parts, M.MAIN, [n for n in parts if n[0] in "ema"], [n for n in parts if n[0] == "s"], False
 
 
