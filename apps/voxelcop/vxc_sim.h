@@ -105,6 +105,11 @@ typedef struct {
     int16_t  collective;    /* 0..100 */
     uint8_t  hover_assist;
     uint8_t  radar_zoom;    /* 0 = wide, 1 = close */
+    int32_t  vista_z;       /* 8.8 floor under the hover's target, 0 = none:
+                             * the spawn height, kept until the pilot flies */
+    uint8_t  staging;       /* 1 = the pilot has not flown or fired yet: the
+                             * vista stands above cover, so nobody shoots */
+    uint8_t  staging_pad[3];
 
     int16_t  hull;          /* 0..100 */
     int16_t  fuel;          /* 0..100 (scaled in tenths: 0..1000) */

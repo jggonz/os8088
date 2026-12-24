@@ -10024,6 +10024,13 @@ $(BUILD)/mwart.inc: docs/muswire/design/muswire-icon-32.png tools/os88mwart.py t
 	python3 tools/os88mwart.py --selfcheck --icon32 $<
 	python3 tools/os88mwart.py --icon32 $< --out $@
 
+# ...and MIDIRack's engine, included (SPEC.md 147.12)
+MWMIDI_SRC := apps/midirack/mrdef.inc apps/midirack/mrseq.inc \
+              apps/midirack/mrchan.inc apps/midirack/mrfm.inc \
+              apps/midirack/mrmid.inc apps/midirack/mrclk.inc \
+              apps/midirack/mrrt.inc apps/midirack/mrunz.inc \
+              apps/midirack/mrtab.inc apps/os88pit.inc \
+              drivers/sound/sndpkg.inc
 $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       apps/muswire/mwact.inc apps/muswire/mwnet.inc \
                       apps/muswire/mwtxt.inc apps/thewire/wrhttp.inc \
@@ -10033,8 +10040,10 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       apps/muswire/mwspk.inc \
                       apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc \
                       drivers/net/netpkg.inc apps/muswire/mwplay.inc \
+                      apps/muswire/mwmidi.inc $(MWMIDI_SRC) \
                       apps/tracker/trkplay.inc $(TRKSTRM) | $(BUILD)
-	$(NASM) -f bin -w+error -DPKG_MEGA $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
+	$(NASM) -f bin -w+error -DPKG_MEGA $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ \
+		-I apps/midirack/ -I drivers/net/ -I drivers/sound/ -I $(BUILD)/ \
 		-o $@ apps/muswire/muswire.asm
 	@echo "muswire: $(call FILESIZE,$@) bytes"
 
@@ -10382,6 +10391,8 @@ MIDIRACK_SRC := apps/midirack/midirack.asm apps/midirack/mrseq.inc \
                 apps/midirack/mrlist.inc apps/midirack/mrui.inc \
                 apps/midirack/mrcb.inc apps/midirack/mrtab.inc \
                 apps/midirack/mrmid.inc apps/midirack/mrwt.inc \
+                apps/midirack/mrdef.inc apps/midirack/mrclk.inc \
+                apps/midirack/mrrt.inc apps/midirack/mrunz.inc \
                 apps/os88pit.inc apps/os88spk.inc apps/os88ui.inc \
                 apps/os88api.inc apps/os88data.inc apps/os88rseq.inc \
                 apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc \

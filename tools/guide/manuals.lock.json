@@ -845,9 +845,9 @@
   "sources": [
    "apps/midirack"
   ],
-  "stamped": "24c3d243",
-  "strings": "4881920cc0a727ff",
-  "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
+  "stamped": "0473c027e",
+  "strings": "16f59ad11ef5f63d",
+  "why": "source moved into shared includes; the built image is byte-identical"
  },
  "MINES_O88": {
   "sources": [
@@ -891,9 +891,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "7c58c6abe",
-  "strings": "b9c67a15fe4b79c2",
-  "why": "Document PC speaker fallback and controls, and specific disk errors."
+  "stamped": "261cdb232",
+  "strings": "b61bc91e377efc1a",
+  "why": "MIDI library, playback outputs, search scope and credits added; The Wire lists it under Music, not Media"
  },
  "NET_DRV": {
   "sources": [
@@ -991,9 +991,9 @@
   "sources": [
    "drivers/pc1mouse/pc1mouse.asm"
   ],
-  "stamped": "29e9848e7",
+  "stamped": "02709a87a",
   "strings": "075d3ddf5a3a826e",
-  "why": "row title PC1 Mouse, every system disk carries it, the session-long button codes"
+  "why": "merged the website's hand edits with the Amstrad text; read against drivers/pc1mouse"
  },
  "PIANO_O88": {
   "sources": [
@@ -1508,9 +1508,9 @@
   "sources": [
    "apps/volt"
   ],
-  "stamped": "643dcba15",
+  "stamped": "5560c2fbb",
   "strings": "ed17017d182a5c99",
-  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+  "why": "player-only rockets, Enter moves on whatever the place, and leaving VOLT before saving a circuit from The Wire (seen on the live site)"
  },
  "VOLTHERC_O88": {
   "sources": [

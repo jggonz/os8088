@@ -108,6 +108,8 @@ mw_worker:
 .loop:
     mov bx, [wr_win]
     call OSAPI_TASK_ALIVE               ; the death door: may never return
+    cmp byte [mw_pkind], 0
+    jne .midi
     call OSAPI_GET_TICKS                ; A TICK WENT BY during the last pass:
     cmp ax, [trk_wtick]                 ; the ring is owed its edge NOW
     jne .late                           ; (Tracker's trk_worker, SPEC.md
@@ -127,12 +129,33 @@ mw_worker:
 .net:
     call wr_nstep
     jmp .loop
+.midi:                                  ; A MIDI SONG (147.12): what is due,
+    call mm_pass                        ; then the clock, and the network only
+    pushf                               ; when the next event is not near
+    call mw_pclock
+    popf
+    jc .near
+    call wr_nstep
+    cmp byte [mr_seqon], 0
+    je .doze
+    call mm_pass                        ; (that step may have run past one)
+    jc .near
+.doze:
+    mov ax, 1
+    call OSAPI_TASK_SLEEP
+    jmp .loop
+.near:
+    call OSAPI_TASK_YIELD
+    jmp .loop
 
 ; --- mw_pclock - THE WORKER: the heard bytes, and the LCD once a second ------
 mw_pclock:
+    cmp byte [mw_pkind], 0
+    jne .midi
     cmp byte [trk_sopen], 0
     je .r
     call mw_count
+.counted:
     mov ax, [wr_msg]
     cmp ax, [mw_msgl]                   ; a message gets line 2 for four
     je .aged                            ; seconds before the clock returns
@@ -159,6 +182,19 @@ mw_pclock:
     mov word [mw_msgl], 0
 .show:
     jmp mw_pshow
+.midi:                                  ; the sequencer's own clock, held at
+    cmp byte [mr_seqon], 0              ; the song's length while its last
+    je .r                               ; notes ring
+    mov ax, [mr_nowlo]
+    mov dx, [mr_nowhi]
+    cmp byte [mr_tail], 0
+    je .at
+    mov ax, [mw_ptot]
+    mov dx, [mw_ptot+2]
+.at:
+    mov [mw_heard], ax
+    mov [mw_heard+2], dx
+    jmp short .counted
 .r:
     ret
 
@@ -194,11 +230,12 @@ mw_pshow:
     pop ax
     ret
 
-; --- mw_secs - DX:AX stream samples -> AX whole seconds (clamped). DX spent --
+; --- mw_secs - DX:AX clock units -> AX whole seconds (clamped). DX spent ----
+; ([mw_crate] a second: a module's samples, a MIDI song's PIT / 64)
 mw_secs:
-    cmp dx, [mw_rate]
+    cmp dx, [mw_crate]
     jae .max
-    div word [mw_rate]
+    div word [mw_crate]
     ret
 .max:
     mov ax, 0xFFFF
@@ -295,6 +332,8 @@ mw_bfree:
 ; Every register kept
 mw_pfree:
     push ax
+    call mm_close                       ; (a MIDI song's output; or nothing)
+    mov byte [mw_pkind], 0
     call trk_stream_close
     call mp_stop
     mov byte [mw_pst], PS_NONE
@@ -560,6 +599,13 @@ mw_pdone:
 
 ; --- mw_pready - [mw_bseg] holds the module: parse it, price it, play it ----
 mw_pready:
+    call mm_is
+    jne .mod
+    mov word [mp_blobseg], 0            ; (no module for mw_breloc to rebase)
+    call mm_load                        ; CF = 1, AX = its sentence
+    jnc .titled
+    jmp short .bad
+.mod:
     mov ax, [mw_bseg]
     mov [mp_blobseg], ax
     call mp_load                        ; CF = 1, AX = its sentence
@@ -578,12 +624,16 @@ mw_pready:
     mov ax, mw_reloc
     call OSAPI_MEM_MOVABLE
 .moved:
+    cmp byte [mw_pkind], 0              ; (mm_load priced a MIDI song)
+    jne .priced
     mov ax, [mw_rate]                   ; the length, once (mp_timeat prices
     mov [mp_mixrate], ax                ; at the mix rate)
+    mov [mw_crate], ax
     mov al, [mp_songlen]
     call mp_timeat
     mov [mw_ptot], ax
     mov [mw_ptot+2], dx
+.priced:
     mov byte [mw_pst], PS_STOP
     xor al, al
     jmp mw_pgo
@@ -616,6 +666,11 @@ mw_pgo:
     push si
     push di
     mov [mw_pmode], al
+    cmp byte [mw_pkind], 0
+    je .mod
+    call mm_go
+    jmp short .out
+.mod:
     call trk_stream_close
     call OSAPI_SND_CAPS
     test ax, SND_CAP_PCM_BG
@@ -690,6 +745,10 @@ mw_restart:
 ; then the stamp the listener had reached names the row a resume starts on
 mw_ppause:
     call wr_sv
+    cmp byte [mw_pkind], 0
+    je .mod
+    jmp mm_pause
+.mod:
     call trk_stream_close
     call mp_stop
     mov ax, [trk_consumed]
@@ -733,12 +792,22 @@ mw_ptoggle:
 ; had played the tail, and woke us; the stream closes HERE (verb 2 is the UI
 ; task's, SPEC.md 45.2). CF = 1 when it did (the caller redraws)
 mw_preap:
+    cmp byte [mw_pkind], 0
+    je .mod
+    cmp byte [mw_pst], PS_PLAY
+    jne .no
+    cmp byte [mr_ended], 0
+    je .no
+    call mm_close
+    jmp short .stopped
+.mod:
     cmp byte [trk_sopen], 0
     je .no
     cmp byte [trk_ended], 0
     je .no
     call trk_stream_close
     call mp_stop
+.stopped:
     mov byte [mw_pst], PS_STOP
     stc
     ret
