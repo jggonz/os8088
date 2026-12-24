@@ -1437,7 +1437,7 @@ ffe_dtime:
 
 FFE_OWNMIN  equ 900             ; PIT counts worth asking a table's page with
 FFE_OWNWAIT equ 12               ; images without: then it is asked all the same...
-FFE_OWNLEAST equ 8200           ; ...with these
+; (...with FFE_OWNLEAST: ffabi.inc)
 
 ; -----------------------------------------------------------------------------
 ; ffe_dlate - THE DISPLAYS IN THE TIME THE FRAME HAS LEFT (FLIPPER-SPEC 55).

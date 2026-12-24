@@ -260,8 +260,8 @@ ffz_event:
 ; (FLIPPER-SPEC 114.7)
 ; -----------------------------------------------------------------------------
 FFZ_EVERY   equ 2
-FFZ_WAITS   equ 4
-FFZ_FAR     equ 5               ; lines the view moves in an image that is full
+FFZ_WAITS   equ 6
+FFZ_FAR     equ 3               ; lines the view moves in an image that is full
 FFZ_NEAR    equ 48              ; lines past the view a box is kept up to date in
 ffe_props:
 ..@ffz_t_props0:

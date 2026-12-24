@@ -14,6 +14,8 @@
 %define FFG_SLOT ffzw_slot
 FFG_LONG    equ FFWV_BALL
 FFG_WORDS   equ FFWV_JOB
+FFZW_LEAST  equ 5000            ; counts: the dearest thing on a page
+%define FFG_BIGPIC              ; (its pictures are up to 24 rows of 8 bytes)
 %include "ffpages.inc"
 %include "ffshow.inc"
 
@@ -419,6 +421,31 @@ ffzw_pageq:
     ret
 
 ffzw_draw:                      ; FFTH_PAGE
+    ; A TURN WHETHER THERE IS TIME OR NOT is of 8,200 counts: 33k clocks when the image
+    ; has none, and it was late. This table's images are fuller than 640K's and it came
+    ; ten times as often: here it is one thing's worth, and not begun where the sync is
+    ; nearer than that - twice at most (FLIPPER-SPEC 115.5)
+    cmp word [ffe_dleft], FFE_OWNLEAST
+    jne .turn
+    call ffe_wnow
+    jc .turn
+    mov dx, [ffe_k + FFK_REFP]
+    test byte [ffe_set], FFS_RATE2
+    jnz .one
+    shl dx, 1
+.one:
+    sub dx, FFZW_LEAST + 800
+    cmp ax, dx
+    jbe .fits
+    inc byte [ffzw_over]
+    cmp byte [ffzw_over], 3
+    jae .turn
+    mov al, 1                   ; (there is more to do)
+    ret
+.fits:
+    mov word [ffe_dleft], FFZW_LEAST
+.turn:
+    mov byte [ffzw_over], 0
     mov al, [ffzw_pg]
     jmp ffg_run
 
@@ -724,6 +751,7 @@ ffzw_ends:  db FFWP_NEWHIGH, FFWP_OVER, FFWP_HIGH
 ffzw_clips: db 10, 0FFh         ; (FFTH_CLIPS: how many, none waits; the table says which:
                                 ; FFTH_ASK)
     align 2, db 0
+ffzw_over:  db 0, 0             ; turns put off for want of time
 ffzw_z0:                        ; zeroed by a new game
 ffzw_m:     times FFZW_SIZE db 0 ; the message that is up, or none
 ffzw_t:     dw 0                ; the model's clock, an image ago

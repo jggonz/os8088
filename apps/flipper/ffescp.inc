@@ -71,14 +71,23 @@ ffz_where:
 .r:
     ret
 
-ffe_held:                       ; -> CL = 1: no ball moves. Keeps AX (the engine has the
-    xor cx, cx                  ; clip a step asked for in it), BX, DX
-    cmp byte [ffe_attr], 0      ; (attract: a view that pans is as good as one)
-    jne .r
+ffe_held:                       ; -> CL = 1: no ball moves; 2: one does, or the view, and a
+    xor cx, cx                  ; clip may play - so the frame's reserve is whole. Keeps AX
+    cmp byte [ffe_attr], 0      ; (the engine has the clip a step asked for in it), BX, DX
+    jne .r                      ; (attract: a view that pans is as good as a ball)
     cmp word [ffs_state], FFST_PLAY
     je .r
     cmp word [ffs_state], FFST_RAIL
     je .r
+    inc cx
+    cmp word [ffs_state], FFST_BACK
+    je .two
+    push ax
+    mov ax, [ffe_cam]
+    cmp ax, [ffe_shown]
+    pop ax
+    je .r
+.two:
     inc cx
 .r:
     ret

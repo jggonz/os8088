@@ -7202,7 +7202,7 @@ was made twice a frame. Nothing was cut; four things changed:
 
 - **It is made every second frame**, and at once when an event has lit something. In between the VGA's module
   is told that nothing is new (`FFPL_SAME`) and turns its runs.
-- **An image that is long, has a flipper to draw or moves the view five lines leaves it to the next**, four running at
+- **An image that is long, has a flipper to draw or moves the view three lines (five, before 115) leaves it to the next**, six (four) running at
   most (the small cards; on the VGA a long one alone).
 - **A box more than 48 lines from the view stands as it is**, whole, and is told when the view comes near: two wheels at the
   foot were ten changes a second to a picture nobody saw.

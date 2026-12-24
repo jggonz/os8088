@@ -87,6 +87,8 @@ FFE_HSLEN   equ 21              ; a dword and three letters each, the best first
                                 ; name's
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
 FFEN_MEM    equ 2               ; no memory for it
+FFE_OWNLEAST equ 8200           ; PIT counts [ffe_dleft] has when a table's page has its
+                                ; turn whether there is time or not (FLIPPER-SPEC 86)
 FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket

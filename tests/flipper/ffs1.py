@@ -31,7 +31,7 @@ import ffesc               # noqa: E402
 
 T = ffesc.describe()       # (from here ffe1's Picture is ESCAPEMENT's)
 # (with a 720KB drive for B:, which the table and the package together need; the Hercules's has two)
-MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_sb_720_gla"}
+MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
 B = Path(os.environ.get("FF_TESTDIR") or ROOT / "build")
 
 
