@@ -237,6 +237,7 @@ class ESim(ffsim.Sim):
         self.tenth = self.K["TENTH"]
         self.score = 0
         self.ball = 1
+        self.balls = 3                                   # a game's (the options: FLIPPER-SPEC 95.5)
         self.night = 1
         self.back = 1                                    # turns back held
         self.dest = 0                                    # the lever last struck: 0 the box, 1 the owl, 2 the clock
@@ -1066,7 +1067,7 @@ def erules(S):
                 S.tilted = 0
                 S.tilt_m = 0
                 S.saved = 0
-                if S.ball == 3:
+                if S.ball == S.balls:
                     S.state = ST_OVER
                     S.clip = CL_GAMEOVER
                     S.emit(EV_GAMEOVER)

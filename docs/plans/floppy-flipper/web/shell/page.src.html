@@ -35,6 +35,7 @@ header:has(a:nth-child(5))+#rig{--room:216px}
 #note{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#efe8d6;font-weight:600;font-size:19px;text-align:center;padding:24px}
 #goal{font-size:19px;line-height:1.35;margin:0 0 4px;min-height:1.35em;font-weight:600}#who{margin:0 0 12px;color:var(--soft)}
 dl{display:flex;flex-wrap:wrap;gap:2px 26px;margin:0 0 14px}dl div{display:flex;gap:8px;align-items:baseline}dt{color:var(--soft)}dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+#keys+h2{margin-top:22px}.opt{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.opt span{min-width:7em}
 kbd{font:600 14px Archivo,Arial;background:var(--key);border-bottom:3px solid var(--edge);border-radius:4px;padding:1px 7px;white-space:nowrap;display:inline-block;margin:0 4px 3px 0}
 #text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 44px;margin:36px 0 0}
 ol{margin:0;padding-left:1.4em;max-width:68ch}li{margin:0 0 8px}li::marker{font-weight:700}
@@ -57,6 +58,7 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 <div id="pads"><button type="button" data-hold="1">Left</button><button type="button" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="2">Right</button></div>
 <p id="goal" role="status"></p><p id="who"></p>
 <dl id="stats"></dl>
+<dl id="three" aria-label="The three best scores"></dl>
 <div class="row"><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="auto" aria-pressed="false">Watch it play</button><button type="button" id="act" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="8">Nudge left</button><button type="button" data-hold="16">Nudge right</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="help" aria-pressed="false" hidden>Help</button></div>
 <div class="row"><button type="button" id="mute">Sound starts with the first key</button><button type="button" id="fm">AdLib</button><button type="button" id="spk">PC speaker</button></div>
 </div></div>
@@ -66,11 +68,16 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 <div><h2>Keys</h2>
 <div class="row" role="group" aria-label="What the arrow keys do"><button type="button" data-set="flip">Arrows flip</button><button type="button" data-set="nudge">Arrows nudge</button></div>
 <table id="keys"></table>
+<h2>Options</h2>
+<div class="opt"><span id="ballsof">Balls a game</span><div class="row" role="group" aria-labelledby="ballsof"><button type="button" data-opt="balls" data-to="3">3</button><button type="button" data-opt="balls" data-to="5">5</button></div></div>
+<div class="opt"><span id="tiltof">Tilt</span><div class="row" role="group" aria-labelledby="tiltof"><button type="button" data-opt="tilt" data-to="strict">Strict</button><button type="button" data-opt="tilt" data-to="normal">Normal</button><button type="button" data-opt="tilt" data-to="loose">Loose</button></div></div>
+<p id="optsay"></p>
 <p id="touch"></p>
 <div id="more"></div></div></div>
 </main>
 <script>/*FFSIM*/</script>
 <script>/*SOUND*/</script>
 <script>/*KIT*/</script>
+<script>/*BOARD*/</script>
 <script>/*SHELL*/</script>
 </body></html>

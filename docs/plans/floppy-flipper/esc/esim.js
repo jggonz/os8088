@@ -133,6 +133,7 @@
     this.tenth = this.K.TENTH;
     this.score = 0;
     this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
     this.night = 1;
     this.back = 1;
     this.dest = 0;
@@ -902,7 +903,7 @@
           S.tilted = 0;
           S.tilt_m = 0;
           S.saved = 0;
-          if (S.ball === 3) {
+          if (S.ball === S.balls) {
             S.state = ST_OVER;
             S.clip = CL_GAMEOVER;
             S.emit(EV.GAMEOVER);
