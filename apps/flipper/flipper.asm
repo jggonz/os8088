@@ -1798,12 +1798,54 @@ ff_rdchunk:
     pop es
     ret
 
-; ff_unz - fpk_unpack, by a name the clocks are read at (tests/flipper/ffload.py). Keeps BP
+; ff_unz - fpk_unpack, and IN A LAUNCH the clock on the disk's motor stands while it unpacks (FLIPPER-SPEC
+; 117.8): a group of chunks takes longer than the two seconds the BIOS lets the motor turn, and the next
+; read would wait for its start, a second on an XT of 1986. The BIOS's count (0040:0040) is put as
+; high as it goes and then back to what it was, so the disk is no longer taken for the same one
+; than the time that is not unpacking (SPEC.md 18.9.1). A launch asks for no disk. Not for a
+; disk that cannot be changed, nor where no motor turns, nor in protected mode. Keeps BP
 ff_unz:
     push bp
+    push es
+    xor ax, ax                  ; AX = the count as it was: 0, it is left alone
+    cmp [ff_lnch], al
+    je .go
+    cmp [ff_fixed], al
+    jne .go
+    mov ax, cs                  ; (real mode: our code and our data are one segment)
+    mov bx, ds
+    cmp ax, bx
+    mov ax, 0
+    jne .go
+    mov bx, 40h
+    mov es, bx
+    pushf
+    cli
+    test byte [es:bx - 1], 0Fh  ; 0040:003F: a motor turns,
+    jz .off
+    mov al, [es:bx]             ; and how long it may yet
+    or al, al
+    jz .off
+    mov byte [es:bx], 0FFh
+.off:
+    popf
+.go:
+    pop es
+    push ax
 ..@ff_t_decomp0:
     call fpk_unpack
 ..@ff_t_decomp1:
+    pop ax                      ; (CF is the unpacker's)
+    pushf
+    or al, al
+    jz .r
+    push es
+    mov bx, 40h
+    mov es, bx
+    mov [es:bx], al
+    pop es
+.r:
+    popf
     pop bp
     ret
 

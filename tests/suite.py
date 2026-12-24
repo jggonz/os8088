@@ -28355,6 +28355,12 @@ SOAK += (
            "same on this host. Red with --break offset, end or source",
            needs=("unicorn", "nasm", "numpy", "pil"),
            wants=_FF_BOTH + ("build/escape360.img",))]
+    + [Row("flipper-motor", "soak", py("tests/flipper/ffmotor.py", "k640", "vga"), 40,
+           "Does the disk's motor turn through a whole launch, though the "
+           "unpacking between two reads is longer than the BIOS's two seconds, "
+           "and is its count put back (FLIPPER-SPEC 117.8)? Red without "
+           "ff_unz's hold: an XT's BIOS of 1986 then waits a second a time",
+           needs=("marty", "nasm", "numpy", "pil"), wants=_FF_K640_SHIPPED)]
     + _ff("hurt", ("ffhurt.py",), ("build/escape360.img", "build/os8088-360.img"),
           "A wrong byte in each kind of ESCAPEMENT's chunks and no press of "
           "Reload tables, so no sum is asked: the launch ends in \"Table "

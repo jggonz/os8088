@@ -8295,6 +8295,31 @@ A VGA reads 3 to 5 s less and unpacks 2 to 5 s longer. (At once, "now" has the g
 kernel unpacked them.) Of the small cards 640K's CGA is the slowest against before, 1.0 s at once and 0.6 ready; no other loses
 over half a second, and ESCAPEMENT gains on all three. The files are 66 to 83KB smaller: the owner's measure would allow 3 s and more.
 
+**On 86Box** (`tests/flipper/ffsplit.py`; the LZ4 disk of e40578ac0 against this section with 117.8 in it; the VGA two runs, their mean, the small cards
+one), two machines of 4.77 MHz: an IBM 5150 with its BIOS of 1982, as the owner's, and an IBM XT with that of 1986. The VGA is an OTI-067, whose wait
+states make the copy to the card 2.2 s where MartyPC has 1.5; the unpacking is MartyPC's to a hundredth.
+
+| Enter to the first frame, LZ4 / now | 5150, at once | 5150, ready | XT of 1986, at once | XT, ready |
+|---|---|---|---|---|
+| Event Horizon, VGA | 21.8 / 21.2 | 16.3 / 15.5 | 22.8 / 21.2 | 18.1 / 16.4 |
+| 640K, VGA | 23.7 / 23.5 | 17.9 / 17.1 | 23.6 / 23.7 | 18.1 / 17.6 |
+| ESCAPEMENT, VGA | 27.6 / 26.5 | 21.9 / 20.6 | 27.6 / 26.4 | 21.7 / 20.5 |
+| Event Horizon, CGA | 13.8 / 14.7 | 9.0 / 9.3 | 13.9 / 14.6 | 8.9 / 9.3 |
+| 640K, CGA | 12.8 / 14.1 | 7.8 / 7.9 | 12.7 / 14.0 | 8.7 / 8.9 |
+| ESCAPEMENT, CGA | 16.3 / 16.1 | 11.0 / 10.6 | 17.2 / 15.8 | 12.1 / 10.0 |
+| Event Horizon, Hercules | 17.4 / 18.0 | 11.9 / 12.5 | 18.7 / 18.9 | 13.9 / 13.4 |
+| 640K, Hercules | 15.9 / 16.4 | 10.3 / 10.3 | 17.1 / 16.0 | 11.1 / 10.1 |
+| ESCAPEMENT, Hercules | 20.6 / 20.6 | 15.0 / 14.6 | 21.7 / 21.6 | 15.8 / 15.6 |
+
+| VGA, 5150: reads, unpacking, the copy to the card | LZ4, at once | now | LZ4, ready | now |
+|---|---|---|---|---|
+| Event Horizon | 10.2, 3.8, 2.2 | 6.9, 7.6, 2.2 | 8.8, 3.5, 2.2 | 5.8, 5.7, 2.2 |
+| 640K | 11.4, 4.1, 2.2 | 8.3, 8.5, 2.2 | 9.8, 3.8, 2.2 | 6.8, 6.3, 2.2 |
+| ESCAPEMENT | 15.3, 4.4, 2.2 | 10.5, 9.7, 2.2 | 13.7, 4.2, 2.2 | 9.2, 7.6, 2.2 |
+
+On a VGA no launch is slower than by LZ4 by more than 0.1 s, and most are a second faster. On a CGA Event Horizon and 640K are 0.7 to 1.3 s
+slower at once and 0.1 to 0.4 ready, on a Hercules 0.6 at the most; ESCAPEMENT is slower nowhere.
+
 **Every byte a launch loads is what it was**: `ffload.py --save` on the one tree and `--against` on the other, three tables on
 three cards, 266,045 to 487,222 bytes each.
 
@@ -8327,3 +8352,26 @@ package is byte for byte what it was.
 - The sines' quarter (102.6): 1.4KB off each file still, for 45 bytes of the spine.
 - One set of tables for the picture's five bands: 0.1 s of a VGA's launch, about as many bytes lost as gained.
 - Unpacking where source and output are one segment without the two changes of DS: 0.1 s, for 60 bytes.
+
+### 117.8 The disk's motor (2026-12-24)
+
+The BIOS lets a floppy's motor turn 37 ticks after a read, 2.03 s, and unpacking a group of chunks takes longer than that now (3.8 s
+between two of 640K's reads). So the motor stopped, and **the BIOS of 1986 waits a second for it at the next read**; the 640K session
+met it as a launch 3 s longer. A 5150's BIOS of 1982 does not wait, nor GLaBIOS's, which MartyPC runs, so none of our
+figures had it. (No emulator here models the spindle running up: a real 5150 may have lost something by it.)
+
+While a launch unpacks a chunk the BIOS's count stands (`ff_unz`): 0040:0040 is put at 255 and then back to what it was. In time:
+
+| XT of 1986, VGA | before the mend, at once | after | before, ready | after |
+|---|---|---|---|---|
+| Event Horizon | 23.6 | 21.2 | 17.3 | 16.4 |
+| 640K | 26.9 | 23.7 | 21.0 | 17.6 |
+| ESCAPEMENT | 27.4 | 26.4 | 21.6 | 20.5 |
+
+- **The kernel reads that count too**: with the motor turning it takes the disk for the same one (SPEC.md 18.9.1). So it is held in a
+  launch alone (`[ff_lnch]`), which asks for no disk; not while "Reload tables" unpacks what it checks, for the player is about to
+  change it. And what is put back is what was left, not 37: the time that is not unpacking counts as it did.
+- Not for a disk that cannot be changed (`[ff_fixed]`), nor where no motor turns (0040:003F), nor in protected mode.
+- Every way out of a launch has the count as the BIOS would have it, for it is held inside one call.
+
+`tests/flipper/ffmotor.py` (row `flipper-motor`) reads the count at each int 13h call of a launch: never 0, never over 37.

@@ -77,3 +77,13 @@ So the 47 and the 55 are passed by the first step, and nothing was taken from th
 of them `FLIPPER.CFG`'s. A 320KB disk's 315 are two too few now; `tools/os88disk.py` makes no such disk, and none was
 added. Event Horizon's disk stands at 252 and 640K's at 250, and
 all three tables with the game are 661 of a 720KB disk's 713 (`flipper3-720.img`).
+
+## 5. After it landed
+
+- **The motor.** With longer unpacking the disk's motor stopped between two reads, a second each on an XT of 1986. Mended
+  (`FLIPPER-SPEC.md` 117.8): 640K on that machine 26.9 s, 23.7 with the mend, 23.6 by LZ4.
+- **Offered, not taken: the game's five parts back to LZ4.** They are unpacked by a launch only when Enter comes before the window has
+  made them ready, and `ffpack` takes some 0.7 s more for them there than LZ4 did, for 0.3 s less of reading: LZ4 would give back about 0.4 s at
+  once (reckoned, not measured), nothing when ready, on every card. It would cost 5 clusters on every disk. The launches it is about are the CGA's,
+  at once: Event Horizon 14.7 s for 13.8 by LZ4, 640K 14.1 for 12.8 (86Box, a 5150). The owner's 20KB a second would just allow it; the
+  room is worth more to the tables to come.
