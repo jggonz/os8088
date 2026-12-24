@@ -3538,12 +3538,9 @@ what counts is its length and where it lies in its first sector (64 bytes in,
 now) together. The first drawing of this page, three lists of rects, took what
 a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
 
-**Open (2026-12-24): a VGA holds 24KB now, which is all `FF_KEEPKB` allows.**
-ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375:
-23.5KB with the window as it was before this page, 24 with this one. The row's
-"under 23KB" fails either way, and "Reload tables" works; but one sector more
-in either part and the press is refused on a VGA. The bound is to be moved, or
-the module brought down, before that.
+**The bound is 28KB since 2026-12-24** (the owner), the row's "under 27":
+ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375, and
+a VGA held 24KB, which was all it might.
 
 **A button is its key.** A release that fires goes where O, Enter or R go
 (`ffw_v_up`), and a press on a greyed button is known by the button's own
@@ -5449,7 +5446,7 @@ claims, less what of it stands ready, the engine if it is not here, and the kept
 against what the heap has and the window's part would give back. The two figures stand under the button.
 
 **What it costs** (2026-12-23, with section 93 in the same launch). Held after a press:
-17.5KB (CGA), 20 (Hercules) or 22 (VGA, with ESCAPEMENT's split palette in its module; the claim is read in 24), three more than when the package was LZB
+17.5KB (CGA), 20 (Hercules) or 24 (VGA, with ESCAPEMENT's split palette and light in its module; the claim is read in 28), three more than when the package was LZB
 (93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
 Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among them, in 7,
 8 and 8 claims. The first press takes 2 to 7 s, as much of the engine as is not here yet;

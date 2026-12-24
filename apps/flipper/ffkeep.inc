@@ -6,7 +6,7 @@
 ; %included by flipper.asm. Labels are ff_k*, and what the spine and ffshell.inc call.
 ; =============================================================================
 
-FF_KEEPKB   equ 24              ; the claim while it is read; then what it needs
+FF_KEEPKB   equ 28              ; the claim while it is read; then what it needs
 FFKR_ROW    equ 0               ; a kept row: which (0: none),
 FFKR_OFF    equ 2               ; where its stream is in the kept bytes,
 FFKR_LEN    equ 4               ; the stream's bytes,
