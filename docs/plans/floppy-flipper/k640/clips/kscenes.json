@@ -33,7 +33,7 @@
    ]},
   {"name": "onbus", "group": "waiting", "display": "upper", "when": "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "until": "OFFBUS", "example": {"BALLX": 31, "LIT": 0, "LEVELS": [1, 1, 0, 0, 0]}, "note": "The ball's column is 5 + 13 * (x - 24) / 32 for the ball's world x, 24 to 152: the slots are at 32 apart on the table and 13 here. The lit slot is the only one ever filled, in both halves of the blink. On the last of the four turns the words are LAST STOP, at column 14.",
    "elements": [
-    {"op": "text", "font": "3x5", "x": 0, "y": 0, "s": "FLIP TO GET OFF", "level": 3},
+    {"op": "text", "font": "3x5", "x": 2, "y": 0, "s": "FLIP TO GET OFF", "level": 3},
     {"op": "box", "x": 0, "y": 8, "w": 64, "h": 1, "level": 1},
     {"op": "ball", "y": 6, "value": "BALLX"},
     {"op": "slots", "y": 12, "lit": "LIT", "levels": "LEVELS"}

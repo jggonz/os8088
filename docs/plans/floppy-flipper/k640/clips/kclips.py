@@ -847,7 +847,7 @@ page("anykey", "waiting", LOW, "SERVE: the ball lies on the keyboard", "LAUNCH (
                   mid("BALL {BALL} OF {BALLS}", 19, 2)],
      "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.", SCORE="188,400", BALL="2", BALLS="3")
 page("onbus", "waiting", UP, "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "OFFBUS",
-     [T("FLIP TO GET OFF", 0, 0), dict(op="box", x=0, y=8, w=64, h=1, level=1), dict(op="ball", y=6, value="BALLX"),
+     [T("FLIP TO GET OFF", 2, 0), dict(op="box", x=0, y=8, w=64, h=1, level=1), dict(op="ball", y=6, value="BALLX"),
       dict(op="slots", y=12, lit="LIT", levels="LEVELS")],
      "The ball's column is 5 + 13 * (x - 24) / 32 for the ball's world x, 24 to 152: the slots are at 32 apart on the "
      "table and 13 here. The lit slot is the only one ever filled, in both halves of the blink. On the last of the four "
