@@ -120,48 +120,6 @@ ffzw_clipq:
     stc
     ret
 
-; ffzw_clippl - its camera (FFTH_CLIPPL): where the ball comes out - of the run - or
-; lies, and a display with it. Keeps BX, DI
-ffzw_clippl:
-    mov ax, [ffs_state]
-    cmp al, FFST_FREEZE
-    je .di
-    cmp al, FFST_CARRY
-    jne .no
-    cmp word [ffs_path], 0
-    je .no                      ; (thrown up the shaft: the view goes with it)
-    mov si, [ffe_l + FFL_PROPS]
-    mov ax, [si + FFO_UNDERP + 5 * 8 + 5]
-    call ffe_yline
-    mov [ffe_ctp], ax
-    jmp short .one
-.di:
-    mov [ffe_ctp], di
-.one:
-    mov word [ffe_ctn], 2
-    clc
-    ret
-.no:
-    stc
-    ret
-
-; ffzw_boxat - the ball is in the music box, unseen: SI = where the view is to be, the
-; lower display's middle, for whoever chooses; and for the last half second the drawer.
-; Clobbers CX
-ffzw_boxat:
-    mov si, ffzw_disp
-    cmp word [ffs_state], FFST_BOX ; (a freeze's timer is not the box's)
-    jne .r
-    mov cx, [ffe_rate]
-    shr cx, 1
-    cmp [ffs_timer], cx
-    ja .r
-    mov si, ffo + FFO_DRAWER
-.r:
-    ret
-FFZW_DISPY  equ 464 * 6 / 5     ; (line 464, in square units)
-ffzw_disp:  dd 168 * 256, FFZW_DISPY * 256
-
 ; =============================================================================
 ; THE EVENTS: ffzw_event - AH = an event, AL its argument (FFTH_EVENT). Clobbers all but
 ; AX, SI, DS, SP

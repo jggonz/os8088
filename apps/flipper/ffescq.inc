@@ -6,9 +6,8 @@
 ; IT IS THE MODEL'S OWN STATE that is dressed up - reset, a leg an hour - so what the hour,
 ; the jobs, the owl and the pendulum make of the table is what a game has them make, and
 ; needs nothing here. Its clock is run by hand (no step is taken).
-;   [ffzq_lit]  THE LAMPS, a byte each (ffescb.inc FFZL_*): what the show has lit. Whoever
-;               shows the table's lamps asks here while [ffe_attr] is not 0, and the state
-;               while it is
+;   [ffzq_lit]  THE LAMPS, a byte each (ffescb.inc FFZL_*): what the show has lit. While
+;               [ffe_attr] is not 0 the table's lamps are these (ffz_lamps), not the state's
 ; IT IS RESET AGAIN AS THE VIEW LEAVES for a game, so that a game's first image has nothing
 ; of it.
 ; =============================================================================
@@ -80,6 +79,41 @@ ffzq_lamp:
     mov byte [ffe_pdirty], 1
 .r:
     ret
+
+; ffzq_lamps - ffz_lamps's, in attract: [ffz_lm] of [ffzq_lit], which has the groups in the
+; same order; no cup, and nothing white. ES = DS. Clobbers AX, BX, CX, SI, DI
+ffzq_lamps:
+    mov si, ffzq_lit
+    mov di, ffz_lm
+    mov bx, ffzq_n
+.g:
+    mov cl, [bx]
+    inc bx
+    xor ch, ch
+    xor ax, ax
+    jcxz .o
+    push bx
+    mov bl, 1
+.l:
+    lodsb
+    neg al                      ; (0 or 1: none of the bit or all of it)
+    and al, bl
+    or ah, al
+    shl bl, 1
+    loop .l
+    pop bx
+.o:
+    mov al, ah
+    stosb
+    cmp bx, ffzq_n + FFZ_NLG
+    jb .g
+    mov word [ffz_lw], 0
+    ret
+ffzq_n:     db FFZL_DEST - FFZL_LEVER, FFZL_WISH - FFZL_DEST, FFZL_SONG - FFZL_WISH, FFZL_BACK - FFZL_SONG
+            db FFZL_JOB - FFZL_BACK, FFZL_KEYL - FFZL_JOB, FFZL_N - FFZL_KEYL, 0
+%if $ - ffzq_n != FFZ_NLG
+ %error "ffzq_lamps fills every group of lamps"
+%endif
 
 ; ffzq_image - ffzs_sound's, in attract, once a frame: the clock and the pendulum, and the
 ; next leg when the view has come to an end. Clobbers all but DS

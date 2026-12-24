@@ -1156,6 +1156,12 @@ ffw_list:
     mov di, ffw_s_none
     cmp byte [es:bx + FFSB_NTAB], 0
     je .h1
+    mov di, ffw_s_chg           ; (what "Reload tables" waits for, where it is seen)
+    cmp byte [es:bx + FFSB_MSG], FFSM_CHANGE
+    je .h1
+    mov di, ffw_s_oth
+    cmp byte [es:bx + FFSB_MSG], FFSM_GAME
+    je .h1
     mov di, ffw_s_one
 .h1:
     mov si, [di]
@@ -1644,15 +1650,17 @@ ffw_oload:
     mov ah, al
     and al, FFS_RATE2
     mov [ffw_cball + OS88UI_CK_ON], al
-    and ah, FFS_FINE
-    mov [ffw_cfine + OS88UI_CK_ON], ah
-    mov al, [es:bx + FFSB_CFG + FFY_SET]
-    mov ah, al
-    and ah, FFYO_BALL5
-    mov [ffw_cball5 + OS88UI_CK_ON], ah
-    mov ah, al
-    and ah, FFYO_KEYS2
-    mov [ffw_ckeys + OS88UI_CK_ON], ah
+    mov cl, ah                  ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
+    mov al, FFS_FINE            ; one left as its bit in the record, a 2, a 16, could
+    call .one                   ; not be taken off again
+    mov [ffw_cfine + OS88UI_CK_ON], al
+    mov al, FFYO_BALL5
+    call .one
+    mov [ffw_cball5 + OS88UI_CK_ON], al
+    mov al, FFYO_KEYS2
+    call .one
+    mov [ffw_ckeys + OS88UI_CK_ON], al
+    mov al, cl
     xor si, si                  ; the tilt: strict, normal, loose
     test al, FFYO_STRICT
     jnz .t
@@ -1671,7 +1679,12 @@ ffw_oload:
     mov word [ffw_finefl], OS88UI_DIS
     mov byte [ffw_cfine + OS88UI_CK_ON], 0
 .r:
-    call ffw_place              ; (the display's rows may have changed)
+    jmp ffw_place               ; (the display's rows may have changed)
+.one:                           ; AL = a bit: AL = 1 where the record (CL) has it, or 0
+    and al, cl
+    cmp al, 1
+    sbb al, al
+    inc al
     ret
 
 ; ffw_ostore - the settings, from the controls' states
@@ -1834,10 +1847,16 @@ ffw_s_logo: db 'FLOPPY FLIPPER', 0
 ffw_s_cap:  db 'Tables on this disk', 0
 ffw_s_one:  dw ffw_s_one1, ffw_s_one2
 ffw_s_none: dw ffw_s_non1, ffw_s_non2
+ffw_s_chg:  dw ffw_s_chg1, ffw_s_chg2
+ffw_s_oth:  dw ffw_s_oth1, ffw_s_oth2
 ffw_s_one1: db 'The one table on this disk.', 0
 ffw_s_one2: db 'Others come on other disks.', 0
 ffw_s_non1: db 'No table is on this disk.', 0
 ffw_s_non2: db 'Put another in, then Reload.', 0
+ffw_s_chg1: db 'Ready for another disk: put', 0
+ffw_s_chg2: db 'it in, then Reload again.', 0
+ffw_s_oth1: db 'NOT RELOADED: this disk has', 0
+ffw_s_oth2: db 'no game, or another version.', 0
 ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
 ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
 ffw_s_read: db 'Reading the disk...                                ', 0

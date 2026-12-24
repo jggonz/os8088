@@ -23754,8 +23754,9 @@ flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.im
 # ESCAPEMENT's floppy: the table ALONE, for "Reload tables" (FLIPPER-SPEC 85.5)
 $(BUILD)/escape-360.img: $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/ESCAPE.FFT
-$(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
+# (ESCAPE.FFT joins this one when the table is finished: its displays are dark and its props still)
+$(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/640k-360.img: $(BUILD)/flipper.o88 $(BUILD)/640K.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
@@ -23764,8 +23765,8 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-# ...and with the package, for the rows (tests/flipper/ffs1.py): 376 clusters, more than a
-# 360KB disk has, so a 720KB one
+# ...and with the package, for the rows (tests/flipper/ffs1.py): the two are more than a 360KB
+# disk, so this one is for a 720KB drive. The table's own, escape-360.img, has nothing else on it
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's

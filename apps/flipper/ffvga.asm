@@ -185,6 +185,7 @@ ffv_v_init:
     push es
     pop ds                      ; DS = ours again
     call ffv_cycinit
+    call ffv_zseg               ; (what has two ends has no second ball)
     mov ax, [ffv_bseg]
     call ffv_shinit             ; (the shapes' code addresses)
     mov ax, [ffv_b2seg]
@@ -1463,12 +1464,20 @@ ffv_cover:
     out dx, ax
     mov bx, ffv_cz              ; a zone at a time (FLIPPER-SPEC 60.7)
 .z:
+    mov ax, [ffv_n + B_Y]       ; (none of the box's lines yet, or no more of them)
+    cmp ax, [bx + Z_Y1]
+    jae .zn
+    add ax, [ffv_n + B_H]
+    cmp ax, [bx + Z_Y0]
+    jbe .ze
     push bx
     call ffv_covzone
     pop bx
+.zn:
     add bx, Z_SIZE
     cmp bx, [ffv_cze]
     jb .z
+.ze:
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
@@ -1504,6 +1513,10 @@ ffv_covzone:
 .left:
     sub cx, [bx + Z_XL]
 .at:
+    mov di, cx                  ; (a box beside all that the zone holds: another
+    add di, byte FFCV_PAD       ; zone's lines are what it has of cover)
+    cmp di, [bx + Z_STRIDE]
+    jae .none
 ..@ffv_t_cov2:
     mov [ffv_cvl], dx
     push ax

@@ -43,7 +43,7 @@ KDIR = ROOT / "docs/plans/floppy-flipper/k640"
 TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
-SEEDS = {"vga": 24, "cga": 43, "herc": 24}     # ktrace.py's pair, which between them cross every event
+SEEDS = {"vga": 49, "cga": 110, "herc": 49}     # ktrace.py's pair, which between them cross every event
 BATCH = 48                                    # ffeng.asm's FFE_TBATCH for this table
 FIELDS = ["x", "y", "vx", "vy", "state", "timer", "fp0", "fp1", "fp2", "fp3", "pch", "pcv", "bug", "score", "drops",
           "gate", "ball", "mode", "mode_t", "cards", "lit", "turbo", "heat", "clip", "progs", "kb", "found|dlit|kick",

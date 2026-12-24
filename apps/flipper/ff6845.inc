@@ -184,16 +184,21 @@ ffv_v_init:
     mov bx, [ffv_fj + FFJ_FLS]  ; table's flippers, FLIPPER-SPEC 80)
     or bx, bx
     jz .fls
-    cmp word [ffv_fj + bx + FFBK_SEG], 0
-    je .fl0
+    mov cx, [ffv_fj + bx + FFBK_SEG]
+    jcxz .fl0
     mov ax, [ffv_fseg]
+    dec cx                      ; (CX = props that are there with them)
 .fl0:
     mov bx, [ffv_fj + bx + FFBK_N]
     mov [ffv_nfl], bx
+    add cx, bx
+    jmp short .fls1
 .fls:
+    mov cx, FFJ_NFLIP
+.fls1:
     mov [ffv_fseg], ax
     mov ax, FFJF_SIZE
-    mul byte [ffv_nfl]
+    mul cl
     add ax, ffv_fj + FFJ_FLIP
     mov [ffv_flend], ax
     call ffv_linit
@@ -3412,7 +3417,17 @@ ffv_blit:
     ; the zone keeps nothing of. [ffv_cvl] = the next row's line, [ffv_cvn]
     ; = rows still to lay
     mov [es:ffv_cvn], cx
-    mov word [es:ffv_czp], ffv_cz
+    mov bp, ffv_cz              ; (the first that ends below the row)
+    mov ax, [es:ffv_cvl]
+.zs:
+    cmp ax, [es:bp + Z_Y1]
+    jb .zf
+    add bp, Z_SIZE
+    cmp bp, [es:ffv_cze]
+    jb .zs
+    jmp .plain
+.zf:
+    mov [es:ffv_czp], bp
 .zone:
     mov bp, [es:ffv_czp]
     mov cx, [es:ffv_cvn]
@@ -3451,6 +3466,10 @@ ffv_blit:
 .zl:
     sub ax, [es:bp + Z_XL]
 .zo:
+    mov cx, ax                  ; (a box beside all that the zone holds: another
+    add cx, byte FFCV_PAD       ; zone's lines are what it has of cover)
+    cmp cx, [es:bp + Z_STRIDE]
+    jae .zplain
     push ax
     push dx
     mov ax, [es:ffv_cvl]

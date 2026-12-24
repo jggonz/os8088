@@ -107,19 +107,6 @@ def clip_blob(card=None):
     return blob + pages_blob()                     # (ffpages.inc finds them by the clips' own length)
 
 
-def desc_chunk(card, cov=0):
-    """fftable's, BUT FOR THE CAMERA'S LAST LINE: it is one that has the lower display whole in view, with
-    its frame. On a CGA the table's own foot (a view of 192 lines) cut the score in two where it is read
-    most, over the flippers. The table's last lines, under the drain, are then out of every view: 16 of the
-    CGA's, 8 of the VGA's (FLIPPER-SPEC 115.1)."""
-    a = _M["A"]
-    b = bytearray(_M["desc_chunk"](card, cov))
-    v = lambda n: struct.unpack_from("<H", b, a[n])[0]            # noqa: E731
-    line = struct.unpack_from("<H", b, a["FFP_DISP"] + 6)[0] - v("FFP_ART")
-    struct.pack_into("<H", b, a["FFP_MAXLINE"], min(v("FFP_MAXLINE"), line // v("FFP_ROWL") * v("FFP_ROWL")))
-    return bytes(b)
-
-
 # --------------------------------------------------------------------------
 # the sound
 # --------------------------------------------------------------------------
@@ -226,10 +213,8 @@ def help_words():
 
 def use(a):
     """The table's half of ffabi.inc, from tools/ffesc.py -> what stands in fftable's place."""
-    import fftable
     _M["A"] = a
-    _M.setdefault("desc_chunk", fftable.desc_chunk)
-    return dict(desc_chunk=desc_chunk, clip_blob=clip_blob, sound=sound, attract_chunk=attract_chunk, help_words=help_words)
+    return dict(clip_blob=clip_blob, sound=sound, attract_chunk=attract_chunk, help_words=help_words)
 
 
 def alone():

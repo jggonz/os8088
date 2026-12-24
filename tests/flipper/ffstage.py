@@ -60,7 +60,7 @@ class Stage:
             assert g.e["ffp_tdue0"] == g.e["ffp_tleft"] + 2
             self.blocks.append((g.e["ffp_tleft"], 4))
         self.size = sum(n for _, n in self.blocks)
-        self.batch = min(64, LOGSIZE // self.size)
+        self.batch = min(48, LOGSIZE // self.size)
         self.owed = {"mode_t", "save_t", "skill_t", "tilt_m"} if table == "eh" else set()
 
     def w(self, name):
@@ -102,7 +102,7 @@ class Stage:
         # what a batch logs: these blocks and not the table's list (behind the
         # inputs, which are self.batch bytes)
         lst = [v for b in self.blocks for v in b] + [0, 0]
-        assert self.batch <= 64
+        assert self.batch <= 48
         m.write(g.eat("ffe_tin") + 64, struct.pack("<%dH" % len(lst), *lst))
         self.list0 = m.read(g.eat("ffe_tlist"), 2)
         self.poke("ffe_tlist", self.e["ffe_tin"] + 64)

@@ -86,6 +86,9 @@ ffv_pinit:
     mov [ffv_pbk], bx
     mov [ffv_zbk], bx
     mov [ffv_zleft], bl
+    mov [ffv_zwl], bx
+    mov [ffv_zwt], bx
+    mov [ffv_zway], bl
     mov bx, [ffv_fj + FFJ_FLS]
     or bx, bx
     jz .r
@@ -103,10 +106,11 @@ ffv_pinit:
     mov cx, (ffv_p1 - ffv_p0) / 2
     rep stosw
     mov byte [ffv_pwant + FFPL_LOOK], 0FFh
-    mov es, [ffv_dseg]
+    mov es, [ffv_cseg]
     mov ax, bx
-    cmp word [es:bx], 0         ; (THE OTHER KIND, a table with two ends:
+    cmp bx, 0FFFFh              ; (THE OTHER KIND, a table with two ends:
     jne .state                  ; ffvsplit.inc)
+    mov [ffv_zbk], bx
     jmp ffv_zinit
 .state:
     mov word [ffv_prr], ffv_prn ; (ffv_pruns' runs: their records, their groups)
@@ -198,7 +202,7 @@ ffv_pg1:                        ; one group, BX its record; ES = DS. Keeps BX
     mov cx, ax
     mov si, [bx + PG_SRC]
     push ds
-    mov ds, [ffv_dseg]
+    mov ds, [ffv_cseg]
     rep movsb
     pop ds
     ret
@@ -212,15 +216,9 @@ ffv_pset:
     jne .go
     ret
 .go:
-    cmp word [ffv_zbk], 0       ; (two ends: its runs turn, that is all)
+    cmp word [ffv_zbk], 0
     je .st
-    cmp byte [es:si + FFPL_HOLD], 0
-    jne .h
-    test byte [es:si + FFPL_NEW], FFPL_BUSY
-    jnz .h
-    jmp ffv_pruns
-.h:
-    ret
+    jmp ffv_zset
 .st:
     mov al, [es:si + FFPL_NEW]
     and al, FFPL_BUSY
@@ -634,7 +632,7 @@ ffv_pruns:
     mov di, [si + RN_SRC]
     jmp short .p
 .ball:
-    cmp word [ffv_zbk], 0       ; (its colours stand)
+    cmp word [ffv_zbk], 0       ; (ffv_zball's)
     je .own
     ret
 .own:
@@ -761,13 +759,15 @@ ffv_pwin:
     xor cl, cl
 .bank:                          ; (AN END'S BANK, first and whatever the hour)
     call ffv_zwin
+    cmp byte [ffv_zleft], 0     ; (what changed since it was put together is written
+    jne .r                      ; over it, not under)
     jmp short .q
 .some:
     mov dx, 3C8h
     push ds
     pop es
     push ds
-    mov ds, [ffv_dseg]          ; DS = the colours', ES = ours
+    mov ds, [ffv_cseg]          ; DS = the colours', ES = ours
     cmp byte [es:ffv_pbo], 0
     je .g
     cmp cl, 16 + FFV_PGC
