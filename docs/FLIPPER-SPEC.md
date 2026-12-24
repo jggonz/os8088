@@ -3538,6 +3538,13 @@ what counts is its length and where it lies in its first sector (64 bytes in,
 now) together. The first drawing of this page, three lists of rects, took what
 a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
 
+**Open (2026-12-24): a VGA holds 24KB now, which is all `FF_KEEPKB` allows.**
+ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375:
+23.5KB with the window as it was before this page, 24 with this one. The row's
+"under 23KB" fails either way, and "Reload tables" works; but one sector more
+in either part and the press is refused on a VGA. The bound is to be moved, or
+the module brought down, before that.
+
 **A button is its key.** A release that fires goes where O, Enter or R go
 (`ffw_v_up`), and a press on a greyed button is known by the button's own
 flag, which every verb sets as it begins.
