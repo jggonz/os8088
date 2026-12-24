@@ -53,13 +53,16 @@ FFE_INIT    equ 0               ; ES:DI = the link block: state from it and
                                 ; (0FFh: the table's own; FLIPPER-SPEC 68)
 FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; effect the frame's events ask for (0FFh:
-                                ; none), BH = its priority (FFC_SFX);
+                                ; none), BH = its priority (FFC_SFX), 1 to 7,
+                                ; and over it, bits 3 up, a quarter of its
+                                ; strength (fs_sfx; 0: as written);
                                 ; DX:CX = the frame's period, PIT counts;
                                 ; SI = what the music does (FFC_MUSIC): low
                                 ; a song to play ONCE over whatever plays (a
                                 ; sting; 0FFh none), high THE SONG THE GAME'S
                                 ; STATE WANTS playing (FLIPPER-SPEC 28; 0FFh:
-                                ; no opinion this frame); AH = the FITTING the
+                                ; no opinion this frame), or FFUC_CUT and what a
+                                ; table asks for itself; AH = the FITTING the
                                 ; music is to play in (ffsnd.inc's fs_fit), DI
                                 ; low an effect for when the one that plays is
                                 ; over (0FFh none), high the sub-ticks the song
@@ -422,6 +425,12 @@ FFU_SINGT   equ 14              ; word: steps of the model's clock an event's
                                 ; one pass of it
 FFU_SONG    equ 16              ; a pair of words a song: paragraph, paragraphs
 FFU_MAXSONG equ 24
+; what the frame's answer says of the music (FFE_FRAME's SI, high), beside a song's number:
+FFUC_CUT    equ 040h            ; + a song: TO IT, FROM ITS TOP, whatever played and even
+                                ; if it did - at once, or after a sting that plays
+                                ; (this frame's among them)
+FFUC_NOW    equ 020h            ; ...and with this, over a sting too
+FFUC_STOP   equ 01Fh            ; ...and this for a song: silence (FLIPPER-SPEC 115.2)
 FFUC_NONE   equ 0FFh
 FFUC_BACK   equ 0FEh            ; (sfx.map's `back` and `mode`: the engine
 FFUC_MODE   equ 0FDh            ; reads neither - what plays in a mode and

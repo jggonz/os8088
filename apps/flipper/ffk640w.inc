@@ -11,6 +11,7 @@
 FFG_LONG    equ FFWV_BALL
 FFG_WORDS   equ FFWV_CARD
 %include "ffpages.inc"
+%include "ffshow.inc"
 
 FFKW_PAGE   equ 0               ; a message: its page, its rank,
 FFKW_PRIO   equ 1
@@ -408,23 +409,7 @@ ffkw_pageq:
     sub ax, cx
     mov bx, ffk_rem + 2
     call ffk_real
-    push ax                     ; (steps since the last image's)
-    mov ax, 21                  ; THE BLINK: 0.164 s a half
-    mul word [ffe_rate]
-    mov cl, 7                   ; (/ 128)
-    shr ax, cl
-    pop cx                      ; CX = them
-    mov bx, [ffkw_blt]
-    add bx, cx
-    cmp bx, ax
-    jb .b1
-    xor byte [ffg_lit], 1
-    sub bx, ax
-    cmp bx, ax
-    jb .b1
-    xor bx, bx
-.b1:
-    mov [ffkw_blt], bx
+    FSW_BLINK ffkw_blt          ; CX = the steps since the last image's
     ; the message that is up has so much less left
     cmp byte [ffkw_up], 0
     je .m1

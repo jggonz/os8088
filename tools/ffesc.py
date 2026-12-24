@@ -14,6 +14,7 @@ Where each thing comes from (under docs/plans/floppy-flipper/):
                     there (esc/ecards.py); a reduction of the VGA's until then
   the ball          esc/ball/out/ (BALL below; esc/ball/EBALLS.md)
   the model         esc/esim.py build_constants(rate, table), esc/escapement.table.*
+  the displays, the clips, the sound, attract, the help pages: tools/ffescshow.py
 """
 import base64
 import importlib.util
@@ -27,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import fftable as F                                # noqa: E402
 import ffk640 as K                                 # noqa: E402  (a flipper's bands)
+import ffescshow as SHOW                           # noqa: E402  (what it says, plays and shows alone)
 
 DIR = F.PLAN / "esc"
 TOWER = F.PLAN / "clockwork/tower"
@@ -470,21 +472,10 @@ def coll_chunks():
 
 
 # --------------------------------------------------------------------------
-# what it says and plays, for now
+# what it says and plays: tools/ffescshow.py; here the window's pictures
 # --------------------------------------------------------------------------
 def text_chunk():
     return bytes(A["FFW_SIZE"])
-
-
-def sound():
-    """Event Horizon's bank and no song: (what rides the first map, FFC_MUSIC, FFC_SFX, notes)."""
-    import ffmusic
-    snd = ffmusic.build_snd(ffmusic.parse_bank())
-    base = 160 * (LINES // 2)
-    assert base % 16 == 0 and base + len(snd) <= 0xF000
-    mus = struct.pack("<HHHHHHHH", base // 16, (len(snd) + 15) // 16, 1, 0, A["FFU_SONG"] + 4, 0, 0, 0)
-    mus += struct.pack("<HH", 0, 0) + b"\xff\xff" * (A["FFEV_LAST"] + 1)
-    return snd, mus, b"\xff\x00" * (A["FFEV_LAST"] + 1 + A["FFSO_N"]), []
 
 
 def shots():
@@ -510,8 +501,7 @@ def describe():
           SIDE_Y=LINES, FLIP_STORE=LINES + F.SIDE_H, NPOSE=NPOSE["vga"], DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
           sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=lambda c: None,
-          text_chunk=text_chunk, sound=sound, shots=shots, clip_blob=lambda card=None: None, attract_chunk=lambda: None,
-          help_words=lambda: None, ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette,
+          text_chunk=text_chunk, shots=shots, **SHOW.use(A), ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette,
           _ball=lambda: (None, _Poles()), POLE0=tuple(ball_()["start"]))
     return F
 

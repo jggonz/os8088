@@ -46,7 +46,10 @@ ffz_where:
 .st:
     mov ah, 1
     cmp al, FFST_BOX
-    je .hid
+    jne .nbox
+    call ffzw_boxat             ; (the view goes to where the song is chosen)
+    jmp short .hid
+.nbox:
     cmp al, FFST_OVER
     je .hid
     cmp al, FFST_DRAINED
@@ -76,12 +79,13 @@ ffz_where:
 .r:
     ret
 
-ffe_held:                       ; -> CL = 1: no ball moves
-    xor cx, cx
-    mov al, [ffs_state]
-    cmp al, FFST_PLAY
+ffe_held:                       ; -> CL = 1: no ball moves. Keeps AX (the engine has the
+    xor cx, cx                  ; clip a step asked for in it), BX, DX
+    cmp byte [ffe_attr], 0      ; (attract: a view that pans is as good as one)
+    jne .r
+    cmp word [ffs_state], FFST_PLAY
     je .r
-    cmp al, FFST_RAIL
+    cmp word [ffs_state], FFST_RAIL
     je .r
     inc cx
 .r:
