@@ -38,7 +38,9 @@ import fftable as T        # noqa: E402
 
 A = T.A
 TABLES = {"eh": ("flipper360.img", "EVENTHZN.FFT", "ffeh"), "k640": ("640k-360.img", "640K.FFT", "ffk640"),
-          "esc": ("escape-t360.img", "ESCAPE.FFT", "ffesc")}
+          "esc": ("escape-360.img", "ESCAPE.FFT", "ffesc")}
+OLD = "escape-t720.img"            # (what a build before FLIPPER-SPEC 117 has in its place: a 720KB disk and its drives)
+BIG = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
 FFTH_LEN = 4                       # apps/flipper/ffthead.inc: the linked program's bytes
 INLINE = dict(DESC="DESC", POLE="POLE", PATH="PATH", KONST="KONST", PROPS="PROPS", TRIG="TRIG", FLIP="FLIP", SFX="SFX",
               SCENES="TEXT", MUSIC="MUS", PAL="PAL")
@@ -148,11 +150,15 @@ def one(table, card, a):
     ffe1.B, ffe1.Game.TABLE = tree, code
     out = ROOT / "build/flipper"
     out.mkdir(parents=True, exist_ok=True)
+    machine, system = ffe1.MACHINE[card], "build/os8088-360.img"
+    if table == "esc" and not (tree / img).exists():
+        img, machine = OLD, BIG[card]
+        system = "build/os8088-720.img" if card == "herc" else system
     home = out / ("load-%s-%s-%d.img" % (table, card, os.getpid()))
     shutil.copy(tree / img, home)
     f, bad = (tree / fft).read_bytes(), 0
     try:
-        with os88ui.boot("build/os8088-360.img", apps=str(home), machine=ffe1.MACHINE[card], quick=True) as ui:
+        with os88ui.boot(system, apps=str(home), machine=machine, quick=True) as ui:
             g = ffe1.Game(ui, card)
             m, made = g.m, ""
             t0 = m.status()["cycles"]

@@ -23736,14 +23736,14 @@ $(FF_TBINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) $(BUILD)/ffexpt.inc
 # shared controls and the font tools/ffshart.py writes from tools/ffdmd.py's
 # drawing.
 $(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc
-$(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/os88lz.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
+$(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/ffpack.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
 	python3 tools/ffshart.py --selfcheck --inc $@
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm $(FF_INC) drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/os88data.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(FF_LOOKDEF) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
-$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
+$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffpack.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
-	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress lz4
-FF_FFT := tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py tools/ffdmd.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*)
+	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-packer tools/ffpack.py
+FF_FFT := tools/fftable.py tools/ffpack.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py tools/ffdmd.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*)
 $(BUILD)/EVENTHZN.FFT: $(FF_FFT) $(BUILD)/ffeh.bin docs/plans/floppy-flipper/art/eh-vga.png
 	python3 tools/fftable.py --build $(BUILD) -o $@ --report
 FF_K640SRC := tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/k640/clips/*.json docs/plans/floppy-flipper/k640/*.py docs/plans/floppy-flipper/k640/k640.table.* docs/plans/floppy-flipper/k640/out/*.json docs/plans/floppy-flipper/k640/out/*.png docs/plans/floppy-flipper/k640/out/props/*-vga.png docs/plans/floppy-flipper/k640/out/props/*-cga.png docs/plans/floppy-flipper/k640/out/props/*-herc.png docs/plans/floppy-flipper/k640/ball/out2/*.json docs/plans/floppy-flipper/k640/ball/out3/*.json docs/plans/floppy-flipper/k640/music/kmusic.py docs/plans/floppy-flipper/k640/music/bank.bmb docs/plans/floppy-flipper/k640/music/*.bmu docs/plans/floppy-flipper/k640/music/sfx.map) tools/ffmusic.py

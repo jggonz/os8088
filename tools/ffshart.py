@@ -34,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import os88lz                                    # noqa: E402
+import ffpack                                    # noqa: E402
 
 PLAN = ROOT / "docs/plans/floppy-flipper"
 SRC = PLAN / "art/eh-vga.png"                    # 320 x 600, a pixel 1 : 1.2
@@ -211,9 +211,9 @@ def fake(src, dst, name, variant, light=False):
     for e in mine:
         w, h, data = pics[K[b[e + A["FFD_CARD"]]]]
         b += bytes(-len(b) % 1024)
-        z = os88lz.compress(data, os88lz.LZ4)
-        flags = A["FFDF_LZ4"]
-        if len(z) >= len(data):
+        z, _ = ffpack.packed(data)
+        flags = A["FFDF_PACKED"]
+        if z is None or len(z) >= len(data):
             z, flags = data, 0
         struct.pack_into("<BIHHHH", b, e + A["FFD_FLAGS"], flags, 0, 0, 0, 0, 0)
         b[e + A["FFD_FLAGS"]] = flags
@@ -253,8 +253,7 @@ def selfcheck():
         bad += 1
     for card, (w, h, data) in shots().items():
         want = w * h // 2 if card == "vga" else w * h // 8
-        z = len(os88lz.compress(data, os88lz.LZ4))
-        print("ffshart: %-4s %3d x %3d  %5d bytes  %5d packed" % (card, w, h, len(data), z))
+        print("ffshart: %-4s %3d x %3d  %5d bytes" % (card, w, h, len(data)))
         if len(data) != want or w % 8:
             print("ffshart: %s: %d bytes, not %d" % (card, len(data), want))
             bad += 1

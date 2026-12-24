@@ -2391,7 +2391,14 @@ op_fetch:
     xor si, si                  ; being the contract (SPEC.md 20.13.3)
     xor di, di
 %endif
+%ifdef OP_UNPACKER              ; A FORMAT OF THE PACKAGE'S OWN (20.12.7.8):
+  %if OP_HAS_BIG
+    %error "OP_UNPACKER takes a 16-bit length: no OP_BIG row (SPEC.md 20.12.7.8)"
+  %endif
+    call OP_UNPACKER            ; near, our DS above its return address
+%else
     call OSAPI_DECOMP
+%endif
     pop ds                      ; ...and none of these three touches CF
 .zw:
     pop si                      ; the row

@@ -93,20 +93,14 @@ ff_fetch:
     mov dx, ax
 .out:
     mov [bx + FFKR_SEG], dx     ; DX = its place
-    mov cx, [bx + FFKR_LEN]
-    mov bx, [bx + FFKR_OFF]
-    mov ax, [si + OP_R_LEN]
-    push ds
     mov es, dx
-    mov dx, ax
-    mov al, [op_table + OP_T_FMT]
-    xor ah, ah
-    mov si, bx
-    mov ds, [ff_kcs]
-    xor bx, bx
+    mov dx, [si + OP_R_LEN]
+    mov si, [bx + FFKR_OFF]
     xor di, di
-    call OSAPI_DECOMP
-    pop ds
+    push bp
+    mov bp, [ff_kcs]
+    call ff_unz
+    pop bp
     ret
 
 ; ff_kcopy - the kept bytes from segment AX to DX, 0 up. Keeps AX, BX, DX, SI
