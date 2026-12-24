@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 15
+FF_ABI      equ 16
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -84,7 +84,7 @@ FFE_HSLEN   equ 21              ; a dword and three letters each, the best first
                                 ; name's
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
 FFEN_MEM    equ 2               ; no memory for it
-FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
+FFE_HEADSZ  equ 21504           ; the most a head takes, unpacked
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
@@ -346,12 +346,15 @@ FFT_MAGIC   equ 0               ; 'FFT1'
 FFT_ABI     equ 4               ; byte FF_ABI
 FFT_NCARD   equ 5               ; byte: cards the file carries art for
 FFT_NCHUNK  equ 6               ; word: directory entries
-FFT_HEADLEN equ 8               ; word: bytes of the HEAD - this header, the
-                                ; directory and every inline chunk: ONE read
+FFT_HEADLEN equ 8               ; word: bytes of the HEAD as it is in memory: this
+                                ; header, the directory and every inline chunk. In
+                                ; the file those chunks are packed behind the
+                                ; table's code, in FFC_CODE (FLIPPER-SPEC 102)
 FFT_W       equ 10              ; word: the table's width, world pixels
 FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
-FFT_SUM     equ 30              ; word: makes the head's words add up to 0
+FFT_SUM     equ 30              ; word: makes the header's and the directory's
+                                ; words add up to 0
 FFT_NEED    equ 32              ; a byte a card (FFK_*): what a launch claims, in
                                 ; 2KB, the engine apart; and a byte, the KB of a
                                 ; launch's first read: the head and FFC_CODE
@@ -364,14 +367,21 @@ FFD_SEQ     equ 3               ; byte: which of several (an art band)
 FFD_OFF     equ 4               ; dword: where in the file
 FFD_PLEN    equ 8               ; word: bytes stored
 FFD_ULEN    equ 10              ; word: bytes unpacked
-FFD_A       equ 12              ; word: the chunk's own (art: first line)
+FFD_A       equ 12              ; word: the chunk's own (art: first line; FFC_CODE:
+                                ; its first bytes, the code's, unpacked)
 FFD_B       equ 14              ; word: ...(art: lines)
 FFD_SUM     equ 16              ; word: the stored bytes as words, added (an odd
                                 ; one with a 0; an inline chunk: 0, the head has
                                 ; its own) - a launch after "Reload tables" checks
 FFD_SIZE    equ 18
 FFDF_LZ4    equ 1               ; an OSAPI_DECOMP LZ4 stream (SPEC.md 20.13)
-FFDF_INLINE equ 2               ; inside the head: no read of its own
+FFDF_INLINE equ 2               ; one of the head's: FFD_OFF is where in it
+
+FFDF_GROUP  equ 4               ; a launch's read begins here (FLIPPER-SPEC 102.2)
+FFDF_LIST   equ 0F8h            ; A TURNED CHUNK (102.3): it begins with so many bytes
+                                ; of records - byte W, byte N, word H: N boxes of W
+                                ; bytes by H rows, stored by columns; W = 0: H bytes
+                                ; as they are. FFD_ULEN is without them
 
 ; chunk ids. 1-15 are read by milestone E1; 16.. are RESERVED for later ones
 FFC_DESC    equ 1               ; a card's camera record (FFP_*), inline

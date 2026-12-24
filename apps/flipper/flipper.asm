@@ -533,10 +533,10 @@ ff_table:
     mov [ff_ehead], si
     call ffl_v_check
     jc .bad
-    mov dx, es
+    mov cx, dx                  ; (the header and the directory: their words add
+    mov dx, es                  ; up to 0)
     mov bx, si
-    mov cx, [es:si + FFT_HEADLEN]
-    xor ax, ax                  ; (a head's words add up to 0)
+    xor ax, ax
     call ff_sum
     jc .bad
     ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
@@ -547,17 +547,39 @@ ff_table:
     push dx
     mov es, [ff_eds]
     mov si, [ff_etab]
+    ; ...and behind it in that chunk what the head's inline entries speak of: to
+    ; its place behind the directory (FLIPPER-SPEC 102)
+    mov cx, [ff_ent + FFD_ULEN]
+    mov bx, [ff_ent + FFD_A]
+    sub cx, bx
+    jb .bads
+    mov di, [es:si + FFT_HEADLEN]
+    sub di, cx
+    jb .bads
+    add di, si
+    push si
+    push ds
+    mov ds, dx
+    mov si, bx
+    cld
+    rep movsb
+    pop ds
+    pop si
     mov al, [ff_card]           ; what this card reads of the head, to the far
     call ffl_v_head             ; end of the room; the code to its beginning
+    jnc .linked
+.bads:
     pop dx
-    jc .bad
+    jmp .bad
+.linked:
+    pop dx
     mov [ff_ehead], si
     push dx
     mov es, dx
     push si
     call ff_shtid
     pop si
-    mov cx, [ff_ent + FFD_ULEN]
+    mov cx, [ff_ent + FFD_A]
     mov bl, al
     mov dx, [ff_eds]
     mov byte [ff_err], FFERR_TVER
@@ -690,11 +712,12 @@ ff_inl:
 ; ff_claimall - every claim whose size the directory says, before a chunk is
 ; read (the ball's, ff_ball, wait for its frames' height). An owner may hold
 ; EIGHT (SPEC.md 50), the engine, the video module and the shell among them:
-;       all        the STAGING buffer (ff_scr, [ff_scrb] bytes): where a group is
-;                  read. The ring cards' is the picture's own claim, whose
-;                  chunk is the last read; the VGA's goes back when its bands
+;       all        the first map (with the sound), and the STAGING buffer (ff_scr,
+;                  [ff_scrb] bytes): where a group is read. On the ring cards
+;                  it IS the first map's, whose chunk is the last read
+;                  (FLIPPER-SPEC 102.4); the VGA's goes back when its bands
 ;                  are in VRAM
-;                  the first map (with the sound)
+;       the ring cards  the picture (the Hercules: its first band)
 ;       Hercules   the picture's second band with the clips behind it, the
 ;                  second map; two for the ball, the poses behind the second
 ;       the others the clips with the second map behind them, or, that not
@@ -711,6 +734,11 @@ ff_claimall:
     je .scr
     mov ax, FFC_ART
     call ff_ulen
+    call ff_claimb
+    jc .r0
+    mov [ff_link + FFL_IMG0], dx
+    mov ax, FFC_COLL
+    call ff_ulen
     add ax, 1024 + 511          ; (the chunk and a read's last cluster, whole
     and ax, 0FE00h              ; sectors: a page's end cuts a read clean)
 .scr:
@@ -718,10 +746,13 @@ ff_claimall:
     call ff_claimb
     jc .r0
     mov [ff_scr], dx
+    cmp byte [ff_card], FFK_VGA
+    jne .map0
     mov ax, FFC_COLL
     call ff_ulen
     call ff_claimb
     jc .r0
+.map0:
     mov [ff_link + FFL_MAP0], dx
     mov word [ff_link + FFL_CLIPO], 0FFFFh
     mov ax, FFC_SCENES | 0100h
@@ -915,9 +946,10 @@ ff_dropshell:
 ; THE CHUNKS, A GROUP AT A TIME (FLIPPER-SPEC 93.2). A read off a floppy costs a
 ; turn of the disk whatever it brings, and a turn more for every nine sectors:
 ; so chunks this card reads one after another, that lie in the file with nothing
-; between them, are ONE read, to the end of the staging buffer, and each is
-; unpacked from there - into its own claim, or, the ring cards' picture and
-; the VGA's bands, down to the buffer's own front. tools/fftable.py packs the
+; between them, up to one whose entry says FFDF_GROUP, are ONE read, to the end of the staging buffer, and each is
+; unpacked from there - into its own claim, or, the ring cards' first map, the
+; VGA's bands and what is TURNED (ffl_turn), down to the buffer's own front.
+; tools/fftable.py packs the
 ; groups and holds each to the two rules that makes: the group fits the
 ; buffer, and what an unpacked chunk covers is no chunk still to come.
 ; ff_groups - from the directory's entry [ff_gi] on. On the desktop ([ff_inbr] 0)
@@ -941,7 +973,7 @@ ff_groups:
     mov [ff_goff], ax
     mov [ff_goff + 2], dx
     add ax, bx
-    mov byte [ff_front], 0
+    mov word [ff_front], 0      ; (and [ff_gcnt])
 .scan:
     cmp ax, [ff_ent + FFD_OFF]
     jne .scanned
@@ -954,6 +986,7 @@ ff_groups:
     cmp byte [ff_ent + FFD_ID], FFC_ART
     je .later
 .in:
+    inc byte [ff_gcnt]
     call .isfront
     add bx, [ff_ent + FFD_PLEN]
     jc .bad
@@ -966,7 +999,9 @@ ff_groups:
     pop dx
     pop bx
     pop ax
-    jnc .scan
+    jc .scanned
+    test byte [ff_ent + FFD_FLAGS], FFDF_GROUP
+    jz .scan
 .scanned:
     add bx, 1023
     jc .bad
@@ -987,7 +1022,6 @@ ff_groups:
     xor ax, ax
 .placed:
     mov [ff_gbase], ax
-    mov [ff_gend], bx
     ; the read, in pieces that end where a cylinder does in a file laid from
     ; one's beginning, as make flipperdisk's 360KB disks have it
     mov di, ax                  ; DI = where in the buffer
@@ -1032,15 +1066,11 @@ ff_groups:
     ; ...and each chunk of it to its place
     mov si, [ff_gi]
 .chunk:
-    call ff_gnext
+    sub byte [ff_gcnt], 1
     jc .all
+    call ff_gnext
     mov ax, [ff_ent + FFD_OFF]
-    mov dx, [ff_ent + FFD_OFF + 2]
     sub ax, [ff_goff]
-    sbb dx, [ff_goff + 2]
-    jnz .all                    ; (another group's, further on or back)
-    cmp ax, [ff_gend]
-    jae .all
     mov [ff_gi], si             ; (where the next look begins)
     push si
     add ax, [ff_gbase]
@@ -1055,20 +1085,18 @@ ff_groups:
 .later:
     clc
     ret
-.isfront:                       ; ff_ent's chunk is unpacked at the buffer's front: the
-    push ax                     ; VGA's bands, a ring card's first, the CGA's raw ball
-    mov ax, [ff_ent + FFD_ID]
-    mov ah, [ff_ent + FFD_SEQ]
-    cmp ax, FFC_ART
-    je .fr
-    cmp al, FFC_ART
-    mov ah, FFK_VGA
+.isfront:                       ; ff_ent's chunk is unpacked at the buffer's front: what
+    push ax                     ; is turned, the VGA's bands, a ring card's first map
+    test byte [ff_ent + FFD_FLAGS], FFDF_LIST
+    jnz .fr
+    mov al, FFC_ART
+    cmp byte [ff_card], FFK_VGA
     je .fc
-    cmp al, FFC_BALL
-    mov ah, FFK_CGA
+    mov al, FFC_COLL
+    cmp byte [ff_ent + FFD_SEQ], 0
     jne .fn
 .fc:
-    cmp ah, [ff_card]
+    cmp al, [ff_ent + FFD_ID]
     jne .fn
 .fr:
     mov byte [ff_front], 1
@@ -1167,6 +1195,15 @@ ff_put:
     cmp cx, ax
     jb .bad
 .fits:
+    push dx
+    mov cl, [ff_ent + FFD_FLAGS]
+    and cx, FFDF_LIST
+    jz .here
+    add ax, cx                  ; A TURNED CHUNK goes to the buffer's front first,
+    mov dx, [ff_scr]            ; with its list
+    cmp [ff_scrb], ax
+    jb .badp
+.here:
     push dx                     ; what was read is what the table's tool wrote, once
     push ax                     ; a press may have changed the disk (ff_sum)
     mov dx, [ff_scr]
@@ -1176,8 +1213,7 @@ ff_put:
     call ff_sum
     pop ax
     pop dx
-    jc .bad
-    push dx
+    jc .badp
     push ds
     mov es, dx
     mov cx, [ff_ent + FFD_PLEN]
@@ -1194,8 +1230,21 @@ ff_put:
     clc
 .un:
     pop ds
-    pop dx
+    pop dx                      ; DX = where it lives
     jc .r
+    mov al, [ff_ent + FFD_FLAGS]
+    and ax, FFDF_LIST
+    jz .lies
+    push dx
+    push ds
+    mov es, dx
+    mov cx, [ff_ent + FFD_ULEN]
+    mov ds, [ff_scr]
+    call ffl_turn
+    pop ds
+    pop dx
+    jc .bad
+.lies:
     push ds
     pop es
     mov al, [ff_ent + FFD_ID]
@@ -1212,6 +1261,8 @@ ff_put:
     clc
 .r:
     ret
+.badp:
+    pop dx
 .bad:
     stc
     ret
@@ -1226,9 +1277,10 @@ ff_dest:
     FF_DEST FFC_COLL, 1, FFK_ALL, ff_link + FFL_MAP1
     FF_DEST FFC_BALL, 0, FFK_VGA, ff_link + FFL_BALL0
     FF_DEST FFC_BALL, 1, FFK_VGA, ff_link + FFL_BALL1
-    FF_DEST FFC_BALL, 0, FFK_CGA, ff_scr     ; the raw frames: under what is
-    FF_DEST FFC_BALL, 0, FFK_HERC, ff_hp2    ; packed; where the second band
-    FF_DEST FFC_ART, 0, FFK_ALL, ff_scr      ; will be
+    FF_DEST FFC_BALL, 0, FFK_CGA, ff_link + FFL_IMG0 ; the raw frames: where the
+    FF_DEST FFC_BALL, 0, FFK_HERC, ff_hp2    ; picture, its second band, will be
+    FF_DEST FFC_ART, 0, FFK_VGA, ff_scr
+    FF_DEST FFC_ART, 0, FFK_ALL, ff_link + FFL_IMG0
     FF_DEST FFC_ART, 1, FFK_HERC, ff_hp2
     FF_DEST FFC_ART, 1, FFK_CGA, ff_link + FFL_POSE
     FF_DEST FFC_ART, 2, FFK_HERC, ff_link + FFL_POSE
@@ -1333,8 +1385,7 @@ ff_ball:
 ; ff_image - the ring cards: every chunk is in; the picture's segments and the
 ; line its bands part on, as the engine and the module read them
 ff_image:
-    mov dx, [ff_scr]
-    mov [ff_link + FFL_IMG0], dx
+    mov dx, [ff_link + FFL_IMG0]
     mov [ff_link + FFL_IMG1], dx
     mov word [ff_link + FFL_SPLIT], 0FFFFh
     mov ax, FFC_ART | 0100h
@@ -1463,22 +1514,32 @@ ff_getchunk:
 ; ff_rdchunk - the chunk whose entry is ff_ent, into the buffer at DX:0 of AX
 ; bytes (its unpacked size and 1,024 at least): read to the buffer's top and
 ; unpacked DOWN to offset 0 (FLIPPER-SPEC 6.3; an LZ4 stream needs no margin,
-; SPEC.md 20.13.7). -> CF = 0, DX kept. No toast: it runs inside the bracket
-; too. Clobbers AX, BX, CX, SI, DI
+; SPEC.md 20.13.7). A read is whole clusters and the chunk may begin inside one:
+; what lies before it is read and stepped over. -> CF = 0, DX kept. No toast: it runs
+; inside the bracket too. Clobbers AX, BX, CX, SI, DI
 ; -----------------------------------------------------------------------------
 ff_rdchunk:
     push es
+    mov bx, [ff_ent + FFD_OFF]
+    and bx, 1023
     mov cx, [ff_ent + FFD_PLEN]
+    add cx, bx
+    jc .bad
     add cx, 1023
-    and cx, 0FC00h              ; the read: whole clusters
-    mov bx, ax
-    sub bx, cx
+    jc .bad
+    and cx, 0FC00h
+    sub ax, cx
     jc .bad                     ; (the buffer cannot hold the read)
+    add bx, ax                  ; BX = where the chunk's first byte comes
     push bx
     push dx
     call ff_had                 ; (the table's code: with the head, already)
     jnc .in
     call ff_read
+    jc .in
+    mov cx, [ff_ent + FFD_OFF]
+    and cx, 1023
+    sub ax, cx                  ; (the chunk's own)
 .in:
     pop dx
     pop bx
@@ -1563,16 +1624,23 @@ ff_had:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_read - ff_ent's bytes off the table file to DX:BX; ff_readat - SI bytes of
-; it from CX:AX. In whole clusters (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The
+; ff_read - ff_ent's bytes off the table file to DX:BX, and before them what its first
+; cluster has before it; ff_readat - SI bytes of it from CX:AX. In whole clusters (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The
 ; groups of a card lie in the order a launch reads them, so the cursor runs on
-; from one to the next and is re-seeded only for a read that does not follow
-; the last. -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
+; from one to the next. A read that does not follow the last MOVES the cursor
+; (SPEC.md 18.4.8.2: a cluster back, where two groups share one, or any way on),
+; where a new one would look the file up in its directory again, 0.3 s of a floppy;
+; [ff_next] = -1 is a new file. -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 ff_read:
     mov ax, [ff_ent + FFD_OFF]
+    mov si, ax
+    and si, 1023
+    sub ax, si
+    sub bx, si
     mov cx, [ff_ent + FFD_OFF + 2]
-    mov si, [ff_ent + FFD_PLEN]
+    add si, [ff_ent + FFD_PLEN]
+FFR_IDX     equ 4               ; (the cursor's word that says it can be moved)
 ff_readat:
     push es
     push ds
@@ -1582,6 +1650,11 @@ ff_readat:
     cmp cx, [ff_next + 2]
     je .go
 .seek:
+    cmp word [ff_next + 2], 0FFFFh
+    je .new
+    cmp word [ff_cur + FFR_IDX], 0 ; (0: a kernel that only knows the next)
+    jne .move
+.new:
     push ax
     push cx
     mov di, ff_cur
@@ -1591,6 +1664,7 @@ ff_readat:
     rep stosw
     pop cx
     pop ax
+.move:
     mov [ff_cur + FSEQ_OFF], ax
     mov [ff_cur + FSEQ_OFF + 2], cx
 .go:
@@ -2137,6 +2211,7 @@ ff_help:
     rep movsw
     mov dx, [ff_hseg]
     mov ax, [ff_hroom]
+    mov word [ff_next + 2], 0FFFFh ; (by its name)
     call ff_rdchunk
     jc .bad
     test byte [ff_set + 1], FFYO_KEYS2
@@ -2626,9 +2701,9 @@ FFVAR ff_scrb, 2                ; ...and bytes
 FFVAR ff_gi, 2                  ; the groups (ff_groups): how far into the directory,
 FFVAR ff_goff, 4                ; where in the file this one begins,
 FFVAR ff_gbase, 2               ; where in the buffer,
-FFVAR ff_gend, 2                ; and its bytes, whole clusters
 FFVAR ff_rdn, 2                 ; the last read's bytes
 FFVAR ff_front, 1               ; a chunk of this group is unpacked at the buffer's front
+FFVAR ff_gcnt, 1                ; ...and how many it has (after ff_front: zeroed with it)
 FFVAR ff_raw, 2
 FFVAR ff_bpar, 2                ; the blur frames' paragraphs (0: with the roll)
 FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)

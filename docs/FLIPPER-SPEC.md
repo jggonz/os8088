@@ -204,7 +204,7 @@ source, so they hold none.
 
 ### 6.1 Shape
 
-*(Section 93.2: a card's chunks are packed in GROUPS, one read each; only a group begins near a 1,024-byte boundary.)*
+*(Section 93.2: a card's chunks are packed in GROUPS, one read each. Section 102: nothing lies between them, the head's chunks are packed with the code, and some chunks are stored by columns.)*
 
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
@@ -6902,6 +6902,116 @@ fall between two. `flipper-k640-attract-*` taps so once, and fails for it now an
 
 The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
 near a part's 65,024 bytes.
+
+## 102. The disk: a table's file made smaller (2026-12-23)
+
+The 360KB floppies stood at 350 and 351 clusters of 354 (102.5 has them now). The bytes in memory at the first frame
+are what they were on every card; only how the file holds them has changed. `FF_ABI` is 16: a
+package from before does not list a file of this shape, nor this one a file from before.
+
+### 102.1 The head is packed with the code
+
+The header and the directory alone stand as they are. **The head's small chunks and the table's
+code are one LZ4 stream**, `FFC_CODE`, straight behind the directory: unpacked it is the code
+(`FFD_A` bytes, even), then every inline chunk as the head has it. An inline entry's offset and
+`FFT_HEADLEN` still speak of the head as it is IN MEMORY - header, directory, chunks - so nothing
+that reads a head there has changed: `ff_table` puts the chunks behind the directory and
+`ffl_v_head` packs what this card reads as before. `FFT_SUM` covers the header and the directory;
+the chunks are covered by the stream's own sum.
+
+### 102.2 Groups touch
+
+A group (93.2) was known by the gap before it: a kilobyte or so each, and up to six clusters more to
+begin some on a cylinder. **`FFDF_GROUP` in a directory entry says a group begins there**, and nothing
+lies between two groups. A group begins inside a cluster, so that cluster is read twice when one card
+reads both. The help pages and the window's pictures lie between the cards' runs, where they put the
+most groups on a cylinder's beginning (`tools/fftable.py laid` tries every order); each may begin
+inside a cluster too, and `ff_rdchunk` and `ff_shpic` step over what lies before it.
+
+### 102.3 Turned chunks
+
+A picture, a pose or a ball's frames pack an eighth to a third smaller by COLUMNS than by rows. A chunk
+whose `FFD_FLAGS` has bits 3 to 7 begins with a LIST, of as many bytes as those bits are worth
+(`flags & 0F8h`; `FFD_ULEN` is without it), four bytes a record: byte W, byte N, word H. N boxes, each W
+bytes by H rows, stand there a column after a column; W = 0 is H bytes as they are, and a record of
+zeros is nothing. `ffl_v_turn` puts them back: the chunk is unpacked at the staging buffer's front and
+written from there to where it lives, 21 clocks a byte, 12 for what is not turned. It writes no byte
+past `FFD_ULEN`.
+
+The ring cards' pictures are always turned (80 bytes by a band's lines, the cover behind them as it
+is). **The rest only where it is worth its time**: `tools/fftable.py grouped` weighs what a turned
+chunk costs a launch (`turn_secs`) against the bytes and the reading it saves, at 20KB for a second
+(the owner, 2026-12-23), with every order of the file. As it falls now:
+
+| | turned | not worth it |
+|---|---|---|
+| every table | the ring cards' pictures; the VGA's roll frames, ONE box of 168 x 128: a pixel's place after another and not a frame after another | the CGA's raw ball frames |
+| Event Horizon | the CGA's poses | the Hercules's ball and poses: with them its own chunks are one read more |
+| 640K | the Hercules's ball and its flippers (behind the regions grid) | both cards' poses |
+| ESCAPEMENT | the Hercules's ball and poses | the CGA's poses |
+
+What packs worse by columns, and is not offered: the VGA's bands and poses, the collision maps, the
+ball's shapes and the flippers' lists.
+
+### 102.4 Where a group is read
+
+**On a CGA and a Hercules the staging buffer is the FIRST MAP'S claim**, not the picture's: the map
+is the last chunk read and is unpacked in its place, and what is turned needs a place it does not live
+in. So each of the two reads its own chunks first, and then what every card reads, which ends in the
+map. The raw ball frames wait where the picture will be, the Hercules's where its second band will. No claim more, and none bigger but the first map's by the kilobyte of slack the
+picture's gave up. The VGA has its own buffer still, and reads its balls after what every card reads.
+
+### 102.5 Measured
+
+Guest seconds, MartyPC, a 360KB floppy, Enter to the first frame, by `tests/flipper/ffload.py`; one run
+each (two of one build differ by up to 0.2, and by the place of the file's runs on the disk's cylinders, which moves
+with every byte of its code, up to 0.5), the VGA's unpacking and turning floors. "Ready" is 24 s after the window came up.
+
+| before (842937af5) / now | at once | ready | int 13h calls, ready |
+|---|---|---|---|
+| Event Horizon, VGA | 21.8 / 20.9 | 16.0 / 15.9 | 21 / 21 |
+| CGA | 14.7 / 14.3 | 9.2 / 9.1 | 13 / 13 |
+| Hercules | 17.4 / 16.8 | 11.6 / 11.3 | 16 / 15 |
+| 640K, VGA | 22.9 / 22.9 | 16.9 / 17.3 | 22 / 23 |
+| CGA | 13.6 / 12.7 | 7.7 / 7.7 | 11 / 11 |
+| Hercules | 15.9 / 15.5 | 9.5 / 9.5 | 13 / 11 |
+| ESCAPEMENT, VGA | 20.4 / 20.4 | 15.7 / 16.1 | 20 / 22 |
+| CGA | 11.7 / 9.4 | 6.7 / 5.7 | 10 / 8 |
+| Hercules | 13.9 / 12.3 | 8.8 / 7.8 | 14 / 9 |
+
+| clusters of 354 on the 360KB disk | Event Horizon | 640K | ESCAPEMENT |
+|---|---|---|---|
+| before this section | 350 | 351 | |
+| the head packed with the code (102.1) | 341 | 343 | |
+| groups touch (102.2) | 332 | 332 | |
+| turned chunks (102.3) | 317 | 315 | |
+| 842937af5 without this section / with it | 351 / **319** | 352 / **317** | 346 / **309** |
+
+ESCAPEMENT's file goes through all of it with nothing said in `tools/ffesc.py`. A table whose `flip_store` has more in it than
+its sprites' boxes says which boxes they are (`pose_boxes`, as 640K does); wrong ones only pack worse. The
+game wants one cluster free, for `FLIPPER.CFG`.
+
+`ffl_turn` alone: a CGA's picture 0.27 s, a Hercules's 0.44, 640K's two VGA balls 0.41.
+
+**Every byte a launch loads is what it was**: `ffload.py --save` on the build before and `--against` on this
+one, three tables on three cards, 206,626 to 487,358 bytes each - the head's chunks, the code as linked, the maps, the sound,
+the clips, the balls as shifted, the poses, the picture, the VGA's four planes. They are compared at
+`ff_main.start`: from `FFE_INIT` on attract runs by the clock, and one build differs from itself.
+
+**A read that does not follow the last MOVES the cursor** (SPEC.md 18.4.8.2) where it was zeroed: the
+kernel then looked the file up by its name again, the root directory's first sector, 0.3 s a time.
+
+### 102.6 Offered, and not built
+
+| | off each file | costs |
+|---|---|---|
+| `FFC_TRIG`'s sines are one quarter's mirrored: 257 of the 1,024 stored | 1.5KB | 45 bytes of the spine, some 10 ms |
+| the window's VGA picture by columns | 1.1KB | the shell's buffer has no room to turn it in |
+| Event Horizon's songs eh1, eh2 and eh4, which nothing asks for | 2.2KB (that file), 3.7KB of memory | the music agent's candidates go |
+| `FFC_PATH`, the scripted path | 0.3KB | the T key and `ffe1.py` use it |
+| 640K's 12,000 bytes of regions are there twice (the VGA's, the CGA's) | 0.7KB | one copy for all is unpacked by the Hercules for nothing, 0.13 s |
+| a search four times as deep in `os88lz.py` | 0.6KB | 45 s of every build |
+| the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it |
 
 ## 110. A table of another height
 
