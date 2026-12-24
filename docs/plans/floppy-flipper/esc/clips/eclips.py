@@ -483,40 +483,59 @@ def run():
 
 @clip("lid", "The lid", "GRAB: the ball is in the music box", 10)
 def lid():
-    """The box is shut. The ball drops in and it jumps; a line of light runs round the
-    lid. The lid goes up, the light falls into the works, and there is the barrel, its
-    pins going round under the comb. Three notes come off it. The lid's inside is left
-    clear, for the song's name, and the three buttons stand beside the barrel: this is
+    """The box is shut. The ball drops into the mouth in its lid, and the lid jumps; a line
+    of light runs along it. The lid goes up, and in it there is a sun, and the light of it;
+    three notes come up out of the works. The sun goes in, and the lid's inside is clear,
+    for the song's name, and below it the barrel turns and the three buttons stand: this is
     the page the song is chosen on."""
+    # WHAT HAPPENS IS IN ROWS 0 TO 11: on the VGA the view stands so that no more of the display is seen (16 rows on the
+    # CGA; ../ROUND7.md, 7.1). Below them is the works, which the Hercules has too
     out = []
-    LID = [0, 0, 0, 4, 9, 13, 14, 14, 14, 14]
+    LID = [0, 0, 0, 7, 11, 14, 14, 14, 14, 14]
     for f in range(10):
         c = blank()
-        dy = {1: 1, 2: -1}.get(f, 0)
         up = LID[f]
         if up:
             song_ground(c, f % 2, up, min(9, max(1, 3 * (f - 2))))
-            if f < 8:                           # the sun that is painted in it
-                v = 3 if f < 7 else 1
+            if f < 9:                           # the sun that is painted in it
+                v = 3 if f < 8 else 1
                 q = blank()
                 d, a = polar(32, 14)
-                q[(d > 6) & (d < 11) & (np.abs((a + 11.25) % 22.5 - 11.25) * d * math.pi / 180 < .5)] = max(1, v - 1)
-                q[d <= 4.4] = v
+                far = 11 if f < 5 else 14 if f < 7 else 12
+                q[(d > 6) & (d < far) & (np.abs((a + 11.25) % 22.5 - 11.25) * d * math.pi / 180 < .5)] = max(1, v - 1)
+                q[d <= 4.8] = v
                 q[14:], q[:, :1], q[:, 63:], q[:15 - up] = 0, 0, 0, 0
                 c[q > 0] = q[q > 0]
         else:
-            frame(c, 0, 12 + dy, 64, 12, 2, 1)
-            box(c, 0, 12 + dy, 64, 2, 3 if f == 2 else 2)
-            for x in (8, 55):
-                box(c, x, 14 + dy, 1, 9, 2)
-            frame(c, 28, 13 + dy, 8, 6, 3, 0)
-            box(c, 31, 15 + dy, 2, 3, 3)
-            if f == 2:
+            dy = {1: 1, 2: -1}.get(f, 0)
+            top = 7 + dy
+            box(c, 0, 15, 64, 9, 1), frame(c, 0, 15, 64, 9, 2)              # the box
+            box(c, 0, top + 2, 64, 13 - dy - 2, 1)                          # its lid, rounded
+            box(c, 5, top, 54, 1, 3 if f == 2 else 2), box(c, 2, top + 1, 60, 1, 3 if f == 2 else 2)
+            box(c, 5, top + 1, 54, 1, 1)
+            box(c, 0, top + 2, 1, 13 - dy - 2, 2), box(c, 63, top + 2, 1, 13 - dy - 2, 2)
+            box(c, 0, 14, 64, 1, 3 if f == 2 else 2)
+            for x in (10, 51):                                              # two straps
+                box(c, x, top, 3, 24 - top, 2)
+            box(c, 27, top, 10, 4, 0), frame(c, 26, top - 1, 12, 5, 2)      # the mouth
+            box(c, 27, top - 1, 10, 1, 0)
+            frame(c, 28, 14, 8, 6, 3, 0), box(c, 31, 16, 2, 3, 3)           # the lock
+            if f < 2:                                                       # the ball comes down into it
+                y = (2, 7)[f]
+                for k in range(1, 4):
+                    if y - 3 - k >= 0:
+                        box(c, 31, y - 3 - k, 2, 1, 1)
+                ball(c, 32, y, 2)
+                if f:
+                    box(c, 27, top + 2, 10, 2, 0)
+            else:                                                           # it is in: the light runs along the lid
                 for x in range(4, 64, 8):
-                    line(c, x, 9, x + (x - 32) / 9.0, 6, 1 if x % 16 == 4 else 2)
-        for x, g in ((10, 5), (46, 6), (18, 7)):
+                    if not 24 < x < 40:
+                        line(c, x, top - 2, x + (x - 32) / 8.0, top - 5, 1 if x % 16 == 4 else 2)
+                box(c, 28, top, 8, 2, 3), box(c, 30, top - 3, 4, 3, 2)
+        for x, y, g in ((9, 9, 5), (48, 9, 6), (17, 8, 7)):
             if g <= f < 9:
-                sprite(c, NOTE, x + (f - g), 7 - 2 * (f - g))
+                sprite(c, NOTE, x + (f - g), y - 3 * (f - g))
         out.append(c)
     return out
 
@@ -1379,10 +1398,10 @@ NOTES = {
            "the only mouse seen from in front and is the best of them. Weakest: the eyes in the first two frames are only pairs of dots "
            "until the light comes; and the third mouse is mostly off the glass. One bit: the mice are middle-sized dots under a "
            "bold ear, and hold.",
-    "lid": "A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the "
-           "dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the works are seen through the box's "
-           "front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine "
-           "dots, and the pins stand out of them.",
+    "lid": "Made for its top half, which is all of it that the VGA shows: the ball comes down into the mouth, the lid jumps and rings, and then a sun comes up in it, "
+           "with the notes going up past it. Whole, on the Hercules, it is a chest with a lock, and then the works and the three buttons under the open lid. Its last "
+           "frame is the song's page to the dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the lid turns from "
+           "a front into an inside between two frames. One bit: the chest is all fine dots under a bold edge, and the sun and the notes are solid.",
     "back": "Seamless: eleven frames, one turn, and frame 0 follows frame 10 as frame 1 follows frame 0. The hand has a trail and the trail is on the "
             "side it came from, so which way it turns is plain in a single frame. The ball is behind the watch in two frames of the "
             "eleven and partly behind it in two more. 4.5 seconds is 4.9 turns; five whole turns are 4.58, and would end the loop on its first picture. One bit: good.",

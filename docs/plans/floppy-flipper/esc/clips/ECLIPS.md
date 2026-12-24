@@ -13,8 +13,8 @@ display of the table's shape, each between the pages it stands between, and all 
 - **Packed** is `tools/ffdmd.py`'s own stream, and **units** its worst frame after the
   first: span bytes and eight a row, which is what the guest pays to write one.
 - **The bar.** Event Horizon: 200 frames, 26,372 bytes, worst units 575. 640K: 200
-  frames, 21,433 bytes, worst units 538. These: 203 frames, 24,258 bytes, worst
-  units 524. The aim was 21KB and they are over it: a wheel changes most of its teeth
+  frames, 21,433 bytes, worst units 538. These: 203 frames, 24,610 bytes, worst
+  units 531. The aim was 21KB and they are over it: a wheel changes most of its teeth
   each time it turns, and this table is wheels. They turn on every second frame for that
   reason, which is also how a clock goes. The first thing to cut is the bells in `runs`,
   seven frames and about 1,900 bytes.
@@ -28,7 +28,7 @@ display of the table's shape, each between the pages it stands between, and all 
 | `stopped` | 16 | 1.33 | 1,297 | 4.5% | 15.6% | 10.7 | 304 |
 | `wound` | 16 | 1.33 | 2,009 | 8.8% | 12.8% | 19.1 | 272 |
 | `run` | 14 | 1.17 | 2,397 | 19.1% | 28.5% | 14.2 | 378 |
-| `lid` | 10 | 0.83 | 1,601 | 19.0% | 49.2% | 15.3 | 431 |
+| `lid` | 10 | 0.83 | 1,953 | 18.9% | 65.0% | 17.0 | 531 |
 | `back` | 11 | 0.92 | 1,216 | 6.1% | 6.9% | 16.4 | 237 |
 | `midnight` | 36 | 3.00 | 3,185 | 5.5% | 23.6% | 8.8 | 492 |
 | `runs` | 42 | 3.50 | 4,995 | 8.7% | 48.2% | 11.3 | 524 |
@@ -36,7 +36,7 @@ display of the table's shape, each between the pages it stands between, and all 
 | `tilt` | 20 | 1.67 | 3,424 | 11.8% | 25.7% | 16.7 | 493 |
 | `gameover` | 22 | 1.83 | 2,977 | 10.8% | 25.4% | 16.3 | 390 |
 
-All ten: 203 frames, 16.9 seconds, **24,258 bytes packed** as one blob. The
+All ten: 203 frames, 16.9 seconds, **24,610 bytes packed** as one blob. The
 lengths are section 6's.
 
 
@@ -77,12 +77,12 @@ lengths are section 6's.
 
 **Played when:** GRAB: the ball is in the music box.
 
-**Shows:** The box is shut. The ball drops in and it jumps; a line of light runs round the lid. The lid goes up, the light falls into the works, and there is the barrel, its pins going round under the comb. Three notes come off it. The lid's inside is left clear, for the song's name, and the three buttons stand beside the barrel: this is the page the song is chosen on.
+**Shows:** The box is shut. The ball drops into the mouth in its lid, and the lid jumps; a line of light runs along it. The lid goes up, and in it there is a sun, and the light of it; three notes come up out of the works. The sun goes in, and the lid's inside is clear, for the song's name, and below it the barrel turns and the three buttons stand: this is the page the song is chosen on.
 
-- 10 frames at 12 a second, 0.83 seconds; 1,601 bytes packed; 2,628 dots written after frame 0
-- changed dots a frame: mean 292, worst 755 (frame 3); frame 0 lights 750, the last holds 602
+- 10 frames at 12 a second, 0.83 seconds; 1,953 bytes packed; 2,607 dots written after frame 0
+- changed dots a frame: mean 290, worst 998 (frame 3); frame 0 lights 1049, the last holds 602
 
-**How it reads:** A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the works are seen through the box's front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine dots, and the pins stand out of them.
+**How it reads:** Made for its top half, which is all of it that the VGA shows: the ball comes down into the mouth, the lid jumps and rings, and then a sun comes up in it, with the notes going up past it. Whole, on the Hercules, it is a chest with a lock, and then the works and the three buttons under the open lid. Its last frame is the song's page to the dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the lid turns from a front into an inside between two frames. One bit: the chest is all fine dots under a bold edge, and the sun and the notes are solid.
 
 ## Time turns back (`back`)
 

@@ -209,3 +209,13 @@ the down, up, then back up is jerky."
   same last picture as the ground of the song's page.
 - The one clip that keeps its display whole here is MIDNIGHT's, when the music is the fifth job: 294 for it, then 264, once.
 - Every other clip and place: as it was.
+
+**Built on the page. The engine follows this:**
+
+- State ST_BOX: the view goes to its line, whatever is on the display. No page is asked, no clip, and the test of the hold's last steps goes.
+- **It does not go up to meet the ball.** It used to leave 31 steps before the end, up to 219, and then follow the ball down to 298: the same jerk on the way
+  out. The ball comes out of the drawer at line 270, 6 lines inside the VGA's view, and falls into it. So in ST_PLAY, while `song_t` is over 292 (its first
+  0.8 s) and the ball is less than 50 lines under the view's top, the view stands; then it follows the ball as ever. On the CGA, at 272, the
+  ball is first seen a few images later.
+- A freeze over the box is as section 7 has it: `left` is the freeze's `timer` and `fz_t`.
+- The clip `lid`: 10 frames as before, 1,953 bytes packed (1,601), worst units 531 (431); all ten clips 24,610 bytes.
