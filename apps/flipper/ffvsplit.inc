@@ -799,6 +799,9 @@ ffv_zpeek:
 
 %macro FFVSPLIT_VARS 0
     align 2, db 0
+ffv_pbk:    dw 0                ; a palette by state's block, in [ffv_dseg] (0: none;
+                                ; 0FFFFh: the table has ends)
+ffv_peng:   dw 0                ; the engine's segment
 ffv_zbk:    dw 0                ; not 0: the table has ends
 ffv_cseg:   dw 0                ; the segment the groups' colours are in (a table with
                                 ; no ends: the ball's chunk)
@@ -810,8 +813,8 @@ ffv_zleft:  db 0                ; the colours of it still to write
 ffv_zrow0:  db 0                ; FFV_BALLC's last answer (FFR_ROW0)
 ffv_zway:   db 0                ; the way the runs' records have them turn
     align 2, db 0
-ffv_zw:     times FFPL_ZSIZE db 0 ; what the engine last asked for
-    align 2, db 0
+; from here to ffv_p1 is a palette by state's alone: the cycles' are laid over it
 ffv_zgw:    times FFZ_NG * PG_SIZE db 0 ; the groups, as a window reads them...
 ffv_zrn:    times FFZ_NCYC * RN_SIZE db 0 ; ...and the runs that turn
+ffv_zw:     times FFPL_ZSIZE db 0 ; what the engine last asked for
 %endmacro

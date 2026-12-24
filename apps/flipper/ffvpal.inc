@@ -861,10 +861,8 @@ ffv_pmt:    dw 0                ; its tail, and its places
 ffv_pmq:    times FFV_PMQ dw 0  ; (each its record's place)
     FFV_STAY
 
-%macro FFVPAL_VARS 0
+%macro FFVPAL_VARS 0            ; (behind ffvsplit.inc's, which has [ffv_pbk])
     align 2, db 0
-ffv_pbk:    dw 0                ; the block, in [ffv_dseg] (0: none)
-ffv_peng:   dw 0                ; the engine's segment
 ffv_p0:
 ffv_pwant:  times FFPL_SIZE db 0 ; what the engine last asked for
     align 2, db 0

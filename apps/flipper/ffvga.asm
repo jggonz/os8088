@@ -231,7 +231,10 @@ ffv_v_init:
     inc bx
     loop .rec
     call ffv_clinit             ; (the flippers' changes as lists)
+    cmp word [ffv_pbk], 0       ; (a palette by state has no mood, and no room for one)
+    jne .nmood
     call ffv_moodinit           ; (the mood's colours, dimmed once)
+.nmood:
     mov byte [ffv_mood], 0
     mov word [ffv_mnext], 0     ; (and ffv_mend: none owed)
     call ffv_mode200
@@ -3158,8 +3161,20 @@ ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
             align 2, db 0       ; glass WHOLE (0FFh: none is)
     FFBAND_VARS
     FFLO_VARS
-    FFVPAL_VARS
     FFVSPLIT_VARS
+    FFVPAL_VARS
+; A TABLE'S COLOURS TURN BY CYCLES OR BY ITS STATE, never both, and a module sees one
+; table: the cycles' words and the mood's are the others' (each made by FFV_INIT)
+FFV_MOODMAX equ 64              ; colours a mood may dim (the table art's)
+ffv_dbl     equ ffv_zgw         ; the cycles' doubled runs (64 colours)
+ffv_dim     equ ffv_zw          ; the mood's colours dimmed (ffv_moodinit)
+ffv_cyc     equ ffv_dim + 3 * FFV_MOODMAX ; 6 bytes a cycle
+ffv_run     equ ffv_cyc + 6 * FFV_MAXCYC ; words a cycle: where its run is...
+ffv_cnext   equ ffv_run + 2 * FFV_MAXCYC ; ...the time its next step is due...
+ffv_cper    equ ffv_cnext + 2 * FFV_MAXCYC ; ...its period in refreshes...
+ffv_cent    equ ffv_cper + 2 * FFV_MAXCYC ; ...and its place in ffv_unrolled
+    times -((ffv_zw - ffv_zgw) < 6 * 64) db 0 ; (one holds the other, or the build stops)
+    times -((ffv_p1 - ffv_zw) < 3 * FFV_MOODMAX + 14 * FFV_MAXCYC) db 0
 ffv_bl:     db 0                ; ffv_bpatch: the common part's addresses
 ffv_br:     db 0
 ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
@@ -3183,13 +3198,8 @@ ffv_cpos:   dw 0
 ffv_top:    dw 0
 ffv_bot:    dw 0
 ffv_ncyc:   dw 0
-ffv_run:    times 2 * FFV_MAXCYC db 0
-ffv_cnext:  times FFV_MAXCYC dw 0 ; the time each cycle's next step is due
-ffv_cper:   times FFV_MAXCYC dw 0 ; ...its period in refreshes...
-ffv_cent:   times FFV_MAXCYC dw 0 ; ...and its place in ffv_unrolled
 ffv_now:    dw 0                ; the cycles' clock: refreshes (it wraps)
 ffv_tick:   dw 0                ; ...and what the last tick moved it by
-ffv_cyc:    times 6 * FFV_MAXCYC db 0
 ffv_old:    db 0
 ffv_new:    db 0
 ffv_nsh:    db 0
@@ -3201,12 +3211,9 @@ ffv_bud:    db 0
 ffv_mood:   db 0                ; the mood asked for (0: the table's colours)
 ffv_mnext:  db 0                ; its next DAC entry to write...
 ffv_mend:   db 0                ; ...and the one past its last (equal: none owed)
-FFV_MOODMAX equ 64              ; colours a mood may dim (the table art's)
-ffv_dim:    times 3 * FFV_MOODMAX db 0 ; those colours dimmed (ffv_moodinit)
     align 2, db 0
 ffv_pal:    times 768 db 0
     FFCOV_VARS
-ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
     align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
 ; ...and last, the cover's fine map: FFV_INIT, 0, the palette by state
     FFV_ONCE
