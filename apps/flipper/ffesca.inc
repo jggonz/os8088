@@ -137,18 +137,18 @@ FFZ_STROKES equ 12
 
 ; --- THE SPRITES of a CGA and a Hercules (esc/CARDS.md), behind the four flippers, in this
 ; order in the file and here; the VGA has the flippers alone, and colours -------------
-FFZP_GREAT  equ 4               ; (kept with the flippers' poses, on the Hercules)
-FFZP_PEND   equ 5
-FFZP_CUP    equ 6               ; three
-FFZP_FLING  equ 9               ; two
-FFZP_POINTS equ 11
-FFZP_TRAPBOX equ 12
-FFZP_TRAPCLAW equ 13
-FFZP_MOUSE  equ 14              ; three
-FFZP_LATCH  equ 17
-FFZP_BOWL   equ 18
-FFZP_WATCH  equ 19
-FFZP_PLUNGER equ 20
+FFZP_PLUNGER equ 4          ; every card's; its poses and `great`'s are with the flippers', on the Hercules
+FFZP_GREAT  equ 5
+FFZP_PEND   equ 6
+FFZP_CUP    equ 7           ; three
+FFZP_FLING  equ 10          ; two
+FFZP_POINTS equ 12
+FFZP_TRAPBOX equ 13
+FFZP_TRAPCLAW equ 14
+FFZP_MOUSE  equ 15          ; three
+FFZP_LATCH  equ 18
+FFZP_BOWL   equ 19
+FFZP_WATCH  equ 20
 FFZP_VANE   equ 21
 FFZP_SPIN   equ 22
 FFZP_OWL    equ 23

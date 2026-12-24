@@ -7616,7 +7616,7 @@ A freeze stops what turns; the lamps go on. A finished game asks for nothing.
 
 ### 114.2 The VGA: colours
 
-No thing on it has a pose but the flippers. **The looks**, first that holds: time runs back; the game over (the
+No thing on it has a pose but the flippers and the plunger (114.8). **The looks**, first that holds: time runs back; the game over (the
 workshop); midnight, whatever song is on; Mountain King; Greensleeves; the workshop. While time runs
 back what turns turns the other way (`FFPL_BACK`). Midnight's wheels are no faster: the art says so.
 What strikes the ball lights it: its flare, once in 0.34 s at most. A change of look goes over in
@@ -7624,9 +7624,9 @@ some seven windows, as 640K's cards do (82).
 
 ### 114.3 The small cards: boxes
 
-52 props and lamps behind the four flippers, `ffesca.inc FFZP_*`'s order. The CGA's 38,170 bytes are a claim
-of their own; the Hercules's 33,792 are behind the blur frames, and `great` is kept with the flippers
-behind the regions grid (`FFBK_SEG` = 2: so many less one props there with them). All of them move: nothing had to stand
+52 props and lamps behind the four flippers, `ffesca.inc FFZP_*`'s order. The CGA's 38,808 bytes are a claim
+of their own; the Hercules's 33,616 are behind the blur frames, and the plunger and `great` are kept with the flippers
+behind the regions grid (`FFBK_SEG` = 3: so many less one props there with them). All of them move: nothing had to stand
 still for room. A CGA's look is its pair of registers. A long image leaves the boxes to the next.
 
 ### 114.4 The view, when no ball is loose
@@ -7641,6 +7641,7 @@ a table that says nothing is as it was. `ffz_view`:
 | in the cup | its line |
 | in the shaft, lost, the game over | stands on the lower display, its name over it: line 426 |
 | carried, or the table stopped | the nearest display to where it will come out, whole, while there is time to be back |
+| let go in the lane | stands till the plunger is at rest (114.8), under the launch's clip too |
 | in the music box | goes once to its line and stands (`esc/ROUND7.md`, 7.1): the box, its lamps and the lower display's first 12 rows (VGA 264, CGA 272, Hercules 412 of its own lines). The lid's clip and the pages are made for those |
 | thrown out of the box, the first 0.8 s | stands till the ball has fallen into the zone, `[ffe_camst]`: the engine asks it in FFST_PLAY |
 
@@ -7720,6 +7721,23 @@ no view held. The sweep, at both ball rates, 64 runs: none of the other end's co
 A launch claims, KB, all of it / as `NEEDKB` counts it: VGA 333 / 254, CGA 348 / 270, Hercules 421 / 370. `ESCAPE.FFT`
 alone is 320 clusters of a 360KB disk's 354; with the package it wants a 720KB one, which is what the rows boot.
 With everything on it: 115.5.
+
+### 114.8 The plunger, and the ball on it
+
+`esc/ROUND7.md` 9. Eight poses on every card, sprite 4 on every card (`FFZP_PLUNGER`): on the VGA the first that is not a
+flipper, a plain box in the pose store (814 of the memory's 819 lines are used); on the small ones `esc/eprops.py`'s.
+
+- **The pose**, `ffe_ride`: a ball that waits, `ceil(charge * 6 / PULL_MAX)`; let go, 7 for 0.07 s, 1 to 0.10 s, then 0; after a pull of a third
+  or less 7 for 0.035 s, then 0 (`ffz_jump`; `[ffz_lt]`, the step of the launch). **Told in every image**, before the walk, and
+  at once (`MUST`): the ball rides on it.
+- **The ball is drawn lower**, by the chunk's `FFJ_PLDY` for the pose, after the camera (58.3). The model's does not move.
+- **The view stands for the jump**, and the launch's clip gives the camera up for it (`ffz_clippl`): it left in the same image, and
+  the cup was off the screen before it moved.
+- While it is drawn or jumps `ffe_held` answers 2: the ball's box is a new one in many of those images.
+
+`tests/flipper/ffs6.py`: five pulls, a tap to one held past its whole, every image's pose, ball, view and glass, three cards: 145, 137 and 126
+images, none wrong, and the cup on the glass in the ball's own image. Red with the ball not lowered and the view let go.
+`ffsp.py` holds the pose, the ball and the view in every image of its game too, on the VGA as well.
 
 ## 115. ESCAPEMENT's show: words, clips, music, sounds, attract
 
