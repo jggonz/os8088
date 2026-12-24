@@ -469,9 +469,9 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
           for (let i = 0; i < 200 && board().on === "count"; i++) { out.push([S.score - board().left, board().left, S.t - t0, dots()]); go(1 / 60); }
           g.sound = was; const gone = S.t - t0; go(3, () => S.state === 0); return {out, heard, gone, served: (S.t - t0) / 140, state: S.state};
         }, last);
-        const n = [...new Map(r.out.map(o => [o[1], o])).values()], shown = r.out.map(o => o[0]);
+        const n = [...new Map(r.out.map(o => [o[1], o])).values()], shown = r.out.map(o => o[0]); if (!n.length) { ok(false, `the bonus of ${last ? "the last ball" : "a ball"} is not counted`); continue; }
         for (const [v, left, , d] of n) drawn("the count with " + left + " left", d, centred(v), "  BALL " + (last ? 3 : 1) + " OVER", left ? "BONUS " + pad(left / 3, 7) + " X3" : "BONUS" + pad(6900, 11));
-        ok(r.out[0][1] === 6900 && shown.every((v, i) => !i || v >= shown[i - 1]) && shown.at(-1) === 46900 && n.length === 13 && r.heard === 12 && Math.abs(r.out.find(o => o[1] < 6900)[2] - 47) <= 4 && Math.abs(r.gone - 339) <= 4,
+        ok(r.out[0][1] === 6900 && shown.every((v, i) => !i || v >= shown[i - 1]) && shown.at(-1) === 46900 && n.length === 13 && r.heard === 12 && Math.abs((r.out.find(o => o[1] < 6900) || [0, 0, 999])[2] - 47) <= 4 && Math.abs(r.gone - 339) <= 4,
           `the bonus of ${last ? "the last ball" : "a ball"}: from ${shown[0]} to ${shown.at(-1)}, never back, in ${n.length - 1} steps with ${r.heard} ticks to hear, and gone after ${(r.gone / 140).toFixed(2)} s`);
         if (!last) ok(r.state === 0 && Math.abs(r.served - 2.5) < .1, `the next ball is served when it always was, ${r.served.toFixed(2)} s on`);
       }
@@ -496,7 +496,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(s === "name,0", "then the letters, when no clip is up"); drawn("the letters as they come", await lit(), "  A - -", " ENTER INITIALS", place);
     ok(/^Initials for your best score/.test(await q.evaluate(() => { flip.words(); return document.querySelector("#goal").textContent; })), "and the line under the picture says what to do");
     await keys("ShiftRight", "ShiftRight"); drawn("two taps of a flipper", await lit(), "  C - -", " ENTER INITIALS", place);
-    s = await q.evaluate(() => { const on = new Set(), b = board(); for (let i = 0; i < 40; i++) { go(1 / 60); on.add(!!(b.e.time & 8)); if (!(b.e.time & 8)) window.off = dots(); } return on.size; }); ok(s === 2, "the letter being chosen blinks"); drawn("...and is dark by turns", await q.evaluate(() => off), "    - -", " ENTER INITIALS", place);
+    s = await q.evaluate(() => { const on = new Set(), b = board(); for (let i = 0; i < 40; i++) { go(1 / 60); const d = dots(); on.add(d); if (!(b.e.time & 8)) window.off = d; } return on.size; }); ok(s === 2, "the letter being chosen blinks"); drawn("...and is dark by turns", await q.evaluate(() => off), "    - -", " ENTER INITIALS", place);
     await keys("Space", "ShiftLeft", "ArrowLeft", "ShiftLeft"); drawn("round the ring to the 9", await lit(), "  C 9 -", " ENTER INITIALS", place);
     await key("ArrowDown"); await key("Slash", 40 / 35); s = JSON.parse(await list())[0][1];
     ok(/^C9[HIJ]$/.test(s), "a key held goes on, after a third of a second and then nine a second: " + s);
@@ -522,8 +522,8 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       return [seen, flip.id === "event-horizon" ? g.D.attract.display.length : g.D.show ? g.D.show.pages.length : 2];
     });
     const at = show.findIndex(x => x[0] === "three"), clip = +/^clip/.test(show[0][0]);
-    ok(at - clip === own_ && show[at + 1][0] === show[clip][0], `between games the three have a page behind the table's own ${at - clip}, and then the first again, for ${((show[at + 1]?.[1] - show[at][1]) / 60).toFixed(1)} s`);
-    drawn("the page of the three", show[at][2], null, row(2, [mid, "MID"]), row(3, [one, who]), row(1, [two, "Z4Q"]));
+    ok(at >= 0 && at - clip === own_ && show[at + 1][0] === show[clip][0], `between games the three have a page behind the table's own ${at - clip}, and then the first again, for ${((show[at + 1]?.[1] - show[at]?.[1]) / 60).toFixed(1)} s`);
+    drawn("the page of the three", show[at]?.[2], null, row(2, [mid, "MID"]), row(3, [one, who]), row(1, [two, "Z4Q"]));
     // --- nobody there; Esc; the table left, the page shut in the middle; and whose score is nobody's
     await lose(80000); await asked(); await key("KeyN"); await q.evaluate(() => go(29.5)); s = await q.evaluate(() => board().on); await q.evaluate(() => go(1)); ok(s === "name" && await q.evaluate(() => !board().on) && JSON.parse(await list())[0][1] === "N  ", "thirty seconds with no key end it, with what is there: " + await list());
     await lose(90000); await asked(); await keys("KeyE", "Escape"); ok(await q.evaluate(() => !board().on && !flip.paused) && JSON.parse(await list())[0][1] === "E  ", "so does Esc");

@@ -6554,11 +6554,16 @@ the Python (12, 73); the sequencer, register for register against `tools/ffmusic
 `kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
 `tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
 (30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66), and 640K's, with
-its look a leg and a page (64.7, 98.2); the finale (94) when the model has it.
+its look a leg and a page (64.7, 98.2); the finale (94) when the model has it; the bonus counted out, the three best scores
+with initials, the page of them between games, and the options of balls and tilt (95), the displays
+dot for dot by `ffhs.py`'s `canvas()`.
 
 Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
-game's are the second; the help's first page names the page's own keys; a game starts by any key;
-it keeps one best score a table, with no initials, so attract has no page of the three (95.3).
+game's are the second, and with the first Z, `/` and the Shifts flip too and A, D and W nudge, where the
+game's other set (95.5) nudges with Z, `/`, M and Up; the help's first page names the page's own keys; a game
+starts by any key; a best score is kept, with no name, from a game left before its end; the last name given is
+remembered from one day to the next. ESCAPEMENT asks for a name and shows the three on the page, and does not
+yet in the game: its displays have no words there (112).
 
 ## 97. What the checks reach, and states staged (2026-12-23)
 
