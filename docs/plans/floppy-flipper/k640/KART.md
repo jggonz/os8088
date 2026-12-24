@@ -16,7 +16,7 @@ Left to right: mono, cga, ega, vga, post, turbo, saver, parity, boot.
 | `k640-props-ground.json` | the boxes left for sprites, and what is in each |
 | `k640-scenes.png` | the nine scenes, with sample text on the displays |
 
-**Budget:** the plate is 36,450 bytes at zlib level 9 (limit about 45,000); 64 art
+**Budget:** the plate is 36,090 bytes at zlib level 9 (limit about 45,000); 64 art
 colours, all 160 run colours. 64 to 79 (the ball) and 80 to 95 (the displays)
 are free: only the two blank displays use 80.
 
@@ -88,10 +88,10 @@ steps want spreading.
 
 Checked against `klayout.py`'s shapes and against `map0` in `k640.table.bin`:
 
-- of 35,820 solid pixels **none is undrawn**; 105 are drawn past the edge, by at
+- of 35,893 solid pixels **none is undrawn**; 121 are drawn past the edge, by at
   most 0.02 of a pixel;
-- a ball stopped by the drawn walls stops where the map says, in all but 82 of
-  the map's 17,366 solid cells, and there by at most **0.50 of a pixel**.
+- a ball stopped by the drawn walls stops where the map says, in all but 80 of
+  the map's 17,333 solid cells, and there by at most **0.50 of a pixel**.
 
 The door is a sprite and the chips are lamps, so neither is in that count; both
 are drawn from `klayout.py`'s numbers. The regions blob was not compared cell by
@@ -101,18 +101,18 @@ Case walls are 2 pixels thicker than their line, so its face is at x 10 and 310.
 The bottom right front is solid in the model, and is drawn behind its rail. The
 last chip's corner is under the memory board's foot, as in the model.
 
-## The drive's tray and the processor's leg
+## The drive's tray
 
-- **Solid, and drawn as solid:** the tray's shelf (beige, a disk's edge standing in its groove, a shadow
-  on the board), the post at the door's head, and the package's lower left corner (gold right
-  through, a score where it leaves the body, soldered to a pad).
-- **Flat, and only drawn:** the moulding under the shelf with its three ribs, the black mouth
-  beside it, the arrow in the mouth, the leg's pad. A ball goes over them all.
+- **Solid, and drawn as solid:** the shelf (beige, a disk's edge standing in its groove, a shadow
+  on the board) and the post at the door's head.
+- **Flat, and only drawn:** the moulding under the shelf with its ribs, the black mouth
+  beside it, the arrow in the mouth. A ball goes over them all.
 - The gap between the shelf's low end and the post is 12 across, so the moulding that closes it is true.
 
 ## For the props
 
-- The speaker is at (108, 350), radius 15; its three rings are at 4 to 5.9, 7 to 8.9 and 10 to 11.9.
+- The speaker is at (103, 356), radius 12; its three rings are at 3.2 to 4.7, 5.6 to 7.1 and 8 to 9.5.
+- The thermometer stands 49 right of the processor's middle, which leaves its lamps on a whole byte of the small cards.
 - The switch, slingshot, bumper caps, keys and bar are painted **at rest**; a pose
   goes over them. Bug, flippers, captive ball and door are not painted at all.
 - Within 9 pixels of a flipper's sweep nothing moves, but the start-up line under

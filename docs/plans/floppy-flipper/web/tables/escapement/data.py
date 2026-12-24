@@ -99,6 +99,13 @@ def flippers(a, table):
     return out
 
 
+def plunger(a):
+    """The plunger's poses, whole boxes over the picture, and how far down the ball lies on each: at rest, a pull's sixths, let go."""
+    p = next(q for q in a["props"] if q["key"] == "plunger")
+    assert len(p["poses"]) == len(p["ball_dy"]) == 8
+    return dict(ball_dy=p["ball_dy"], poses=[dict(x=q["x"], y=q["y"], w=q["w"], h=q["h"], px=z(base64.b64decode(q["px"]))) for q in p["poses"]])
+
+
 def ball():
     d = json.loads(rd(UP, "ball", "out", "esc-ball-earthshine.json"))    # the owner's (../../../esc/ball/EBALLS.md)
     g = d["glow"]["states"]["vga"]
@@ -190,4 +197,4 @@ def build():
         raw = f.read()
     return dict(
         table=t, tablebin=z(raw), K=K, TAB=TAB, plate=z(plate(a, t)), cover=z(base64.b64decode(a["over"])), pal=a["pal"], low=a["low_art"], colours=colours(a),
-        flippers=flippers(a, t), ball=ball(), clips=clips(esim.CLIP_NAMES[1:], esim.CLIP_FRAMES[1:]), pages=pages(), fonts=fonts(), music=tune, sound=sound, show=show(), help=help_())
+        flippers=flippers(a, t), plunger=plunger(a), ball=ball(), clips=clips(esim.CLIP_NAMES[1:], esim.CLIP_FRAMES[1:]), pages=pages(), fonts=fonts(), music=tune, sound=sound, show=show(), help=help_())

@@ -19,6 +19,8 @@ What is done here beside the kit:
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import base64  # noqa: E402
+import json  # noqa: E402
 import math  # noqa: E402
 import sys  # noqa: E402
 
@@ -104,8 +106,23 @@ class Escapement(TK.Tower):
         self.may = []                                                  # (world mask, ramps): what may be used where
         self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (109, 167, 136, 190), (266, 220, 320, 338), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638), (36, 316, 132, 376)]
 
-    def index(self, gain=0.9):
-        rgb = E.reduce2(self.rgb)
+    def save(self, outdir):
+        """And the plunger's poses, in the flippers' own form but opaque: `props`; how far the ball goes down on each: `ball_dy`."""
+        idx = super().save(outdir)
+        p = os.path.join(outdir, self.name + ".json")
+        with open(p) as f:
+            doc = json.load(f)
+        doc["props"] = [dict(key="plunger", ball_dy=list(PULL) + [0],
+                             poses=[dict(x=x, y=y, w=q.shape[1], h=q.shape[0], px=base64.b64encode(q.tobytes()).decode()) for x, y, q in plunger_poses(self, idx)])]
+        with open(p, "w") as f:
+            json.dump(doc, f, separators=(",", ":"))
+        return idx
+
+    def index(self, gain=0.9, w=(slice(None), slice(None))):
+        """w: only that window of it, from a line and a column that are multiples of 4 (the dither's)."""
+        full, rgb = np.zeros((H, W), bool), E.reduce2(self.rgb)[w] if w[0].stop is None else self.rgb[2 * w[0].start:2 * w[0].stop, 2 * w[1].start:2 * w[1].stop].reshape(w[0].stop - w[0].start, 2, w[1].stop - w[1].start, 2, 3).mean((1, 3))
+        top, low = full.copy(), full.copy()
+        top[:TK.TOP1], low[TK.LOW0:] = True, True
         a, b, c = self.pad_
         com = list(E.TABLE[:a])
         names = [g for g in E.GROUP[:a]]
@@ -113,25 +130,24 @@ class Escapement(TK.Tower):
                 "low": (com + self.low_art, names + [n for n, q in LOW for _ in q])}
         out = np.zeros(rgb.shape[:2], np.uint8)
         keep = E.PAL_LAB
-        cov = self.cover_w()
-        rich = np.zeros(out.shape, bool)
+        cov = self.cover_w()[w]
+        rich = full.copy()
         for x0, y0, x1, y1 in self.rich:
             rich[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = True
-        for zone, mask, ramps in [(None, np.ones(out.shape, bool), PLAIN), (None, rich, CN)] + self.may:
+        for zone, mask, ramps in [(None, ~full, PLAIN), (None, rich, CN)] + self.may:
             tab, nm = tabs[zone or "top"]
             ok = [i for i, n in enumerate(nm) if n in ramps]
             ix = np.array([i if i < a else TK.ART + i - a for i in ok], np.uint8)
             E.PAL_LAB = E.oklab(np.array([tab[i] for i in ok], np.float32) / 255.0)
             bed = zone == "low" and mask is self.bedmask
             q = ix[E.quantise(rgb, 0.25 if bed else gain)]
-            m = mask & (cov < 0.4) if bed else mask.copy()
-            if zone == "top":
-                m[TK.TOP1:] = False
-            if zone == "low":
-                m[:TK.LOW0] = False
+            m = mask[w] & (cov < 0.4) if bed else mask[w].copy()
+            if zone:
+                m &= (top if zone == "top" else low)[w]
             out[m] = q[m]
         E.PAL_LAB = keep
-        out[self.lab > 0] = self.lab[self.lab > 0]
+        lab = self.lab[w]
+        out[lab > 0] = lab[lab > 0]
         assert not (self.lab[TK.TOP1:TK.LOW0] >= TK.BANK).any()
         return out
 
@@ -2939,9 +2955,13 @@ def screw_turns(t):
     """The lead screw's thread, after the walls: four exact colours, clear of the guide wall and of its shade."""
     t.zone = "low"
     cols = [tuple(255 * c) for c in (rc("brass", 0.95), rc("brass", 0.66), rc("brass", 0.26), rc("brass", 0.48))]
-    i = t.run("chain", 4, K.rotate(cols), 95)
+    t.run("chain", 4, K.rotate(cols), 95)
     t.zone = None
-    w = (slice(484, 607), slice(299, 311))
+    thread(t, (slice(484, 607), slice(299, 311)))
+
+
+def thread(t, w):
+    i = t.runs["chain"]["start"]
     X, Y = E.XW[w], E.YW[w]
     guide = E.sd_pline(X, Y, lines([(312, 440), (308, 478), (294, 516), (262, 556)]))
     ph = np.floor((Y + 1.5 * (X - 304.6)) / 1.8).astype(int) % 4
@@ -2949,15 +2969,57 @@ def screw_turns(t):
     t.lab[w][m] = (i + ph)[m]
 
 
-def plunger(t):
-    """The cup the ball waits in, on a spring."""
-    s2 = E.mwin(290, 604, 320, 640)
+PULL = (0, 2, 4, 6, 8, 10, 12)                                          # how many lines down the cup is, a pose: at rest, and the sixths of a pull
+JUMP = -3                                                               # and the last pose: let go, it flies past its rest
+PLUNGE = (292, 600, 316, 640)                                           # where all of it happens
+
+
+def plunger(t, dy=0):
+    """The cup the ball waits in, on a spring; dy: so many lines down. The coil closes, and is drawn anew: when it
+    is near shut a turn is two lines, one lit and one dark. The lead screw comes down with the cup."""
+    s2 = E.mwin(290, 604 + min(dy, 0), 320, 640)
     X, Y = E.XM[s2], E.YM[s2]
-    t.coil((304.6, 613), (304.6, 634), 5.6, 6, "wall")
-    d = E.sd_box(X, Y, 296.4, 607.5 * ASP, 312.8, 611 * ASP) - 0.6
+    if not dy:
+        s3 = E.mwin(290, 600, 320, 640)
+        t.under = [q[s3].copy() for q in (t.rgb, t.cover)]
+    elif dy > 0:
+        shaft = np.maximum(np.abs(X - 304.6) - 2.6, np.maximum(604 * ASP - Y, Y - (607 + dy) * ASP))
+        t.paint(s2, E.aa(shaft - 0.8), (0.005, 0.005, 0.01), cover=True)
+    if dy < 8:
+        t.coil((304.6, 613 + dy), (304.6, 634), 5.6, 6, "wall")
+    else:
+        y, x = np.mgrid[613 + dy:634, 298:312]
+        n = 633 - y
+        t.stamp(298, 613 + dy, np.ones(n.shape, bool), (0.01, 0.01, 0.02), cover=True)
+        for a, b, v in ((299, 303, 0.86), (303, 307, 0.72), (307, 311, 0.50)):
+            t.stamp(298, 613 + dy, (n % 2 == 0) & (x >= a) & (x < b), rc("wall", v), cover=True)
+    d = E.sd_box(X, Y, 296.4, (607.5 + dy) * ASP, 312.8, (611 + dy) * ASP) - 0.6
     solid(t, s2, d, "brass", 0.8, 1.2)
     d = E.sd_box(X, Y, 294, 634 * ASP, 316, 640 * ASP)
     solid(t, s2, d, "iron", 0.7, 1.4)
+
+
+def plunger_poses(t, idx):
+    """[(x, line, the box's own pixels, opaque)]: PULL's and then JUMP's, in the plate's colours. The first IS the plate."""
+    s2, out = E.mwin(290, 600, 320, 640), []
+    x0, y0, x1, y1 = PLUNGE
+    w = (slice(y0, y1), slice(x0, x1))
+    keep = [q[s2].copy() for q in (t.rgb, t.cover)], t.lab[w].copy(), t.wall[s2].copy()
+    for dy in PULL + (JUMP,):
+        t.rgb[s2], t.cover[s2] = t.under
+        t.lab[w] = keep[1]
+        under = t.under
+        plunger(t, dy)
+        t.under = under
+        t.lab[607 + min(dy, 0):y1, x0:x1] = 0
+        thread(t, (slice(y0, 607 + dy), slice(299, 311)))
+        out.append(t.index(w=w))
+    (t.rgb[s2], t.cover[s2]), t.lab[w], t.wall[s2] = keep
+    a = np.array(out)
+    assert (a[0] == idx[w]).all(), "the plunger at rest is not the plate, at %s" % [(int(x) + x0, int(y) + y0) for y, x in np.argwhere(a[0] != idx[w])]
+    ys, xs = np.nonzero((a != a[0]).any(0))
+    x2, x3, y2, y3 = xs.min() // 4 * 4, -(-(xs.max() + 1) // 4) * 4, ys.min(), ys.max() + 1
+    return [(int(x0 + x2), int(y0 + y2), q[y2:y3, x2:x3]) for q in a]
 
 
 def shaft_mouth(t):
