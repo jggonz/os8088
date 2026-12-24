@@ -5151,7 +5151,9 @@ goes the way every sprite's does. `FFV_POSE` with AH = `FFV_LOOSE` asks for one.
   ball's, both read from it, has the thing laid over. Put into the picture and
   taken out again, as first built, the captive ball's flight was 45k clocks an
   image on the Hercules; it is about 20k.
-- A box that changes pose under a thing has it made again (`ffv_lmeets`).
+- A box that changes pose under a thing has it made again (`ffv_lmeets`). **On the CGA and the Hercules that forgets
+  the place a thing moved from in the same image**, and rows of it stay. The captive ball moves as its steps light,
+  so its five bytes keep clear of their boxes: `kprops.py` refuses a table where they do not, and `ffk2.py --captive` flies it.
 
 **Room.** VGA: 147 lines of store, and 64 addresses by 72 lines beside the compose
 buffer, where the cells and five boxes are (`tools/ffk640.py` places and checks

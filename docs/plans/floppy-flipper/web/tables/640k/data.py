@@ -101,7 +101,8 @@ def picture():
 
 def card():
     """The picker's picture: the processor with the captive ball."""
-    return thumb(picture(), 182, 214, 120)
+    x = json.loads(rd(UP, "k640.table.json"))["pc"]["x"] >> 8
+    return thumb(picture(), x - 49, 214, 120)
 
 
 def build():
