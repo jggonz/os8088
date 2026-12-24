@@ -44,7 +44,7 @@ KDIR = ROOT / "docs/plans/floppy-flipper/k640"
 TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
-SEEDS = {"vga": 49, "cga": 110, "herc": 49}     # ktrace.py's pair, which between them cross every event
+SEEDS = {"vga": 8, "cga": 60, "herc": 8}     # ktrace.py's pair, which between them cross every event
 BATCH = 48                                    # ffeng.asm's FFE_TBATCH for this table
 FIELDS = ["x", "y", "vx", "vy", "state", "timer", "fp0", "fp1", "fp2", "fp3", "pch", "pcv", "bug", "score", "drops",
           "gate", "ball", "mode", "mode_t", "cards", "lit", "turbo", "heat", "clip", "progs", "kb", "found|dlit|kick",
@@ -1151,6 +1151,46 @@ def sound(card, secs=None):
     return not off and not bad
 
 
+def captive(card):
+    """THE CAPTIVE BALL'S FLIGHT ON THE GLASS: the ball held where the view has the processor whole, and the captive
+    one sent up at fifteen speeds, soft to HLT; every frame against the picture. Its steps light as it passes them, and
+    on the CGA and the Hercules a lamp's box a byte into its place left the rows it had come from (kprops.py's
+    clear_of_captive)."""
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        g.setting("Digit1", T.A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, b: m.write(g.eat(n), b)                   # noqa: E731
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        prev, older, bad, seen, tops, speeds = None, None, 0, 0, set(), (500, 700, 900, 1100, 1300, 1500, 600, 800, 1000, 1200, 1400, 400, 1750, 650, 1650)
+        for i in range(45 * len(speeds)):
+            put("ffs_x", struct.pack("<iihh", 176 * 256, int(330 * 1.2 * 256), 0, 0))
+            put("ffs_state", b"\0\0")
+            if i % 45 == 20:
+                put("ffs_pcv", struct.pack("<h", speeds[i // 45]))
+                put("ffs_pcup", b"\1\0")
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            obs, now = pic.seen(m, g)
+            now["st"], now["dr"] = 0, 0
+            if prev is not None and i > 12:
+                if card == "herc" and pic.yoff is None:
+                    pic.wrong(obs, pic.expect(prev))
+                w = pic.judge(obs, prev, now)
+                if w and older:
+                    w = min(w, pic.judge(obs, older, prev))
+                seen, bad = seen + 1, bad + (w > 0)
+                tops.add(now["loose"][4][2])
+                if w and bad <= 3:
+                    print("     wrong image %d: %d pixels, the captive ball at %s, %s, %s" % (i, w, older["loose"][4], prev["loose"][4], now["loose"][4]))
+            older, prev = prev, now
+        print("==== %s: %d images of the captive ball judged, %d wrong; it was at %d lines, %d to %d" % (
+            card, seen, bad, len(tops), min(tops), max(tops)))
+        return not bad and len(tops) > 20
+
+
 def staged(card):
     """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
     ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
@@ -1340,18 +1380,19 @@ if __name__ == "__main__":
     ap.add_argument("--hand", type=int, default=0, metavar="SEED", help="--played by kchecks.py's player")
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
+    ap.add_argument("--captive", action="store_true", help="the shipped engine: the captive ball's flight")
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the displays show against the page the owner has played")
     ap.add_argument("--sound", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the engine asks of the sound against the page")
     a = ap.parse_args()
-    if a.played or a.chips or a.looks:
+    if a.played or a.chips or a.looks or a.captive:
         if not os.environ.get("FF_NOBUILD"):
             subprocess.run(["make", "build/640k-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
+        sys.exit(0 if all([captive(c) if a.captive else looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
     if a.halves_every:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)

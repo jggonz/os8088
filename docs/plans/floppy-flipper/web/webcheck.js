@@ -37,7 +37,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       poke: (g, k) => { if (!g.S.fin) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); }},
     "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER || g.show || g.coming ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
       lose: g => { const S = g.S, R = S.T.regions.DRAIN; S.save_t = S.state = S.level = S.vx = S.vy = S.extra = S.mode = S.kb = 0; for (let y = 599; y > 500 && S.region(S.x, S.y) !== R; y--) for (let x = 100; x < 220; x++) if (S.region(x << 8, y * 307) === R) { S.x = x << 8; S.y = y * 307; break; } },
-      poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); }},
+      poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); if (k === 9) { g.S.ball = g.S.balls; own("640k").lose(g); } else g.program(1 + k % 5); }},      // (the tenth ends the game: seven minutes do not)
     escapement: {names: () => ESCAPE.EV_NAMES, bot: (g, s) => new Escapement.Robot(g.S, s), want: g => g.want(), sent: g => g.S.state !== ESCAPE.ST_WAIT,
       lose: g => { g.S.save_t = g.S.back = 0; g.S.loose(160 * 256, 625 * 307, 0, 300); },
       poke: (g, k) => { if (!g.S.mid) [() => g.job(2), () => g.intoBox(), () => g.toMidnight(), () => g.turnBack()][k % 4](); }}})[id]; };
