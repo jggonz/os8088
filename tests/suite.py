@@ -28254,6 +28254,17 @@ SOAK += (
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
           (("cga", 56),), needs=("mtools",))
+    + _ff("window", ("ffwin.py",), _FF_SHIPPED,
+          "Are the window's pixels, put back by the kernel after a drag or a "
+          "raise, the ones it would draw (FLIPPER-SPEC 57.9)? The apron's "
+          "pattern counted from the window, the raise cache promised, and "
+          "withdrawn for a launch",
+          (("vga", 25), ("cga", 25), ("herc", 25)))
+    + [Row("flipper-window-ega", "soak",
+           ["env", "FF_NOBUILD=1"] + py("tests/flipper/ffwin.py", "vga", "--ega"), 150.0,
+           "The same on a 350-line colour desktop, a VIDEO=ega kernel in a tree "
+           "of its own: the picture thinned and centred in its card",
+           needs=("marty", "nasm", "numpy", "pil"), wants=("build/flipper360.img",))]
     + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
           "Every ticked box of the options taken off and put on again, with the "
           "mouse and by its key. Red where ffw_oload leaves a box's state as its "
