@@ -241,7 +241,7 @@ def text_onto(dots, s, col, row, shade=3):
     return dots
 
 
-# A LINE IN THE MIDDLE, AS THE OWNER WANTS IT (FLIPPER-SPEC 106), for every table: by its
+# A LINE IN THE MIDDLE, AS THE OWNER WANTS IT (FLIPPER-SPEC 107), for every table: by its
 # own width in dots, with the figures it has now. middle() is the rule, and the engine's
 # lines, the page runner (tools/ffpages.py), the tables' own drawers and the browser page
 # are held to it. The rows are the frame of a page with a score. Nothing here is read

@@ -68,6 +68,12 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       ok(read(path.join(SITE, id + ".js")).includes(read(path.join(PLAN, "k640/ksim.js"))), "k640/ksim.js is in the file, its own bytes");
       for (const f of ["kpage.js", "kprops.js", "kpropsin.py"]) if (read(path.join(__dirname, "tables/640k", f)) !== read(path.join(PLAN, "k640/page", f))) console.log("  note  k640/page/" + f + " has changed since it was copied to tables/640k");
     }
+    if (id === "escapement") {                    // the bars the wheels march to are the song's: a bar begins with its drum's i or k
+      const say = JSON.parse(read(path.join(__dirname, "tables/escapement/table.js")).match(/BARS = (\[\[[^;]*\]\]);/)[1]), bars = [...read(path.join(PLAN, "esc/music/king.bmu")).matchAll(/^drum +T\d = (.*?) *\|/gm)].map((m, p) => {
+        const L = []; for (const [, n, d] of m[1].matchAll(/([a-zA-Z]):(\d+)/g)) /[ik]/.test(n) ? L.push(+d) : L[L.length - 1] += +d;
+        return p ? L : L.slice(1); });              // (its first is the lead-in)
+      ok(JSON.stringify(say) === JSON.stringify(bars), "Mountain King's bars are king.bmu's: " + bars.map(b => b.length).join());
+    }
     for (const a of T.runs) {
       const r = await p.evaluate(a => {
         const D = flip.game.D, sort = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]])), n = a.snaps.length / a.keys.length;
@@ -403,6 +409,16 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(r.join() === 'song,0,["song",null],1,true,1,true,playing', "the music box: silent while it is asked, a flipper turns to the next song, and the song begins in its full dress: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, S = g.S, out = []; play(); g.S.loose(30 * 256, 300 * 307, 0, -600); go(2, () => g.S.state === 2); go(.6); out.push(g.page, g.ballSeen(), g.top()); go(2, () => g.S.state === 0); const l = FlipKit.line(g.S.y) - g.top(); out.push(l > 8 && l < 192); go(.2); out.push(g.page, g.S.drops); return out; });
     ok(r.join() === "clip run,false,2,true,mousep,6", "the mouse run: its clip, the ball out of sight, the view already where it comes up, and a mouse the fewer: " + r.join());
+    r = await p.evaluate(() => {                   // the wheels and Mountain King (esc/ROUND7.md, 10): by the song's seconds, then by what the sound tells
+      const g = flip.game, out = [], T = n => g.phase[n], teeth = () => [T("train") / 5, T("works") / 4, T("clockrim") / 8, T("floor") / 4]; play(); const S = g.S, was = g.heard; g.heard = undefined; S.song = 2; S.song_t = S.K.SONG_T;
+      let at = 0, back = 0, last = null; const idle = s => { for (let e = at + s; at < e; at += 1 / 60) { S.song_t = Math.max(0, S.K.SONG_T - Math.floor(at * 10)); S.song = S.song_t ? 2 : 0; g.idle(1 / 60); if (last !== null && T("train") < last) back++; last = T("train"); } };
+      const pace = s => { idle(.05); const a = teeth(); idle(s); return teeth().map((t, i) => ((t - a[i]) / s).toFixed(1)).join("/"); };
+      idle(1); out.push(pace(2)); idle(10); out.push(pace(2)); idle(11.5); out.push(pace(2)); idle(2); out.push(pace(1), back);
+      const hear = (...w) => { g.hears(w.length ? w : null, performance.now()); g.idle(1 / 60); return T("train"); }, near = (a, b) => Math.abs(a - b) < .6; g.beaten_ = null;
+      out.push(near(hear("king", 1, 0, 40), 3), near(hear("king", 1, 1, 0), 43), near(hear("king", 1, 6, 0), 393));
+      const free = f => { const a = T("train"); f(); return near(T("train") - a, 1000 / 60 / 112); }; out.push(free(() => hear()), free(() => hear("king", 0, 3, 100)), free(() => hear("clock", 1, 3, 100))); g.heard = was; return out;
+    });
+    ok(r.join() === "2.2/2.2/2.2/2.2,3.1/3.1/3.1/3.1,4.1/4.1/4.1/4.1,1.8/3.0/1.8/2.3,0,true,true,true,true,true,true", "Mountain King: every wheel a tooth a beat, faster and faster, never back, and as before when it is over, quiet, under a sting or another song: " + r.join());
     // the ball goes under the rail, the owl's head and the cuckoo's roof when it is on the floor, and over them when it rides
     r = await p.evaluate(() => {
       const g = flip.game, out = []; play();
@@ -613,7 +629,7 @@ return out;
       s = await q.evaluate(() => { begin(); lose(300, true, {bonus: 20, mult: 3}); go(.7); return [board().on, board().left > 0]; }); await q.keyboard.press("ArrowLeft");
       s = J([...s, ...await q.evaluate(() => [board().on, flip.game.ended()])]); ok(s === '["count",true,"",true]', "and the last ball's too, and begins no game: " + s);
       ok(await q.evaluate(() => { begin(); lose(300, false, {bonus: 0}); return board().on === ""; }), "no bonus, no count");
-      // the table's own words, each in the middle whatever its length (FLIPPER-SPEC 106), under scores of every length
+      // the table's own words, each in the middle whatever its length (FLIPPER-SPEC 107), under scores of every length
       for (const [n, a, b] of [[0, "GAME OVER", "0"], [40, "TILT", "BALL IS LOST"], [700, "KICKBACK", "TARGETS RELIGHT"], [9300, "BALL SAVED", "SHOOT AGAIN"], [40000, "HORIZON COMPLETE", "LOCK IS LIT"], [612340, "GET READY", "BALL 2"], [1234567, "RIGHT ORBIT", "JACKPOT 10000"]])
         drawn("the words " + a, await q.evaluate(([n, a, b]) => { const g = flip.game; begin(); g.S.score = n; g.S.state = 3; g.clip = null; g.msg = {l: [a, b], left: 1}; g.render(); return Array.from(g.dots.d).join(""); }, [n, a, b]), c(n), a, b);
       await q.close();

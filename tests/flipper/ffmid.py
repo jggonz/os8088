@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A line that says it is in the middle is, on every table (FLIPPER-SPEC 106). Host only.
+"""A line that says it is in the middle is, on every table (FLIPPER-SPEC 107). Host only.
 
     python3 tests/flipper/ffmid.py
 

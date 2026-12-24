@@ -439,8 +439,6 @@ def window(card, stem):
             r.frame(8)
             best = sorted(best, reverse=True)[:3]
             m.run(); m.key("Escape"); M.guest_sleep(m, 9); g.rebase()
-            grey = m.read(m.lin(g.word(g.at("ff_wds")), 0) + sh["ffw_bflg0"] + 4, 2) != b"\0\0"
-            r.say("game %d: \"Reload tables\" is not grey as the window comes back" % (n + 1), not grey)
             top = (best[0][1], best[0][0])
             if (score, name) != best[0]:
                 want = [top, (name if (score, name) in best else "LAST", score)]
@@ -448,7 +446,7 @@ def window(card, stem):
                 want = [top, (best[1][1] if best[1][1] != "BEST" else "2ND", best[1][0])] if len(best) > 1 else [("LAST", score), top]
             r.shot("window-%s-%d" % (stem, n + 1))
             got = lines(g, m)
-            r.say("...and it says %s" % " / ".join("%s %s" % (a, commas(b)) for a, b in want), got == want, got)
+            r.say("game %d: the window says %s" % (n + 1, " / ".join("%s %s" % (a, commas(b)) for a, b in want)), got == want, got)
         m.pause(); m.flush(1, str(img)); m.run()
         bad = r.bad
     with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:

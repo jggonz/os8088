@@ -103,11 +103,11 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 | `op2` | pch over its fifth, or the last PC(k) >= 2 for 2 s; HALT blinks 4 | off on | 256, 273: 16 x 10 | palette | 72 | 112 |  |  |
 | `op3` | pch over its fifth, or the last PC(k) >= 3 for 2 s; HALT blinks 4 | off on | 256, 261: 16 x 10 | palette | 72 | 104 |  |  |
 | `op4` | pch over its fifth, or the last PC(k) >= 4 for 2 s; HALT blinks 4 | off on | 256, 250: 16 x 10 | palette | 72 | 112 |  |  |
-| `disk` | state DRIVE, timer | none in1 in2 seat | 8, 391: 40 x 25 | 3456 | 792 | 1260 | 11765 | in1 |
-| `head` | state DRIVE, timer | t0 t1 t2 t3 | 8, 416: 32 x 15 | 1440 | 280 | 420 | 12125 | t2 |
-| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 88, 346: 32 x 20 | 1152 | 288 | 450 | 12413 | inn |
-| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 12933 |  |
-| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13293 |  |
+| `disk` | state DRIVE, timer | none in1 in2 seat | 8, 391: 40 x 25 | 2688 | 616 | 980 | 11573 | in1 |
+| `head` | state DRIVE, timer | t0 t1 t2 t3 | 8, 416: 32 x 15 | 1440 | 280 | 420 | 11933 | t2 |
+| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 88, 346: 32 x 20 | 1152 | 288 | 450 | 12221 | inn |
+| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 12741 |  |
+| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13101 |  |
 | `card` | EV CARD(i), over slot i | video sound memory disk turbo | loose, up to 24 x 16 | 1920 | 960 | 1560 | RAM |  |
 | `chip_out` | EV CHIP(i); and back when `drops` fills | up tilt bits | loose, up to 24 x 15 | 912 | 912 | 1488 | RAM | bits |
 | `prog` | progs, bit i; blinking while mode = i + 1 | off on | 44, 383: 8 x 7, at 5 places | palette | 20 | 16 |  |  |
@@ -119,10 +119,10 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 | `extra` | xlit | off on | 224, 235: 24 x 9 | palette | 48 | 20 |  |  |
 | `heat` | heat x 7 / HEAT_MAX > i; the top one blinks | off on | 284, 317: 12 x 9, at 7 places | palette | 32 | 48 |  | on a Hercules short of room: the display has the bar too |
 | `save` | save_t | off on | 112, 576: 96 x 1 | palette | 48 | 48 |  |  |
-| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13320 |  |
-| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13347 |  |
+| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13128 |  |
+| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13155 |  |
 | `sign` | cards[2] = 3, or found = 24 | off on | 16, 236: 56 x 16 | palette | 336 | 480 |  | first of all |
-| **all** | | | | **62092** | **20530** | **32185** | **13347** | |
+| **all** | | | | **61324** | **20354** | **31905** | **13155** | |
 <!-- end of the table -->
 
 **Where they fit.** VGA: 147 lines of store and the 64 addresses beside the compose
@@ -171,7 +171,8 @@ Horizon's size, so it fits with about
    of 4 across; the chips' pitch is 18, so `chip_out` has a second copy half a byte on (`up+2`).
    The bug's four mirrored pictures are made at load: a third more than its line says.
 3. Order: boxes, loose things, ball. The bug never shares a pixel with a flipper
-   (asserted). One pair of boxes meets: the door is open for good before a disk is drawn.
+   (asserted). No two boxes meet: a disk is read with the door shut too, so its picture ends where
+   the door's begins.
 4. The bank's last column stands against the memory board's edge, so chips 7, 15 and 23 are pairs
    of their own; the other 21 share one, kept twice (an odd column begins half a byte on).
 5. The VGA's `switch` and `speaker` pictures carry those lamps' colours: the switch's lamp

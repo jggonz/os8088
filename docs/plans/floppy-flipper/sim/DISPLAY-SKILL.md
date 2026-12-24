@@ -69,7 +69,7 @@ still brings the page back.
 
 ## What it shows
 
-*(In the game everything stands as section 106 of FLIPPER-SPEC has it, since 2026-12-24: the score on
+*(In the game everything stands as section 107 of FLIPPER-SPEC has it, since 2026-12-24: the score on
 rows 1 to 7, the rule on 9, the words on 11 to 15 and in the middle by their dots, the cells seven
 rows high on 17 to 23. The rows and the pictures below are the game's now; `ffui.js` keeps its own words' rows.)*
 

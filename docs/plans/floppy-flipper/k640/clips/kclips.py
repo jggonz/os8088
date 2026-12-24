@@ -778,7 +778,7 @@ def gameover():
 # what is below draws the previews from the JSON's own data and nothing else.
 #   text   font "3x5" (pitch 4) or "5x7" (pitch 6), x, y the top left dot, s
 #          the words with {FIGURES}, level; align "center" (in the middle by its
-#          dots: FLIPPER-SPEC 106) or "right" (ending at column 62); `blink` "on" or "off" shows it in
+#          dots: FLIPPER-SPEC 107) or "right" (ending at column 62); `blink` "on" or "off" shows it in
 #          one half of the lamps' blink only
 #   box    x, y, w, h, level; `upto` and `step`: only if the value `upto` is
 #          `step` or more                frame  the same, an outline
@@ -797,7 +797,7 @@ def mid(s, y, level=3, font="3x5", **k):
     return T(s, None, y, level, font, align="center", **k)
 
 
-# THE FRAME of a page with a score (FLIPPER-SPEC 106), every table's: ffdmd.py has its rows
+# THE FRAME of a page with a score (FLIPPER-SPEC 107), every table's: ffdmd.py has its rows
 Y0, YR, YA, YB, YC = ffdmd.Y_SCORE, ffdmd.Y_RULE, ffdmd.Y_A, ffdmd.Y_B, ffdmd.Y_CLOCK
 RULE = dict(op="box", x=2, y=YR, w=60, h=1, level=1)
 SCORE = [mid("{SCORE}", Y0, 3, "5x7"), RULE]

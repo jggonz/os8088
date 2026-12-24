@@ -1019,7 +1019,7 @@ def P(name, x=0, y=2, **k):
     return dict(op="sprite", name=name, x=x, y=y, **k)
 
 
-# THE FRAME of a page with a score (FLIPPER-SPEC 106), every table's: ffdmd.py has its rows
+# THE FRAME of a page with a score (FLIPPER-SPEC 107), every table's: ffdmd.py has its rows
 Y0, YR, YA, YB, YC = ffdmd.Y_SCORE, ffdmd.Y_RULE, ffdmd.Y_A, ffdmd.Y_B, ffdmd.Y_CLOCK
 SCORE = [mid("{SCORE}", Y0, 3, "5x7")]
 RULE = [dict(op="box", x=2, y=YR, w=60, h=1, level=1)]
@@ -1201,7 +1201,7 @@ def page_dots(p, lit=True, **now):
 
 def balance():
     """A picture with words beside it that stands plainly to the left goes over by whole canvas bytes, all of it, to
-    where its two sides are nearest to even (FLIPPER-SPEC 106); less than four dots better, and it stays."""
+    where its two sides are nearest to even (FLIPPER-SPEC 107); less than four dots better, and it stays."""
     for p in PAGES:
         pic, *words = p["elements"]
         if pic["op"] != "sprite" or not words or any(e["op"] != "text" or e.get("align") for e in words):

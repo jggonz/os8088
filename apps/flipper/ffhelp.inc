@@ -6,7 +6,7 @@
 ;
 ; The spine runs help in a loop of its own and calls nothing else meanwhile,
 ; so a page may overwrite whatever this module can put back. What it works in:
-;   the ROOM   the cover's fine map ([ffv_cov], FFCOV_ROOM bytes), made again
+;   the ROOM   the cover's fine map ([ffv_cov], FFCOV_HROOM bytes), made again
 ;              as help shuts: the chunk from its first byte, and at its end
 ;              the notes below and the kernel's glyphs, 32 to 126
 ;   the VGA    lines 619 to 818, its memory's last (HP_PAGE), kept whole in the claim
@@ -37,7 +37,7 @@
 %endif
 
 ; --- the room's end: the glyphs, and what help keeps while it is open --------
-FHP_GLY     equ ffv_cov + FFCOV_ROOM - FFH_GLYB
+FHP_GLY     equ ffv_cov + FFCOV_HROOM - FFH_GLYB
 %ifdef HP_VGA
 HP_NSPR     equ FFJ_MAXSPR      ; the sprites this card's module has room for
 %else
@@ -125,9 +125,15 @@ ffv_v_help:
 .tick:
     call fhp_tick
 %ifdef HP_VGA
-    cmp word [ffv_pbk], 0       ; (a palette by state: its runs are looked at once an
-    je .ok                      ; image, in the engine's word, and no image comes. What is
-    call ffv_pruns              ; due waits in the queue for the next tick's window)
+    mov ax, [ffv_pbk]           ; (a palette by state: its runs are looked at once an
+    or ax, ax                   ; image, in the engine's word, and no image comes. What is
+    jz .ok                      ; due waits in the queue for the next tick's window)
+    inc ax
+    jz .ends
+    call ffv_pown
+    jmp short .ok
+.ends:
+    call ffv_pruns
 %endif
     jmp short .ok
 .open:
@@ -393,7 +399,9 @@ fhp_look:
 ; and the runs as they stand
 fhp_colour:
     cmp word [ffv_zbk], 0       ; A TABLE WITH TWO ENDS (111): the high four bits are one,
-    je .looks                   ; whose bank goes in, in two windows
+    jne .ends                   ; whose bank goes in, in two windows
+    jmp fhp_looks
+.ends:
     mov cl, 4
     shr al, cl
     call ffv_zend
@@ -407,7 +415,9 @@ fhp_colour:
     cmp byte [ffv_zleft], 0
     loopne .z
     ret
-.looks:
+
+    FFV_STATE
+fhp_looks:
     mov ah, 1
     mov [FHP_PL + FFPL_LOOK], ax
   %if FFPL_HOLD != FFPL_LOOK + 1
@@ -430,6 +440,7 @@ fhp_colour:
     or ax, [ffv_pbo]
     loopnz .p
     ret
+    FFV_STAY
  %else
     call fhp_clear
     pop ax

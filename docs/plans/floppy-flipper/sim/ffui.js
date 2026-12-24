@@ -38,7 +38,7 @@
   /* THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md is the rule and the dots, written for the engine to port):
    * rows 16 to 23 of the lower display, three cells of 16 dots from x = 8, each one of these six. A dot is
    * a level 0 to 3, the clips' levels (CLIP_SHADE). A cell's first row is dark: in the game the words stand
-   * right above it (FLIPPER-SPEC 106). */
+   * right above it (FLIPPER-SPEC 107). */
   var SKILL_X = 8, SKILL_Y = 16;
   var SKILL_CELL = {
     hollow: ["0000000000000000", "0001111111111000", "0010000000000100", "0010000000000100",

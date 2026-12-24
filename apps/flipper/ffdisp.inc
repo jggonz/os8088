@@ -444,7 +444,7 @@ ffe_dline1:
     call ffe_fmt                ; SI = its figures, CX = how many
     pop dx
     pop ax
-    cmp cl, [ffe_dlen]          ; ANOTHER LENGTH is all its letters in new places (106):
+    cmp cl, [ffe_dlen]          ; ANOTHER LENGTH is all its letters in new places (107):
     je .len                     ; it waits for an image that has the time, and the words
     cmp word [ffe_dleft], FFE_DWIDEC ; do not wait for it
     jae .len
@@ -462,7 +462,7 @@ ffe_dline1:
     push ds
     pop es
     mov di, ffe_dline
-    mov bx, FFW_COLS            ; (the module puts it in the middle: 106)
+    mov bx, FFW_COLS            ; (the module puts it in the middle: 107)
     sub bx, cx
     cmp cx, FFW_LINE
     jbe .f1

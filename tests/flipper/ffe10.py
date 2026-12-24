@@ -139,7 +139,7 @@ def three(w):
 
 
 def canvas(score, page, hi):
-    """The display's dots for a page (FLIPPER-SPEC 106)."""
+    """The display's dots for a page (FLIPPER-SPEC 107)."""
     lines = []
     for t in (page["a"], page["b"]):
         raw = T.text_line(t)

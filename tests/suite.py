@@ -28237,6 +28237,11 @@ SOAK += (
           "image, and the glass against that, every colour on the VGA "
           "(FLIPPER-SPEC 114.6). Red with --break hour",
           (("vga", 150), ("cga", 110), ("herc", 110)))
+    + _ff("esc-plunger", ("ffs6.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's plunger: five pulls, a tap to one held past its "
+          "whole - in every image the pose, the ball that rides on it, the "
+          "view that stands for the jump, and the glass (FLIPPER-SPEC 114.8)",
+          (("vga", 60), ("cga", 45), ("herc", 40)))
     + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
            "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
            "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "
@@ -28337,7 +28342,7 @@ SOAK += (
     + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
            "Is every line that says it is in the middle there by its dots, on "
            "every flipper table, and has a page with a score the one frame "
-           "(FLIPPER-SPEC 106)? Red with ffdmd.py's middle() going by fours "
+           "(FLIPPER-SPEC 107)? Red with ffdmd.py's middle() going by fours "
            "again. Host only",
            needs=("numpy", "pil"))]
     + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
@@ -28415,6 +28420,16 @@ SOAK += (
           "640K played with real keys, every finished frame against the "
           "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
           (("vga", 55), ("cga", 38), ("herc", 50)))
+    + _ff("k640-door", ("ffk2.py", "--door"), _FF_K640_SHIPPED,
+          "A disk read with the drive's door shut, then open: every image of "
+          "the read and of four seconds after, the view still, gone and back "
+          "(FLIPPER-SPEC 106). 201 of 299 were wrong on the VGA. Red: the "
+          "disk's picture cut at x 44 again (k640/kprops.py disk())",
+          (("vga", 60), ("cga", 50), ("herc", 45)))
+    + _ff("k640-chips", ("ffk2.py", "--chips"), _FF_K640_SHIPPED,
+          "The 24 chips of 640K's memory knocked out one an image and all "
+          "back, each image against the picture",
+          (("vga", 25), ("cga", 20), ("herc", 20)))
     + _ff("k640-captive", ("ffk2.py", "--captive"), _FF_K640_SHIPPED,
           "640K's captive ball sent up its shaft at fifteen speeds, every frame "
           "against the picture: do its steps light beside it and leave no "
@@ -28499,6 +28514,12 @@ SOAK += (
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
           "One in 5,000 was waited out: the view changed alone, a refresh early",
           (("vga", 20),))
+    + _ff("reload-tight", ("ffe15.py", "--only", "tight"), _FF_BOTH,
+          "\"Reload tables\" with memory for a launch and for nothing else "
+          "(FLIPPER-SPEC 85.6): a launch 20KB and 3KB to spare takes back what "
+          "the button keeps, the engine and the module slide, it plays; the "
+          "window comes back or waits for the game's disk",
+          (("vga", 190), ("cga", 120), ("herc", 120)))
     + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
           "\"Reload tables\": the game's disk changed for one with no "
           "FLIPPER.O88, which is listed, played twice, changed for another and "

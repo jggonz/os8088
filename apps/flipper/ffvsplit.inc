@@ -26,6 +26,7 @@ FFV_ZGCYC   equ ffv_zgw + FFZ_GCYC * PG_SIZE
 
 ; ffv_zseg - what is this table's block, if it has ends: its segment is the second
 ; ball's, which it has not. Clobbers AX, BX
+    FFV_ONCE
 ffv_zseg:
     mov ax, [ffv_dseg]
     mov [ffv_cseg], ax
@@ -118,6 +119,7 @@ ffv_zinit:
     call ffv_zend
     mov byte [ffv_zleft], 0     ; (the table's own palette has it)
     ret
+    FFV_STAY
 
 ; ffv_zlk - SI = the place in the block of look [ffv_zw + FFPL_LOOK]. Clobbers AX
 ffv_zlk:
@@ -799,6 +801,9 @@ ffv_zpeek:
 
 %macro FFVSPLIT_VARS 0
     align 2, db 0
+ffv_pbk:    dw 0                ; a palette by state's block, in [ffv_dseg] (0: none;
+                                ; 0FFFFh: the table has ends)
+ffv_peng:   dw 0                ; the engine's segment
 ffv_zbk:    dw 0                ; not 0: the table has ends
 ffv_cseg:   dw 0                ; the segment the groups' colours are in (a table with
                                 ; no ends: the ball's chunk)
@@ -811,8 +816,8 @@ ffv_zrow0:  db 0                ; FFV_BALLC's last answer (FFR_ROW0)
 ffv_zway:   db 0                ; the way the runs' records have them turn
 ffv_zgo:    db 0                ; a look goes over: the colours before the ball's box
     align 2, db 0
-ffv_zw:     times FFPL_ZSIZE db 0 ; what the engine last asked for
-    align 2, db 0
+; from here to ffv_p1 is a palette by state's alone: the cycles' are laid over it
 ffv_zgw:    times FFZ_NG * PG_SIZE db 0 ; the groups, as a window reads them...
 ffv_zrn:    times FFZ_NCYC * RN_SIZE db 0 ; ...and the runs that turn
+ffv_zw:     times FFPL_ZSIZE db 0 ; what the engine last asked for
 %endmacro

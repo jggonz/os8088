@@ -421,7 +421,7 @@ ffg_draw:
     sub dl, al
     shr dl, 1
     inc dx                      ; (in the middle, on the even dot of two as near:
-    and dl, 0FEh                ; FLIPPER-SPEC 106)
+    and dl, 0FEh                ; FLIPPER-SPEC 107)
     jmp short .x
 .right:
     sub dl, al

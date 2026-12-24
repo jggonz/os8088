@@ -523,7 +523,7 @@ ffn_big:
     mov ax, '  '
     rep stosw
     mov si, [ffn_name]
-    mov di, ffe_dline           ; (the module puts them in the middle: 106)
+    mov di, ffe_dline           ; (the module puts them in the middle: 107)
 .l:
     lodsb
     cmp cl, [ffn_pos]

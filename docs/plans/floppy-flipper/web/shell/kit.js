@@ -88,7 +88,7 @@
   }
 
   /* A DISPLAY'S 64 x 24 dots, a level 0 to 3 each. A font is {character: "row/row/..." of 0 and 1}. */
-  /* A LINE IN THE MIDDLE (FLIPPER-SPEC 106): the first dot of `n` letters of `pitch` dots, the last of them a gap - as many dots free
+  /* A LINE IN THE MIDDLE (FLIPPER-SPEC 107): the first dot of `n` letters of `pitch` dots, the last of them a gap - as many dots free
    * on one side as on the other but for one, on the even dot of two as near. Every table's, and the game's own rule (tools/ffdmd.py). */
   const middle = (n, pitch) => { const x = Math.max(0, 65 - n * pitch >> 1); return x + x % 2; };
   const FRAME = {score: 1, top: 2, rule: 9, a: 11, b: 17, clock: 23};      // the rows of a page with a score, every table's

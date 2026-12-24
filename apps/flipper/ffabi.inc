@@ -101,7 +101,9 @@ FFX_NEW     equ 7               ; ...a new game after game over: the table's
                                 ; song from its top (and go on)
 
 ; --- a video module's verbs (FFM_KIND 'V'): ONE table for every card ----------
-FFV_INIT    equ 0               ; after the mode set. ES:DI = the link block
+FFV_INIT    equ 0               ; after the mode set, ONCE to a module as it was
+                                ; fetched (the VGA's lays its map over what does
+                                ; this). ES:DI = the link block
                                 ; (FFL_*) -> CF = 1 refused
 FFV_SHOW    equ 1               ; AX = the top line: the first picture, whole
 FFV_ROWS    equ 2               ; AX = the next image's top line, CX = the
@@ -152,7 +154,7 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; only what changed (FLIPPER-SPEC 29), and IN
                                 ; THE MIDDLE by its own dots, wherever it is
                                 ; among blanks ('_' is a blank that counts:
-                                ; 106). Line 0 is FFW_LINE at most of the
+                                ; 107). Line 0 is FFW_LINE at most of the
                                 ; 5 x 7 font (the score); lines 1 and 2 are of
                                 ; the 3 x 5. AL = 3: the mode's clock, CX of its
                                 ; FFW_BAR dots lit (nothing at ES:SI)
@@ -170,8 +172,7 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; from DH, CL bytes of each from DL, ES:SI the
                                 ; first of them in a canvas of 16 a row: stored
                                 ; and marked, nothing compared
-FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH = ffdmd's
-                                ; FDP_*) -> AX = its frames, 0 when the card
+FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH: 0) -> AX = its frames, 0 when the card
                                 ; has not got it; 0FFh stop the clip (the
                                 ; words show again), 0FEh the next line mode
 FFV_COMMIT  equ 12              ; THE WHEEL's (FLIPPER-SPEC 19): AX = a sprite,
@@ -228,6 +229,7 @@ FFHV_TICK   equ 4               ; the next retrace waited for, and the
 FFV_NVERB   equ 18
 FFH_GLYB    equ 95 * 8
 FFH_TAIL    equ 1024            ; the room's end: the glyphs, the module's notes
+FFH_ROOMV   equ 10240           ; the least the VGA's room is, with that
 FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
@@ -256,7 +258,7 @@ FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
     dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_half
     dw ffv_v_help
     times FFM_HROOM - ($ - $$) db 0
-    dw ffv_cov, FFCOV_ROOM      ; (help's room: FLIPPER-SPEC 66)
+    dw ffv_cov, FFCOV_HROOM     ; (help's room: FLIPPER-SPEC 66)
  %if $ - $$ != FFM_CARD
   %error "a video module's card block follows FFM_HROOM's two words"
  %endif
@@ -473,7 +475,7 @@ FFW_LINE    equ 10              ; characters of the score's line (5 x 7 on 6)
 FFW_COLS    equ 16              ; ...and of a line of words (3 x 5 on 4): an
                                 ; objective or a message is two of these
 FFW_BAR     equ 60              ; dots of the mode's clock (FFV_DTEXT, AL = 3)
-; WHERE THEY LIE of the 24 dot rows (FLIPPER-SPEC 106), each its first row
+; WHERE THEY LIE of the 24 dot rows (FLIPPER-SPEC 107), each its first row
 FFW_YSCORE  equ 1               ; the score's line, seven rows
 FFW_YTOP    equ 2               ; ...five of small letters in the middle of them
 FFW_YRULE   equ 9
@@ -689,7 +691,7 @@ FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
 ; bits of each covered pixel. Hercules: a bit a pixel
-FFCV_FINEV  equ 13824           ; the unpacked map's room in each module,
+FFCV_FINEV  equ 13376           ; the unpacked map's room in each module,
 FFCV_FINEC  equ 13824           ; bytes: FFCV_PAD and every zone's lines
 FFCV_FINEH  equ 20992           ; must fit (tools/fftable.py refuses)
 ; the camera's speeds at one ball rate, lines an IMAGE: multiples of FFPC_ROW
@@ -865,7 +867,10 @@ FFJ_MAXSPR  equ 72              ; sprites a card may have
 FFJ_MAXSPR2 equ 104             ; ...and a CGA or a Hercules, whose lamps are
                                 ; boxes, in a table with 640K's engine
 FFJ_BYTES   equ 3072            ; ...and the most the chunk may be (a video
-                                ; module keeps a copy)
+                                ; module keeps a copy)...
+FFJ_BYTESV  equ 1928            ; ...and the most of it the VGA's module does: up to
+                                ; FFBK_PLAY's bytes, or all (Event Horizon's 1,927;
+                                ; tools/fftable.py refuses more)
 FFBK_N      equ 0               ; word: how many sprites are not on the plate, the
                                 ; first ones, flippers all (FFJ_MAXFL at most)
 FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE
@@ -1195,13 +1200,10 @@ FFSB_MAXTAB equ 8
 FFSB_MSG    equ 30              ; byte: the status line's sentence, the shell's own
                                 ; (FFSM_*; 0 none)
 FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game's
-FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
-                                ; be, 0: nothing (the button is never greyed)
-FFSB_RATE   equ 34              ; byte: the ball's rate for this launch, FFS_RATE2 or
+FFSB_RATE   equ 32              ; byte: the ball's rate for this launch, FFS_RATE2 or
                                 ; 0, and byte: FFYO_QUICK or 0 - the SHELL's, as it
                                 ; answers FFSA_PLAY
-FFSB_CFG    equ 36              ; the settings file's image (FFY_*)
-FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back (KB)
+FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read
