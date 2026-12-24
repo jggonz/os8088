@@ -809,6 +809,10 @@ def story(card, secs=None):
     hold.append([at(t), at(t + 14), 0])                # (served, and then nobody gets off the bus)
     stage.append([at(t), dict(calm, state=3, timer=2, ball=2)])
     hold.insert(0, [at(t + 1), at(t + 1) + 1, 1])
+    # (the ball left of 24 on the bus as its page is drawn, where a drop from VIDEO's slot puts it: its
+    # picture once went a row down, and a spot stayed until the page went - FLIPPER-SPEC 105.2)
+    stage.append([at(t + 5), dict(turns=3)])
+    stage.append([at(t + 5.3), dict(x=22 * 256 - per * ffk640.sim(card).K["BUS_V"], bus_d=1, turns=0)])
     t += 14
     stage.append([at(t), dict(calm, to="DRAIN", ball=3, score=702900, extra=0, kb=208)])   # the game's end, a new best
     t += 19
@@ -830,6 +834,8 @@ def put_stage(g, f, edges):
             put("ffkw_%s0" % k, struct.pack(fmt, *v)[:1 if k == "ball" else 4])
     if "x" in f:
         put("ffe_tjk", b"\1")
+    if "bus_d" in f:                       # (the eighth of the bus it was in: no tick for a ball that was put there)
+        put("ffkw_oct", b"\0")
     if "turbo" in f:                       # (its rules set the steps with it)
         m.write(g.eat("ffq") + T.A["FFQ_STEPS"], struct.pack("<H", 5 if f["turbo"] else 4))
     if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
@@ -993,6 +999,8 @@ def displays(card, secs=None):
             else:
                 runs.append((i, i, page, k))
         print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
+        never = max([sum(1 for q in late_ if r[0] <= q[0] <= r[1] and q[2] is None) for r in runs] or [0])
+        print("     dots that were never the page's, images running at most: %d" % never)
         print("     the glass: %d looks at a display that stands, %d not the layer's; the longest a row of one in the view has waited, in half "
               "seconds, images: %s" % (*glass, dict(sorted(waits.items()))))
         print("     the clips, images right: %s; wrong: %d%s" % (clips, len(cbad), " (image, the page's, the guest's: %s)" % cbad[:12] if cbad else ""))
@@ -1043,7 +1051,8 @@ def displays(card, secs=None):
     # eight runs, 2026-12-23 (87.1)
     v = card == "vga"
     return (not off and len(other) <= v and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= (6 if v else 2)
-            and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44)
+            and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44
+            and never <= most)                             # (half a second: a spot that stays is red)
 
 
 def sound(card, secs=None):
