@@ -28343,7 +28343,9 @@ SOAK += (
           (("vga", 55), ("cga", 38), ("herc", 50)))
     + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
-          "one its page has (FLIPPER-SPEC 82)?",
+          "one its page has (FLIPPER-SPEC 82)? And in SCREEN SAVER, off the "
+          "VGA's own palette: dark at rest, a cap struck lights, and goes out "
+          "again (104). Red: ffk_event's `call ffk_lite` taken out",
           (("vga", 25), ("cga", 20), ("herc", 17)))
     + _ff("k640-displays", ("ffk2.py", "--displays"), _FF_K640,
           "One game of 640K's played by the owner's own page (k640.html, in "

@@ -268,20 +268,18 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
       window.go = (s, f) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, 0); g.render(); if (f && f()) return true; } return false; };
       window.fresh = over => { g.reset(140, true); if (over) g.S.state = K640.ST_OVER; g.cam = 400; told.length = 0; g.enter(); };
       // which colours are not the look's: the art and the displays' exactly, a run's of one of its frames, a lamp's between dark and lit (past it to white)
-      // (SCREEN SAVER's picture was drawn with a few things just touched; the page has them dark, tools/ffk640.py does not: TOUCHED)
-      const TOUCHED = [162, 170, 203, 204, 205, 216, 247, 253, 254, 255];
       window.wrong = (lut, name, saver) => {
         const L = R.looks[name], bad = [], c = i => [lut[i] & 255, lut[i] >> 8 & 255, lut[i] >> 16 & 255], near = (i, a, o) => c(i).every((v, q) => Math.abs(v - a[o * 3 + q]) <= 2);
         for (let i = 0; i < 64; i++) if (!near(i, L.art, i)) bad.push(i);
         for (let i = 0; i < 16; i++) if (!near(80 + i, L.led, i)) bad.push(80 + i);
         if (!saver) for (const [n, q] of Object.entries(L.runs)) { const k = q.sets[0].length / 3; if (!q.sets.some(f => Array.from({length: k}, (z, i) => near(q.start + i, f, i)).every(Boolean))) bad.push(n); }
-        for (let i = 0; i < 98; i++) if (!(saver && TOUCHED.includes(158 + i)) && !c(158 + i).every((v, q) => { const a = L.off[i * 3 + q], b = L.on[i * 3 + q]; return v >= Math.min(a, b) - 2 && v <= (Math.max(a, b) + 255) / 2 + 2; })) bad.push(158 + i);
+        for (let i = 0; i < 98; i++) if (!c(158 + i).every((v, q) => { const a = L.off[i * 3 + q], b = L.on[i * 3 + q]; return v >= Math.min(a, b) - 2 && v <= (Math.max(a, b) + 255) / 2 + 2; })) bad.push(158 + i);
         return bad;
       };
       window.lampsWrong = (lut, name, lit) => {    // every lamp of the show: its lit colour or its dark one, and no other
         const L = R.looks[name], B = g.build.lamps;
         return R.show.lamps.filter((x, j) => { const [n, k] = g.D.show.lamps[x], i = B[n].start + k, a = lit[j] === "1" ? L.on : L.off, v = [lut[i] & 255, lut[i] >> 8 & 255, lut[i] >> 16 & 255];
-          return lit[j] !== "2" && !(lit[j] === "0" && name === "saver-vga" && TOUCHED.includes(i)) && v.some((q, z) => Math.abs(q - a[(i - 158) * 3 + z]) > 2); });
+          return lit[j] !== "2" && v.some((q, z) => Math.abs(q - a[(i - 158) * 3 + z]) > 2); });
       };
     }, R);
     // THE SHOW, image by image

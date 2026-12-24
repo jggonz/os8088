@@ -130,12 +130,6 @@
       for (const r of Object.values(g.build.lamps)) for (const v of V) r[v] = {on: hex(r[v].on), off: hex(r[v].off)};
       g.art = {}; for (const k in g.build.art) g.art[k] = hex(g.build.art[k]);
       g.scene = {}; for (const s of D.scenes) { g.scene[s.id] = s; if (s.art) s.art = b64(s.art); for (const r of Object.values(s.runs)) r.frames = r.frames.map(b64); }
-      // the saver's picture was drawn with a few things just touched, to show how that looks. In play the ball does the touching
-      const sv = g.scene.saver.runs, dimmest = f => f.reduce((m, q) => q.reduce((a, b) => a + b) < m.reduce((a, b) => a + b) ? q : m);
-      for (const n of ["charge", "speaker"]) sv[n] = {ms: 500, frames: [dimmest(sv[n].frames).map(c => c * (n === "charge" ? 1 : 0.4))]};
-      const cell = (n, k, rgb) => sv[n].frames[0].set(rgb, k * 3);
-      cell("chips", 4, sv.chips.frames[0].slice(0, 3)); cell("chips", 12, sv.chips.frames[0].slice(0, 3)); cell("bay", 1, [4, 4, 4]);
-      for (const k of [3, 4, 5]) cell("cards", k, [24, 8, 8]);
       g.over = {}; for (const e of D.events) { g.over[e.id] = e; for (const r of Object.values(e.runs)) r.frames = r.frames.map(b64); }
       g.base = b64(D.pal);
       g.led = V.map((v, k) => { const p = g.base.slice(240, 288); g.remap(p, k); return p; });
