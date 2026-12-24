@@ -65,6 +65,7 @@ FFCOV_ROOM  equ FFCV_FINEC
 %else
 FFCOV_ROOM  equ FFCV_FINEH
 %endif
+FFCOV_HROOM equ FFCOV_ROOM      ; (all of it is help's)
 FV_RING     equ 2000h           ; a bank of the ring
 FV_IMGB     equ 80              ; picture bytes a line, either card
 FV_BW       equ 12              ; a box buffer's bytes a line: 6 words

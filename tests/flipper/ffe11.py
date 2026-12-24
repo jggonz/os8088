@@ -173,7 +173,8 @@ class Help:
     # --- a page ----------------------------------------------------------------
     def font(self):
         g = self.g
-        b = self.m.read(g.vat("ffv_cov") + self.room - A["FFH_GLYB"], A["FFH_GLYB"])
+        end = g.word(g.vbase + A["FFM_HROOM"] + 2)    # (the room as the module says it: the VGA keeps the last of its map)
+        b = self.m.read(g.vat("ffv_cov") + end - A["FFH_GLYB"], A["FFH_GLYB"])
         return {32 + i: list(b[8 * i:8 * i + 8]) for i in range(95)}
 
     def page(self, k, pose):

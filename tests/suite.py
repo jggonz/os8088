@@ -28502,6 +28502,12 @@ SOAK += (
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
           "One in 5,000 was waited out: the view changed alone, a refresh early",
           (("vga", 20),))
+    + _ff("reload-tight", ("ffe15.py", "--only", "tight"), _FF_BOTH,
+          "\"Reload tables\" with memory for a launch and for nothing else "
+          "(FLIPPER-SPEC 85.6): a launch 20KB and 3KB to spare takes back what "
+          "the button keeps, the engine and the module slide, it plays; the "
+          "window comes back or waits for the game's disk",
+          (("vga", 190), ("cga", 120), ("herc", 120)))
     + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
           "\"Reload tables\": the game's disk changed for one with no "
           "FLIPPER.O88, which is listed, played twice, changed for another and "

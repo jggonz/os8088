@@ -1821,7 +1821,7 @@ not twelve bytes.
 
 **A latch copy's rows are straight code too** (`ffv_lcopy`, `ffv_pcopy`: one
 routine now, `FFV_UCOPY` = 64 rows of eight bytes, entered by the rows asked
-for, more than 64 by going round). A row's loop was its `REP MOVSB`, two adds,
+for, more than 64 by going round; 32 since 60.8). A row's loop was its `REP MOVSB`, two adds,
 a count and a jump back - 20 of its 50 clocks were the jump and the queue it
 empties. Every copy on the VGA goes through it: the compose's three or four,
 the ball's write, a pose's, the wheel's calibration.
@@ -3355,8 +3355,7 @@ logo of dashes). Its window is 175 of the 178 rows between the menu bar and
 the screen's last, which is what gives it the list's heading and the game's
 keys on its options.
 
-**Why Reload is grey is the status line's to say** ("Reload tables needs 305K
-free, has 281K"), where there is no other sentence to say. A sentence is
+A sentence is
 47 characters at most: the CGA's card holds no more (`ffw_s_read`'s length is
 held to it).
 
@@ -3508,10 +3507,6 @@ tables changed under the window, 85.5; the file's twenty records, 85.5.)
   11.96.18). It is made once the picture is in; withdrawn where another is to
   be read (`ff_shsoon`, step `FFPR_PIC`) and for a launch, whose score the
   copy would not have; and made again after.
-- **What can go stale under it** is Reload's grey: the memory may go, or come,
-  while the window is covered. A press asks the memory and not the glass, as
-  it did, and one refused draws the button and the reason as they are now
-  (`ffw_stale`).
 - **On a CGA** the Disk window is the whole screen, so the way back is the
   Dock, and under an open Dock the kernel uses no copy (SPEC.md 30.6.1): that
   raise paints.
@@ -3529,18 +3524,12 @@ most pixels drawn twice in one:
 | the apron as first tried, the ground under everything | 26 / 28,980 | 24 / 15,167 | 20 / 7,735 |
 | the apron | 23 / 610 | 20 / 877 | 22 / 770 |
 
-**What it takes**: the package 525 bytes (78,839), one cluster of the 360KB
-disk (320 of 354); the spine 48 bytes, which a game has under it; the window's
-part 474, and **7,095 packed, where 7,104 is the most**. That last is the one
-to watch: "Reload tables" keeps the part packed (85.5) in a claim of
-`FF_KEEPKB` at most, read by whole sectors FROM THE SECTOR IT BEGINS IN, so
-what counts is its length and where it lies in its first sector (64 bytes in,
-now) together. The first drawing of this page, three lists of rects, took what
-a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
-
-**The bound is 28KB since 2026-12-24** (the owner), the row's "under 27":
-ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375, and
-a VGA held 24KB, which was all it might.
+**What it takes** (2026-12-24, with 85.6): one cluster of the 360KB disk; the window's
+part 320 bytes more than the page before it and 6,950 packed. "Reload tables" keeps the
+part packed (85.5) in a claim of `FF_KEEPKB` at most, read by whole sectors FROM THE
+SECTOR IT BEGINS IN, so what counts there is its length and where it lies in its first
+sector together. The bound is 28KB (the owner; it was 24, which ESCAPEMENT's engine
+filled), and the row's is "under 27".
 
 **A button is its key.** A release that fires goes where O, Enter or R go
 (`ffw_v_up`), and a press on a greyed button is known by the button's own
@@ -3863,6 +3852,45 @@ refresh, the build of 60.6, the cover on and then switched off with
 (11, 7 and 8 reads); 19.3, 14.3 and 17.7 s of guest time on a 360KB floppy
 (19.4, 13.9 and 17.2 with the block in the file and nothing reading it; no
 launch was timed on this tree before the block).
+
+### 60.8 What else lies in the map's room, and the VGA's module 6KB smaller (2026-12-24)
+
+The VGA's module was 45,760 bytes and is 39,553, held for as long as a game and, with the window open, before
+it. Nothing on the screen is other than it was, no per-frame path has an instruction more but where this says so,
+and the three table files are byte for byte what they were.
+
+**The map's room (`FFCV_FINEV`, 13,376: Event Horizon's cover is 13,368 unpacked, ESCAPEMENT's 13,327) has three
+tenants**, `ffvga.asm`'s sections `.once` and `.state`:
+
+| bytes of it | what | while |
+|---|---|---|
+| the first 1.5KB | what runs ONCE: `FFV_INIT` and all that it alone calls (`FFV_ONCE` ... `FFV_STAY` round each) | until its last act, `ffv_covered`, unpacks the map over them |
+| the last 1.7KB | what runs A PALETTE BY STATE (82): `ffvpal.inc`'s code and tables (`FFV_STATE` ... `FFV_STAY`) | the game, of a table that has one: 640K |
+| all but the last 1.7KB (`FFCOV_HROOM`, 12,144; the header's `FFM_HROOM`) | help's chunk, notes and glyphs (66) | help is open |
+| all of it | the cover's map | the game, of a table that has a cover |
+
+Three rules follow, and each has something that holds it:
+
+- **`FFV_INIT` is called once to a module as it was fetched.** The spine drops the module after every launch
+  (`ff_unload`) and fetches or unpacks it afresh; a spine that kept one across games would have to stop.
+- **A table has a palette by state or a cover, not both.** `tools/fftable.py` refuses it, and `FFV_INIT` drops the
+  cover. (A table with two ends, 111, is the other kind and may have one: ESCAPEMENT does.)
+- **Help has `FFH_ROOMV`, 10,240 bytes, at the least**: the module does not assemble with less, and
+  `tools/fftable.py` holds the pages to it.
+
+The rest:
+
+| | bytes |
+|---|---|
+| what runs a palette by state, in the room | 1,663 |
+| what runs once, in the room | 1,456 |
+| the copy of `FFC_FLIP`: 1,928 (`FFJ_BYTESV`) where 3,072 were kept; what only the engine reads is not wanted here | 1,144 |
+| the cycles' and the mood's words (54, 32) lie over the palettes by state's: a table has the one kind or the other | 688 |
+| the map's room: 13,824 was no table's | 448 |
+| wide latch copies: 32 rows of straight code, not 64, begun by an AND and not a compare. Up to 31 rows of more than 14 addresses are some 10 clocks quicker; 42 (a flipper whose pose on the glass is not known) some 20 slower in 13,000 | 262 |
+| the displays' two tables stand at the module's 0100h, not on the next 256 line of 255 spare bytes | 240 |
+| the displays' source without the clips' own clock and four calls no module makes (`FD_STEPPED`; 208 on the CGA and the Hercules too) | 224 |
+| a loose thing's state without what the small cards alone keep of it | 90 |
 
 ## 61. The skill shot's page, and a plunger that ends a clip (E14)
 
@@ -4443,7 +4471,7 @@ code needs the module's own picture, poses, start address and palette.
 **Nothing is kept for help during play but its code and 16 bytes of
 directory.** The chunk (`FFC_HELP`, 28, card `FFK_ALL`, stored) is read when H is
 pressed, into **the module's room: the cover's fine map** (section 60;
-13,824 bytes, the Hercules's 20,992), which is made from bytes that stay in
+13,824 bytes, 12,144 on the VGA since 60.8, the Hercules's 20,992), which is made from bytes that stay in
 memory and is made again when help shuts. The kernel's 760 bytes of glyphs
 are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
 bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
@@ -5363,11 +5391,12 @@ A new table adds nothing to the package. `make flipper` prints both.
 
 The window has a third button, left of Options, **Reload tables** (R). It reads the
 tables of the disk that is in the drive NOW, which need have no `FLIPPER.O88`: the game
-is opened once and its disk may then go.
+is opened once and its disk may then go. **It is never grey and never refused** (85.6):
+what a disk has is listed, and what a launch then lacks is Play's to say.
 
 **What is kept.** Two things of `FLIPPER.O88` come and go with a game besides the
 engine, which stays anyway: the card's video module and the window's own part. They
-are kept PACKED, as the file has them, in one claim (about 20KB, by card), so what the
+are kept PACKED, as the file has them, the window's first, in one claim (about 20KB, by card), so what the
 button holds is that and the engine (55KB, held anyway once the window has made it
 ready: 93.4). A launch unpacks from there what it would fetch (`ff_fetch`, `ff_drop`: a
 row that is not kept is `op_fetch`'s as ever). A video module that stood ready goes at the
@@ -5385,9 +5414,10 @@ At the desktop the claim may move (SPEC.md 66). It goes with the window.
    the press** (the owner did, on 2026-12-23, and the old table stayed listed): one with a
    `FLIPPER.O88` of the game's size in its root gives the parts as well, and its tables are
    listed by that same press. A disk is taken for another one, too, when the listed
-   table's file is not on it: two disks may have the package in the same clusters. Any
-   other disk is refused, and the window says so beside its list as well as on
-   the status line. Whatever disk they came from, the two kept parts are unpacked once
+   table's file is not on it: two disks may have the package in the same clusters. **Any
+   other disk's tables are listed all the same**, with nothing kept (it was refused until
+   2026-12-24): what the window had made ready plays one of them, and after that Play
+   asks for the game's own disk. Whatever disk they came from, the two kept parts are unpacked once
    and added up there and then (`ff_kchk`), so another build's are not kept.
 2. The volume is mounted afresh and its tables listed: in the game's folder when it is
    the game's disk, in the ROOT of any other. Every later press is this one alone. The
@@ -5398,7 +5428,7 @@ On a fixed disk a press reads the folder again and keeps nothing.
 
 **Whose disk it is** (`ff_ishome`): the file the package came from is in the folder it
 was opened in, with the first cluster and the size it had then; and, once a press has
-been made, `FLIPPER.CFG` there is the one last read or written (a sum).
+been made (`[ff_moved]`), `FLIPPER.CFG` there is the one last read or written (a sum).
 
 **The settings and the scores are the GAME'S disk's**, all tables' in one file
 (57.4). They are written only when `ff_ishome` says so, by everyone, pressed or not; with
@@ -5438,15 +5468,6 @@ not ask whether it is the same one: SPEC.md 18.9.1.3). After a press:
 A file that is not a table this build reads is not listed, and the window says there is
 one. `FFT_ABI` is what tells another version (`FF_ABI` 14 has the sums).
 
-**Not greyed by a game** (`ff_shwant`, `[ff_lnch]`): the desktop is painted as the bracket ends,
-with the game's memory still held, and the button stayed grey on the VGA and the CGA until
-something else painted the window. While a launch is on it wants nothing; when all is
-given back it is asked again, and the face drawn again only if it is grey now.
-
-**Greyed** (SPEC.md 47) when the memory is not there: what the selected table's launch
-claims, less what of it stands ready, the engine if it is not here, and the kept bytes,
-against what the heap has and the window's part would give back. The two figures stand under the button.
-
 **What it costs** (2026-12-23, with section 93 in the same launch). Held after a press:
 17.5KB (CGA), 20 (Hercules) or 24 (VGA, with ESCAPEMENT's split palette and light in its module; the claim is read in 28), three more than when the package was LZB
 (93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
@@ -5461,6 +5482,45 @@ the CGA.
 disk is changed by MartyPC's `mount`, which an XT's drive does not announce either.
 Not run: a real drive with its door open (a volume that is not FAT stands for it), a
 drive with a change line, a second floppy drive, kern_mega on a CGA or a Hercules.
+
+### 85.6 Memory: what is kept is the launch's to take back
+
+The owner, 2026-12-24: *"If we can load in the first place then inherently we should
+have enough ram to be able to refresh the table list, and get what we need from a new
+table."* The button had been grey wherever a launch AND the 20KB and more it keeps did
+not fit together, which on a Hercules was most machines with anything else open.
+
+- **Listing wants nothing.** A press on a disk whose parts are not kept yet keeps them
+  where a launch would fit now (`ff_memory`), and lists the tables either way.
+- **What is kept counts as free**, as the window's own part does: `ff_memory` adds
+  `[ff_kpar]`. `ff_kshed` gives it up a stream at a time, the module's first: it is the
+  bigger, and without it the window still comes back. `ff_load` does so BEFORE the table's
+  first claim, where the sums say it must (later it would leave its hole among them), and
+  `ff_claimp` when a claim is refused all the same.
+- **What fits, plays.** The engine and the video module stood where the desktop had left
+  them, and a launch with 78KB free in three holes was refused 57. While `ff_load` claims
+  (`[ff_free]`) both may move (`ff_loosen`, `ff_slide`; SPEC.md 66): nobody has their
+  segments then but the spine's words, for the engine and the module are handed theirs
+  in the bracket. They are pinned again after each claim. A second try after a refusal
+  does not drop a module that is not kept, once a disk may have been changed.
+- **What was given up is wanted again** after the game. The window's part gone and
+  another disk in: the window stands bare and says "Put the game's own disk in, and press
+  a key"; a key or a press tries again (`ff_shwake`, `ff_shagain`: a `FLIPPER.O88` of the
+  game's size, where it was or in the root, and its sum). With it in, the window makes
+  the module ready as ever, so the next table plays with no press. The module gone and
+  the window here: Play says "Put the game's own disk in, then Reload tables", and that
+  press keeps everything again, and writes a score that was waiting (`ff_cfghome`).
+
+A launch of 640K after a press, memory taken by somebody else's pinned claim until so
+much was left over what `ff_memory` wants (`flipper-reload-tight-*`):
+
+| to spare | VGA | CGA | Hercules |
+|---|---|---|---|
+| 20KB | plays; the window comes back | plays; asks for the disk | plays; the window comes back |
+| 2 or 3KB | plays; asks for the disk | plays; asks for the disk | plays; asks for the disk |
+
+A module cannot be kept UNPACKED and run again, which would have cost nothing: a game
+leaves 7 to 14KB of it changed, code it wrote over itself among them.
 
 ## 86. A table that draws its displays itself (`ffpages.inc`, `tools/ffpages.py`)
 
@@ -7656,7 +7716,7 @@ table's foot a CGA's 192 lines would cut half the score off.
 ### 114.5 The cover
 
 A loose ball is drawn under the rail, her head and the cuckoo's roof (60). It is 448 rows, and as two zones
-36,288 bytes; the VGA's module keeps 13,824. **No row was given up.** The cover is thin strips with nothing between
+36,288 bytes; the VGA's module keeps 13,376 (60.8). **No row was given up.** The cover is thin strips with nothing between
 them, so it is kept in eleven zones where they fit (`FFCV_ZONES`), chosen for the fewest bytes: VGA 13,327, CGA
 10,957, Hercules 17,071. What no floor ball can reach is left out (`tools/ffesc.py reached()`: 1,800 of the
 VGA's 13,400 pixels). A file of one or two zones is byte for byte what it was.

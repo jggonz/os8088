@@ -2,17 +2,19 @@
 """Floppy Flipper, "Reload tables" (FLIPPER-SPEC 85.5): a disk of tables in the game's
 place, changed in the drive while the window is up.
 
-    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|swapped|states|damage|scores|ready|fixed]
+    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|swapped|states|damage|scores|ready|fixed|tight]
 
 flow     the game's disk out, a disk with no FLIPPER.O88 in: listed, played, played again,
          another such disk by one press, the game's own back; a best score made on the way
          is written to the game's disk alone, and not a byte to the others
 swapped  the disk changed before the first press: any disk with the same FLIPPER.O88 is read
-         by that one press, one without or of another build is refused
+         by that one press; one without, or with another build's, has its tables listed and
+         gives nothing, and Play runs nothing of another build's
 states   what the window says, and that it stays whole: the wrong disk at the first press, a
          disk that cannot be read, one with no table, damaged and foreign ones, a table's
-         disk gone when Play is pressed, no memory (greyed); no claim grows over presses, and
-         none is left when the window has closed
+         disk gone when Play is pressed, no memory for a launch (listed
+         all the same); no claim grows over presses, and none is left when the window has
+         closed
 damage   a table file with a byte wrong in its head, its code and each kind of chunk, and the
          disk changed under a load at three of its reads: refused, every claim given back
 scores   a close that would lose a score is refused once; put right by the game's disk; a copy
@@ -25,6 +27,8 @@ ready    what the window reads by itself while it is looked at (FLIPPER-SPEC 93.
          disk back it plays; a table made ready is not used with another disk in; a new
          disk's table does not begin with the last one's best score
 fixed    a hard disk: one press reads the folder again and keeps nothing
+tight    a launch that fits only without what the button keeps: it plays, down to 3KB to spare;
+         the window comes back, or waits for the game's disk; and Reload is good again
 
 A disk is changed by MartyPC's `mount`, as a hand does it: the guest is told nothing. The
 suite's flipper-reload-* rows.
@@ -237,25 +241,22 @@ def states(card):
         r = Run(ui, card); r.cur = home; m, g = r.m, r.g
         r.ready()                                      # (the engine and the video module are here by now)
         c0 = r.claims()
-        need = m.read(g.at("ff_need"), 3)
         m.write(g.at("ff_need"), b"\xFA" * 3)          # (a table that wants 500KB)
-        m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
-        r.shot("greyed")
-        dis = m.read(m.lin(g.word(g.at("ff_wds")), 0) + ffe1.syms("ffshell")["ffw_bflg0"] + 4, 2)
-        r.press("greyed", "mouse"); r.press("greyed")
-        r.say("no memory for it: greyed, and neither it nor R does anything", dis != b"\0\0" and r.claims() == c0 and r.st() == ("-", 1, 0), (dis, r.st()))
-        m.write(g.at("ff_need"), need)
-        m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
+        t = r.press("no memory", "mouse")
+        r.say("no memory for a launch: the disk's tables are listed all the same (%.1f s)" % t, r.st() == ("-", 1, 0) and r.name() == "EVENT HORIZON", r.st())
+        r.ready(); r.swap(tabs)
+        m.write(g.at("ff_need"), b"\xFA" * 3)
+        r.press("...and another's")
+        r.say("...and another disk's, with nothing kept", r.st() == ("-", 1, 1) and r.name() == "640K" and max(r.claims()) == max(c0), (r.st(), r.claims()))
+        r.swap(home); r.press("home"); r.press("home, its own tables"); r.ready()
+        r.say("the game's back in: kept, and by a press more its own table", r.st() == ("-", 1, 0) and r.name() == "EVENT HORIZON", (r.st(), r.name()))
         r.swap(tabs)
-        r.press("the wrong disk first")
-        r.say("the first press on another disk: the game's own is asked for", r.st()[0] == "GAME" and r.claims() == c0, (r.st(), r.claims()))
-        r.shot("wrongdisk")
         r.press("Play, with the disk gone", "Enter")
-        r.say("...and Play says its table's disk is out", r.sh("FFSB_ERR") == A["FFERR_SWAP"] if "FFERR_SWAP" in A else r.sh("FFSB_ERR") == 9, r.sh("FFSB_ERR"))
+        r.say("Play with the table's disk gone says so", r.sh("FFSB_ERR") == 9, r.sh("FFSB_ERR"))
         r.shot("gone")
         r.swap(home)
         r.press("the game's"); c1 = r.claims()
-        r.say("the game's back in: change the disk", r.st()[0] == "CHANGE", r.st())
+        r.say("the game's back in: its own table", r.st() == ("-", 1, 0), r.st())
         for what, img, want in (("a disk that cannot be read", blank, ("NODISK", 0, 1)), ("a disk with no table", empty, ("-", 0, 1)),
                                 ("a table of another version, and junk", bad, ("BAD", 0, 1)), ("a disk with one", tabs, ("-", 1, 1))):
             r.swap(img)
@@ -284,7 +285,7 @@ def swapped(card):
     home, like = (disk("%s-%s.img" % (n, card), B / "flipper.o88", B / t) for n, t in (("alike1", "EVENTHZN.FFT"), ("alike2", "640K.FFT")))
     six = fresh(card, "six", "640k-360.img")
     d = OUT / ("w" + card); d.mkdir(exist_ok=True)
-    f = bytearray(game); f[-3000] ^= 0x41; (d / "flipper.o88").write_bytes(f)
+    f = bytearray(game); f[-3000] ^= 0x41; o, z = where(game, ffe1.MODULE[card]); f[o + len(z) // 2] ^= 0x41; (d / "flipper.o88").write_bytes(f)
     wrong = disk("wrong-%s.img" % card, d / "flipper.o88", B / "640K.FFT")
     tabs = disk("tables-%s.img" % card, B / "640K.FFT")
     was = {p: p.read_bytes() for p in (wrong, tabs)}
@@ -292,8 +293,10 @@ def swapped(card):
         r = Run(ui, card); r.cur = home; r.ready(); c0 = r.claims()
         for what, img in (("no FLIPPER.O88 on it", tabs), ("another build's, of the same size", wrong)):
             r.swap(img); r.press(what)
-            r.say("%s: refused, and nothing kept" % what,         # (a video module that stood ready may go)
-                  r.st()[0] == "GAME" and all(c in c0 for c in r.claims()), (r.st(), r.claims(), c0))
+            r.say("%s: its tables listed, and nothing kept" % what, # (a video module that stood ready may go)
+                  r.st() == ("-", 1, 1) and r.name() == "640K" and all(c in c0 for c in r.claims()), (r.st(), r.claims(), c0))
+        r.press("Play off it", "Enter")                 # (the wrong build's: the last one tried)
+        r.say("...and Play runs nothing of another build's", r.sh("FFSB_ERR") == 3, (r.st(), r.sh("FFSB_ERR")))
         r.shot("refused")
         r.swap(six)
         t = r.press("one press", "mouse"); c1 = r.claims()
@@ -593,7 +596,76 @@ def ready(card):
     return not r.bad
 
 
-LEGS = dict(flow=flow, swapped=swapped, states=states, damage=damage, scores=scores, ready=ready, fixed=fixed)
+def squeeze(r, over):
+    """Memory taken by a pinned claim of somebody else's, until a launch has `over` KB more than it
+    wants. What it has and wants are the package's own figures, read as ff_memory answers."""
+    m, g = r.m, r.g
+    g.rebase(); m.pause(); m.bp_exec(g.at("ff_memory")); m.run()
+    m.key("Enter"); assert m.wait_stop(60) == "breakpoint", "Enter asked for no memory"
+    q = m.regs(); back = struct.unpack("<H", m.read(m.lin(q["ss"], q["sp"]), 2))[0]
+    m.bp_exec(m.lin(q["cs"], back)); m.run(); assert m.wait_stop(60) == "breakpoint"
+    q = m.regs(); has, needs = q["bx"], q["ax"]
+    take = (has - needs - over) * 64
+    assert take > 0, "it is short already: has %d, needs %d" % (has, needs)
+    raw = m.read(m.sym("mem_tab"), H.MEM_MAX * H.MC_SIZE)
+    rec = [struct.unpack_from("<5H", raw, i * H.MC_SIZE) for i in range(H.MEM_MAX)]
+    used = sorted((c[0], c[0] + c[1]) for c in rec if c[0])
+    gap = max((b[0] - a[1], a[1]) for a, b in zip(used, used[1:] + [(0xA000, 0)]))
+    n = min(take, gap[0]) & ~31
+    slot = next(i for i, c in enumerate(rec) if not c[0])
+    m.write(m.sym("mem_tab") + slot * H.MC_SIZE, struct.pack("<5H", gap[1] + gap[0] - n, n, 0xFF13, 0, 0))
+    m.bp_exec(); m.run()
+    print("       a launch had %d KB for the %d it wants: %d taken, %d over" % (has, needs, n // 64, has - needs - n // 64))
+    return slot
+
+
+def tight(card):
+    """A launch that fits only without what "Reload tables" keeps (FLIPPER-SPEC 85.6)."""
+    home, tabs = fresh(card), disk("tables-%s.img" % card, B / "640K.FFT")
+    bad = 0
+    for over, left in ((20, "the window's part"), (3, "nothing")):
+        with booted(card, home) as ui:
+            r = Run(ui, card); r.bad, r.cur = bad, home; m, g = r.m, r.g
+            r.press("first"); r.swap(tabs); r.press("second"); r.ready()
+            ffe1.Game.TABLE = "ffk640"
+            rows = lambda: (g.rebase(), m.read(g.at("ff_krow"), 1)[0], m.read(g.at("ff_krow") + 8, 1)[0])[1:]
+            print("     -- %d KB over: %s kept" % (over, left))
+            r.say("both are kept", all(rows()), rows())
+            squeeze(r, over)
+            M.until(m, lambda _: (g.rebase(), m.read(g.at("ff_link") + A["FFL_VSEG"], 2) != b"\0\0" and m.read(g.at("ff_err"), 1) == b"\0")[1], "the game", guest=90)
+            M.guest_sleep(m, 4)
+            r.say("it plays, with less kept", m.read(g.at("ff_err"), 1) == b"\0" and not all(rows()), (m.read(g.at("ff_err"), 1), rows()))
+            r.press("Esc", "Escape"); M.guest_sleep(m, 4)
+            on = lambda: (g.rebase(), m.read(g.at("ff_shon"), 1)[0])[1]
+            if rows()[1]:
+                r.say("the window is back by itself", on() == 1, on())
+            else:
+                if not on():
+                    r.shot("bare")
+                    r.press("a key, the wrong disk in", "Space"); M.guest_sleep(m, 3)
+                    r.say("the window waits for the game's disk", on() == 0, on())
+                    r.swap(home); r.press("a key", "Space"); M.guest_sleep(m, 6)
+                    r.say("...and is back with it in, by a key", on() == 1, on())
+                    r.ready(); r.swap(tabs)             # (it reads what a launch wants while it is in)
+                    t = play(r, "640K"); M.guest_sleep(m, 4)
+                    r.say("the table's disk in again: it plays (%.1f s)" % t[0], r.sh("FFSB_ERR") == 0, r.sh("FFSB_ERR"))
+                    if not on():
+                        r.swap(home); r.press("a key", "Space"); M.guest_sleep(m, 6); r.swap(tabs)
+                else:
+                    r.say("the window never went", True)
+            if not m.read(g.at("ff_fetched"), 1)[0]:
+                r.press("Play", "Enter"); M.guest_sleep(m, 2)
+                r.say("Play asks for the game's own disk", r.st()[0] == "GAME", (r.st(), r.sh("FFSB_ERR")))
+            r.shot("tight-%d" % over)
+            r.swap(home); r.press("the game's")
+            r.say("Reload with it in: change the disk", r.st()[0] == "CHANGE" and all(rows()), (r.st(), rows()))
+            r.swap(tabs); r.press("the table's")
+            r.say("...and the table's: listed", r.st()[1:] == (1, 1) and r.name() == "640K", (r.st(), r.name()))
+            bad = r.bad
+    return not bad
+
+
+LEGS = dict(flow=flow, swapped=swapped, states=states, damage=damage, scores=scores, ready=ready, fixed=fixed, tight=tight)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
