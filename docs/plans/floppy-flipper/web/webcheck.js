@@ -383,7 +383,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     });
     let r = await p.evaluate(() => { const g = flip.game, S = () => g.S, out = []; flip.start(false); go(3, () => !g.coming); told = []; for (let i = 0; i < 4; i++) { go(.3); out.push(g.page); go(2.1); } go(.45, null, 4); out.push(g.page, Math.round(g.values().PULL)); go(.1); out.push(g.page); go(3, () => S().state === 0); out.push(g.top(), g.S.state); go(.2); out.push(g.page); return out; });
     ok(JSON.stringify(r) === '["open1","open2","open3","hold","hold",30,"clip stopped",0,0,"job1"]', "a first ball: the story by turns, the pull as it is wound, the clip, and the view over the clock when the ball comes out: " + r.join());
-    r = await p.evaluate(() => { const g = flip.game, out = []; for (let i = 0; i < 5; i++) { play(); const S = g.S, rest = [0, 1, 2, 3, 4].filter(k => k !== i); g.job(i); go(.7); const a = [g.page, S.hour, S.back, g.lamps("jobs")(i), g.pose("cuckoo"), g.pose("hand")]; go(9, () => /^job/.test(g.page)); out.push([...a, g.page === "job" + (rest.includes(S.ask) ? S.ask + 1 : 0)].join()); } return out; });
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (let i = 0; i < 5; i++) { play(); const S = g.S, rest = [0, 1, 2, 3, 4].filter(k => k !== i); g.job(i); go(.7); const a = [g.page, S.hour, S.back, g.lamps("jobs")(i) && g.lamps("jobs")(i + 5), g.pose("cuckoo"), g.pose("hand")]; go(9, () => /^job/.test(g.page)); out.push([...a, g.page === "job" + (rest.includes(S.ask) ? S.ask + 1 : 0)].join()); } return out; });
     ok(r.every(x => x === "oclock,8,2,true,3,8,true"), "each job done: the hour, a turn back, its lamp, the cuckoo out, the hand moved on, and then what she asks next: " + r.join(" "));
     r = await p.evaluate(() => {
       const g = flip.game, out = []; play(); const S = g.S; g.last = 1; told = []; g.toMidnight(); go(.3); const ph = JSON.stringify([g.phase, S.phase]); go(1); out.push(g.page, g.look(), ph === JSON.stringify([g.phase, S.phase]), told.filter(m => m[0] === "cut").map(m => m.join()).join("|"), told.some(m => m[0] === "fit"));
@@ -416,7 +416,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       for (const [look, set] of Object.entries({work: S => S, king: S => { S.song = 2; }, green: S => { S.song = 3; }, midnight: S => { S.song = 0; S.hour = 12; }, back: S => { S.hour = 7; S.state = 9; }})) {
         set(g.S); g.at.TURNBACK = g.S.t; g.render(); g.paint(out); if (g.look() !== look) bad.push(look + " is not worn");
         const L = g.D.colours.looks[look], works = L.runs.works || g.run_.works, floor = L.runs.floor || g.run_.floor, at = (r, name) => { const k = r.k, f = (Math.floor(g.phase[name] || 0) % k + k) % k; return r.f[f]; };
-        for (let i = 0; i < out.length; i++) { const c = g.buf[i], y = i / 320 | 0; let w; if (c >= 48 && c < 64) w = y < 200 ? rgb(L.art || g.base, c) : rgb(L.low || g.low, c - 48); else if (c >= 192 && c < 200 && y < 200) w = rgb(at(works, "works"), c - 192); else if (c >= 228 && c < 247 && y >= 424) w = rgb(at(floor, "floor"), c - 228); else { if (c >= 192 && y >= 200 && y < 424) bad.push("an end's colour on line " + y); continue; } n++; if ((out[i] & 0xFFFFFF) !== w) { bad.push(look + " line " + y + " colour " + c); break; } }
+        for (let i = 0; i < out.length; i++) { const c = g.buf[i], y = i / 320 | 0; let w; if (c >= 48 && c < 64) w = y < 200 ? rgb(L.art || g.base, c) : rgb(L.low || g.low, c - 48); else if (c >= 192 && c < 200 && y < 200) w = rgb(at(works, "works"), c - 192); else if (c >= g.run_.floor.start && c < g.run_.floor.start + g.run_.floor.n && y >= 424) w = rgb(at(floor, "floor"), c - g.run_.floor.start); else { if (c >= 192 && y >= 200 && y < 424) bad.push("an end's colour on line " + y); continue; } n++; if ((out[i] & 0xFFFFFF) !== w) { bad.push(look + " line " + y + " colour " + c); break; } }
       }
       return [bad.slice(0, 3), n];
     });
@@ -428,7 +428,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     // ROUND 7: a job done is said when it is done, whatever is up; the box holds the ball that wakes the music for it, and the flippers choose meanwhile
     r = await p.evaluate(() => {
       const g = flip.game, out = [], T = 1 / 60; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); const S = g.S; go(.1);
-      out.push(told.filter(m => m[0] === "sting").map(m => m[1]).join(), S.hour, g.pose("hand"), g.lamps("jobs")(2)); const seen = {}; let was = "", k = 0; const pick = S.pick;
+      out.push(told.filter(m => m[0] === "sting").map(m => m[1]).join(), S.hour, g.pose("hand"), g.lamps("jobs")(2) && g.lamps("jobs")(7)); const seen = {}; let was = "", k = 0; const pick = S.pick;
       for (let i = 0; i < 300 && S.state === 6; i++) { const q = g.page.replace(/\d$/, ""); seen[q] = (seen[q] || 0) + T; if (q !== was) out.push(was = q); g.run(T, i === 30 ? 2 : 0); g.render(); }
       out.push((S.pick - pick + 3) % 3, Math.abs(seen.awake - 1.2) < .05, Math.abs(seen.song - 1.57) < .05); go(.2); out.push(g.page);
 return out;
@@ -436,15 +436,15 @@ return out;
     ok(r.join() === "sjob,8,8,true,clip lid,awake,song,1,true,true,job1", "a ball wakes the music: the sting, the hand and the lamp as it goes in; the lid, the music wakes, the choice; then what she asks next: " + r.join());
     // 6.1: several to a job. A lamp half lit for one begun; she passes over what must wait; and the pages say why
     r = await p.evaluate(() => {
-      const g = flip.game, out = [], E = ESCAPE, lamp = i => { const seen = []; for (let k = 0; k < 66; k++) { go(1 / 60.5); const v = String(g.lamps("jobs")(i)); if (!seen.includes(v)) seen.push(v); } return seen.sort().join("+"); };
-      const same = i => { const r = g.run_.jobs, at = 3 * (r.start + i); g.now = Math.floor(g.now) + .75; g.colours(); return [0, 1, 2].every(k => g.pal[at + k] === r.half[3 * i + k]); };
+      const g = flip.game, out = [], E = ESCAPE, lamp = i => { const seen = [], L = () => (g.lamps("jobs")(i) ? "L" : "-") + (g.lamps("jobs")(i + 5) ? "U" : "-"); for (let k = 0; k < 40; k++) { go(1 / 60.5); if (!seen.includes(L())) seen.push(L()); } return seen.sort().join("+"); };      // which halves, lower and upper, over a turn of the blink
+      const same = i => { const r = g.run_.jobs, at = 3 * r.start, is = (c, j) => [0, 1, 2].every(k => g.pal[at + 3 * j + k] === c[3 * j + k]); g.colours(); return is(r.on, i) && is(r.off, i + 5); };      // the lower half in its lit colour, the upper in its dark one
       play(); g.setNight(3); let S = g.S; S.ask = 2; S.dest = 0; out.push(lamp(2), lamp(0)); g.intoBox(); go(4, () => S.state === 6); go(1.2);
-      out.push(g.page, S.did[2], S.ask, g.lamps("jobs")(2)); go(4, () => S.state === 0); go(.2); out.push(g.page, g.values().DID, same(2)); S.ask = 2; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, lamp(2), /when this song is over.* 1 of 2/.test(Escapement.goal(g)));
+      out.push(g.page, S.did[2], S.ask, lamp(2)); go(4, () => S.state === 0); go(.2); out.push(g.page, g.values().DID, same(2)); S.ask = 2; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, lamp(2), /when this song is over.* 1 of 2/.test(Escapement.goal(g)));
       play(); g.setNight(3); S = g.S; S.loose(200 * 256, 300 * 307, 0, 0); S.ask = 3; S.did[3] = 2; S.drops = 4; g.raise(S => { S.board_t = 0; S.emit(E.EV.TARGET, 11); E.erules(S); }); go(.2);
-      out.push(g.page, g.msg.v.DID + "/" + g.msg.v.NEED, S.ask, g.lamps("jobs")(3)); const stay = s => { for (let k = 0; k < 4; k++) { S.loose(200 * 256, 300 * 307, 0, 0); go(s / 4); } }; stay(2); out.push(g.page); stay(2); out.push(g.page); S.ask = 3; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, /they are away.* 3 of 4/.test(Escapement.goal(g)));
+      out.push(g.page, g.msg.v.DID + "/" + g.msg.v.NEED, S.ask, lamp(3)); const stay = s => { for (let k = 0; k < 4; k++) { S.loose(200 * 256, 300 * 307, 0, 0); go(s / 4); } }; stay(2); out.push(g.page); stay(2); out.push(g.page); S.ask = 3; g.msg = null; g.say("job", 1, 9); go(.1); out.push(g.page, /they are away.* 3 of 4/.test(Escapement.goal(g))); S.did[3] = 4; out.push(lamp(3));
       return out;
     });
-    ok(r.join() === "false+true,false,begun,1,3,half,job4,0,true,begun,half+true,true,away,3/4,4,half,latched,job5,away,true", "several to a job: a lamp dark, half or lit, she asks for what can be done, and the pages say what must wait: " + r.join());
+    ok(r.join() === "--+LU,--,begun,1,3,L-,job4,0,true,begun,L-+LU,true,away,3/4,4,L-,latched,job5,away,true,LU", "several to a job: a bulb's lower half lit once it is begun, and the rest of it blinks when she asks; she asks for what can be done, and the pages say what must wait: " + r.join());
     r = await p.evaluate(() => {
       const g = flip.game, out = [], E = ESCAPE, hit = n => S => { S.emit(E.EV.TARGET, n); E.erules(S); };
       const ways = {key: [0, 3, hit(3)], lever: [1, 2, hit(7)], box: [2, 0, hit(9)], board: [3, 2, hit(11)], run: [3, 2, null], strike: [4, 1, hit(10)], round: [4, 1, S => { S.emit(E.EV.ROUND, 0); E.erules(S); }], ride: [4, 1, null]};
@@ -464,7 +464,7 @@ return out;
     ok(r.join("|") === "oclock|20,000|20000|oclock|10,000|10000|oclock|40,000|40000", "the job she asks for pays 20,000 and any other 10,000, twice that in a song, and the display says which: " + r.join(" "));
     r = await p.evaluate(() => {
       const g = flip.game; play(); const S = g.S; S.drops = 2; S.mice_t = 150; g.toMidnight(); go(4, () => S.state !== 7); go(.3); const up = S.drops, on = {}, off = {}, white = [0, 0, 0], dark = [0, 0, 0]; g.at.CUP0 = S.t;
-      for (let i = 0; i < 90; i++) { g.now += 1 / 60; if (i < 5) g.at.CUP0 = S.t; for (const [n, k] of [["levers", 3], ["keys", 6], ["wish", 3], ["jobs", 5], ["cups", 3]]) for (let j = 0; j < k; j++) (g.lamps(n)(j) ? on : off)[n + j] = 1; for (let m = 0; m < 3; m++) (g.pose("mouse" + m) === 3 ? white : dark)[m] = 1; }
+      for (let i = 0; i < 90; i++) { g.now += 1 / 60; if (i < 5) g.at.CUP0 = S.t; for (const [n, k] of [["levers", 3], ["keys", 6], ["wish", 3], ["jobs", 10], ["cups", 3]]) for (let j = 0; j < k; j++) (g.lamps(n)(j) ? on : off)[n + j] = 1; for (let m = 0; m < 3; m++) (g.pose("mouse" + m) === 3 ? white : dark)[m] = 1; }
       const both = n => Object.keys(on).filter(k => k.startsWith(n) && off[k]).length; return [up, both("levers"), both("keys"), both("wish"), white.join(""), dark.join(""), Object.keys(on).filter(k => /jobs|cups/.test(k)).length, (flip.words(), document.getElementById("goal").textContent)];
     });
     ok(r.slice(0, 7).join() === "7,3,6,3,111,111,0" && /^Midnight\. Hit the lights/.test(r[7]), "midnight: the mice are all out, and they, the levers, the winding keys and her three eyes flash; the cups and the night's work are dark: " + r.join());

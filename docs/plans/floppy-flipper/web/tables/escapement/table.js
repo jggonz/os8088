@@ -64,7 +64,7 @@
       g.plate = await inflate(D.plate); g.cover = await inflate(D.cover); g.base = b64(D.pal); g.low = b64(D.low);
       const rgb = await inflate(C.rgb), cut = (r, n) => { r.f = Array.from({length: r.k}, (q, i) => rgb.subarray(r.at + 3 * n * i, r.at + 3 * n * (i + 1))); };
       g.run_ = {};
-      for (const r of C.runs) { cut(r, r.n); if (r.on !== undefined) { r.on = rgb.subarray(r.on, r.on + 3 * r.n); r.off = rgb.subarray(r.off, r.off + 3 * r.n); if (r.half !== undefined) r.half = rgb.subarray(r.half, r.half + 3 * r.n); } g.run_[r.name] = r; }
+      for (const r of C.runs) { cut(r, r.n); if (r.on !== undefined) { r.on = rgb.subarray(r.on, r.on + 3 * r.n); r.off = rgb.subarray(r.off, r.off + 3 * r.n); } g.run_[r.name] = r; }
       for (const s of Object.values(C.looks)) { if (s.art) s.art = b64(s.art); if (s.low) s.low = b64(s.low); for (const n in s.runs) cut(s.runs[n], g.run_[n].n); }
       cut(C.strike, g.run_.rings.n);
       const cl = await inflate(D.clips.px);
@@ -358,15 +358,14 @@
       /* AT MIDNIGHT "HIT THE LIGHTS" is true (esc/ROUND7.md): what gives a stroke flashes, and nothing else does. The levers, the keys
        * and the mice themselves; her three eyes, at the clock, the music box and the levers; and the arrows always run, to the ramp, the
        * siding, the mouse run and round the clock. The cups, and the five lamps of the night's work, are dark. */
-      if (this.show) return i => (this.show.lit[n] || {})[i] || 0;                  // (the show's own: ATTRACT.md, "The lamps")
+      if (this.show) return i => (this.show.lit[n] || {})[n === "jobs" ? i % 5 : i] || 0;                  // (the show's own: ATTRACT.md, "The lamps")
       switch (n) {
         case "wish": return i => S.mid ? bl : i === want && bl && (i < 2 || ask === 1);
         case "levers": return i => S.mid || ask === 1 && !(S.levs >> i & 1) ? bl : i === S.dest;
         case "dest": return i => i === S.dest;
-        case "jobs": return i => {                // dark, HALF for a job begun, lit; the one asked for goes between that and lit, slowly enough to tell which
-          if (S.mid) return false;
-          const N = this.night[i];
-          return S.did[i] >= N || i === ask && now % 1 < 0.5 || S.did[i] > 0 && "half";
+        case "jobs": return k => {                // a bulb in two halves (esc/ROUND7.md, 6.2): 0 to 4 the lower ones, 5 to 9 the upper. Begun, the lower is lit; done, both; what the one asked for lacks blinks
+          const i = k % 5;
+          return !S.mid && (S.did[i] >= (k < 5 ? 1 : this.night[i]) || i === ask && bl);
         };
         case "songs": return i => this.doing === ST_BOX ? S.pick === i && bl : S.song === i + 1;
         case "back": return i => i < S.back;
@@ -382,7 +381,7 @@
         const p = L.runs[r.name] || r, on = r.on && this.lamps(r.name);
         if (on) {
           const f = lit[r.name] = new Uint8Array(3 * r.n);
-          for (let i = 0; i < r.n; i++) { const v = on(i); f.set((v === "half" ? r.half : v ? r.on : r.off).subarray(3 * i, 3 * i + 3), 3 * i); }
+          for (let i = 0; i < r.n; i++) f.set((on(i) ? r.on : r.off).subarray(3 * i, 3 * i + 3), 3 * i);
           if ((r.name === "levers" || r.name === "dest") && lev < 0.6 && lev % 0.2 < 0.1) f.fill(255, 3 * this.lever, 3 * this.lever + 3);      // the one just struck
           continue;
         }
