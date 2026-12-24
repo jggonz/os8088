@@ -1019,12 +1019,14 @@ def P(name, x=0, y=2, **k):
     return dict(op="sprite", name=name, x=x, y=y, **k)
 
 
-SCORE = [mid("{SCORE}", 0, 3, "5x7")]
-RULE = [dict(op="box", x=2, y=8, w=60, h=1, level=1)]
+# THE FRAME of a page with a score (FLIPPER-SPEC 107), every table's: ffdmd.py has its rows
+Y0, YR, YA, YB, YC = ffdmd.Y_SCORE, ffdmd.Y_RULE, ffdmd.Y_A, ffdmd.Y_B, ffdmd.Y_CLOCK
+SCORE = [mid("{SCORE}", Y0, 3, "5x7")]
+RULE = [dict(op="box", x=2, y=YR, w=60, h=1, level=1)]
 TOP = SCORE + RULE
 
 
-def bar(y, value, most, level=3, h=2, **k):
+def bar(y, value, most, level=3, h=1, **k):
     return dict(op="bar", x=2, y=y, w=60, h=h, value=value, max=most, level=level, ground=1, **k)
 
 
@@ -1057,11 +1059,11 @@ page("open2", "the opening", ANY, "the second of the turns", "LAUNCH (the clip)"
      [P("owl", 0, 0), T("SHE HAS", 32, 2), T("FIVE", 32, 9), T("JOBS", 32, 16)])
 page("open3", "the opening", ANY, "the third", "LAUNCH (the clip)", three("dial12", "THEN", "STRIKE", "MIDNIGHT", x=24, lv=(2, 3, 3)))
 page("hold", "waiting", LOW, "SERVE: the ball lies on the shaft (on a first ball, the fourth of the turns)", "LAUNCH (the clip)",
-     TOP + [mid("HOLD + RELEASE", 10), mid("BALL {BALL} OF 3", 16, 2), bar(22, "PULL", 60)],
+     TOP + [mid("HOLD + RELEASE", YA), mid("BALL {BALL} OF 3", YB, 2), bar(YC, "PULL", 60)],
      "PULL is how far the shaft is wound, 0 to 60.", SCORE="188,400", BALL=2, PULL=22)
 # the standing pages
 page("stand", "the night's work", LOW, "play, and nothing to say: the lower display's own", "a message, or MIDNIGHT",
-     SCORE + [mid("{JOB}", 9), T("BALL {BALL}", 0, 16, 2), T("{DID}/{NEED}", 28, 16), T("{HOUR}:00", None, 16, 2, align="right"), bar(22, "WORK", 60)],
+     SCORE + [mid("{JOB}", 10), T("BALL {BALL}", 0, YB, 2), T("{DID}/{NEED}", 28, YB), T("{HOUR}:00", None, YB, 2, align="right"), bar(YC, "WORK", 60)],
      "Score, ball, job, how much of it is done, the hour; the bar is the whole night's work, WORK of 60.",
      SCORE="268,150", JOB="CATCH THE MICE", BALL=2, DID=1, NEED=3, HOUR=9, WORK=32)
 for _i, (_p, _a, _b, _all) in enumerate(JOBS):
@@ -1093,7 +1095,7 @@ for _i, (_a, _b, _all) in enumerate(SONGS):
          "`lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view "
          "stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too." if _i == 0 else "")
 page("playing", "the music box", ANY, "SONG(i), for its 30 s: it takes turns with `stand`, 3 s and 3 s", "SONGEND",
-     TOP + [mid("{SONG}", 10), T("ALL X2", 0, 16, 2), T("{SECS}", None, 16, 3, align="right"), bar(22, "SECS", 30)],
+     TOP + [mid("{SONG}", YA), T("ALL X2", 0, YB, 2), T("{SECS}", None, YB, 3, align="right"), bar(YC, "SECS", 30)],
      SCORE="301,900", SONG="MOUNTAIN KING", SECS=21)
 # the rail
 for _i in range(3):
@@ -1121,8 +1123,8 @@ page("mice", "the mice", ANY, "MICE: they are up again", "1.5 s", three("mouse",
 page("mstart", "midnight", ANY, "as the `midnight` clip ends", "2 s", [mid("MIDNIGHT!", 1, 3, "5x7"), mid("HIT THE LIGHTS", 11), mid("12 IN {SECS} SECS", 18, 2)],
      "What gives a stroke is lit, and nothing else is (../ROUND7.md).", SECS=45)
 page("strike", "midnight", ANY, "from then: the objective. Every STROKE(n) lights a cell", "RUNS or MISSED",
-     TOP + [T("HIT ANY LIGHT", 0, 10, 3, blink="on"), T("HIT ANY LIGHT", 0, 10, 2, blink="off"), T("{SECS}", None, 10, 3, align="right"),
-            bar(16, "STROKES", 12, h=4, seg=[4, 1]), bar(22, "TIME", 60, 2)],
+     TOP + [T("HIT ANY LIGHT", 0, YA, 3, blink="on"), T("HIT ANY LIGHT", 0, YA, 2, blink="off"), T("{SECS}", None, YA, 3, align="right"),
+            bar(YB, "STROKES", 12, h=4, seg=[4, 1]), bar(YC, "TIME", 60, 2)],
      "Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.",
      SCORE="702,900", SECS=27, STROKES=7, TIME=36)
 page("up", "midnight", ANY, "RUNS, as the `runs` clip ends", "3 s", [mid("THE TOWER RUNS", 1), mid("100,000", 8, 3, "5x7", blink="on"),
@@ -1132,13 +1134,13 @@ page("again", "midnight", ANY, "MISSED, as the `missed` clip ends", "2.5 s", thr
 page("caught", "the catch", LOW, "CAUGHT(save): the half second before SPRING", "SPRING, and 1 s", three("cup", "CAUGHT!", "UP YOU GO"))
 page("turnback", "the catch", LOW, "CAUGHT(back): 0.9 s in the catch before TURNBACK", "TURNBACK (the clip)", three("watch", "TIME", "TURNS", "BACK", x=24, lv=(3, 3, 3)))
 page("forward", "the catch", ANY, "FORWARD: time runs on again", "1.5 s", three("watch", "ON AGAIN", "{BACK} LEFT", x=24, lv=(3, 2)), BACK=1)
-page("saved", "the catch", LOW, "SAVED: lost down the middle with the save on", "2.5 s, then `hold`", TOP + [mid("BALL SAVED", 10, blink="on"), mid("HOLD + RELEASE", 16, 2)], SCORE="14,900")
+page("saved", "the catch", LOW, "SAVED: lost down the middle with the save on", "2.5 s, then `hold`", TOP + [mid("BALL SAVED", YA, blink="on"), mid("HOLD + RELEASE", YB, 2)], SCORE="14,900")
 page("warn", "a ball ends", ANY, "TILTWARN", "1.5 s", three("spring", "STEADY!", "ONE MORE", "TILTS IT"))
 page("tilted", "a ball ends", ANY, "TILT, as the `tilt` clip ends", "SERVE or GAMEOVER", [mid("TILT", 2, 3, "5x7"), mid("SPRING IS LOOSE", 12),
      mid("BALL {BALL} IS LOST", 18, 2)], BALL=2)
 # the end
 page("over", "the end", LOW, "GAMEOVER, as its clip ends", "a key, 4 s, then `high` by turns",
-     [mid("{SCORE}", 1, 3, "5x7")] + [dict(op="box", x=2, y=9, w=60, h=1, level=1), mid("GAME OVER", 11), mid("NIGHT {NIGHT}, {HOUR}:00", 18, 2)],
+     TOP + [mid("GAME OVER", YA), mid("NIGHT {NIGHT}, {HOUR}:00", YB, 2)],
      "Where the tower was left.", SCORE="318,150", NIGHT=2, HOUR=9)
 page("high", "the end", LOW, "GAMEOVER, by turns with `over`", "a key", three("owlet", "BEST NIGHT", "{HIGH}", lv=(2, 3)), HIGH="880,880")
 page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
@@ -1174,7 +1176,7 @@ def page_dots(p, lit=True, **now):
             t = e["s"].format(**v)
             pitch, wide = (4, 3) if e["font"] == "3x5" else (6, 5)
             w = pitch * (len(t) - 1) + wide
-            x = {None: e["x"], "right": 63 - w, "center": (W - w) // 8 * 4}[e.get("align")]
+            x = {None: e["x"], "right": 63 - w, "center": ffdmd.middle(len(t), pitch)}[e.get("align")]
             assert x >= 0 and x + w <= W, (p["name"], t)
             (small if pitch == 4 else medium)(c, t, x, e["y"], lv)
         elif op == "box":
@@ -1195,6 +1197,24 @@ def page_dots(p, lit=True, **now):
         else:
             raise ValueError(op)
     return c
+
+
+def balance():
+    """A picture with words beside it that stands plainly to the left goes over by whole canvas bytes, all of it, to
+    where its two sides are nearest to even (FLIPPER-SPEC 107); less than four dots better, and it stays."""
+    for p in PAGES:
+        pic, *words = p["elements"]
+        if pic["op"] != "sprite" or not words or any(e["op"] != "text" or e.get("align") for e in words):
+            continue
+        xs = np.nonzero(np.array(page_dots(p)).any(axis=0))[0]
+        left, right = int(xs[0]), W - 1 - int(xs[-1])
+        by = min(range(0, right + 1, 4), key=lambda d: abs(left + d - (right - d)))
+        if abs(left - right) - abs(left + by - (right - by)) >= 4:
+            for e in p["elements"]:
+                e["x"] += by
+
+
+balance()
 
 
 def check_pages(data):
@@ -1292,6 +1312,11 @@ def write_pages(lid_last):
     song[0] = lid_last[0]
     song[15:24, 40:48] = lid_last[15:24, 40:48]
     assert (song == lid_last).all(), "`lid` does not end on the song's page"
+    # while a song is chosen the view shows rows 0 to 11 of these alone (../ROUND7.md, 7): what is to be read is there
+    for p in PAGES:
+        said = [e for e in p["elements"] if e["op"] == "text"]
+        if p["name"] in ("song1", "song2", "song3", "awake", "begun"):
+            assert all(e["y"] + 5 <= 12 for e in (said if p["name"][:4] == "song" else said[:2])), "%s is cut at row 11" % p["name"]
     page_sheet().save(os.path.join(HERE, "escenes.png"))
     page_sheet(True).save(os.path.join(HERE, "mono-escenes.png"))
     for name, fr in page_movies().items():

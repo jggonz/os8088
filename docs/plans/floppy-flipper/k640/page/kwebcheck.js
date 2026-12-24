@@ -175,6 +175,8 @@ json.dump(out,open(${JSON.stringify(f)},"w"))`);
     ok(r[0] && r[1] === "parity" && r[2] === "parityp", "tilt: " + r.join(", ")); await shot("parity"); await shot("parity-whole", 1);
     r = await p.evaluate(() => { const g = k640.game; go(25, () => g.page === "clip parity"); go(1); return g.page; });
     ok(r === "clip parity", "and its clip once the ball is held: " + r);
+    r = await p.evaluate(() => { k640.start(true); const g = k640.game; go(.1); g.S.ball = 2; go(4, () => g.S.state === 2); go(.7); return g.page; });
+    ok(r === "clip signal", "a later ball's launch: " + r);
     // HLT: put the captive ball at the top of its flight and let the model say so
     r = await p.evaluate(() => {
       fresh(3); const g = k640.game, S = g.S; go(9, () => S.state === 0 && S.y > 60000);

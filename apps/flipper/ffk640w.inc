@@ -370,7 +370,8 @@ ffkw_say:
     rep movsw
     inc byte [ffkw_nq]
 .set:
-    mov di, ffkw_m
+    mov byte [ffkw_up], 0       ; (what was up was another: this one's time begins
+    mov di, ffkw_m              ; with the image after the first that shows it)
 .put:
     mov si, ffkw_n
     mov cx, FFKW_SIZE / 2
@@ -404,11 +405,9 @@ ffkw_pageq:
     mov bx, ffk_rem + 2
     call ffk_real
     FSW_BLINK ffkw_blt          ; CX = the steps since the last image's
-    ; the message that is up has so much less left
+    ; the message that was up has so much less left
     cmp byte [ffkw_up], 0
     je .m1
-    cmp byte [ffe_clip], 0FFh
-    jne .m1
     sub [ffkw_m + FFKW_LEFT], cx
     jg .m1
     push cx
@@ -461,6 +460,12 @@ ffkw_pageq:
 .now:
     call ffkw_page              ; -> AL
 .have:
+    mov ah, [ffe_clip]          ; (behind a clip it is not up, and its time does not
+    and ah, [ffe_clipq]         ; run: from the image after the clip's last. One that is
+    inc ah                      ; asked for and not begun is one: a long image of the VGA)
+    jz .up
+    mov byte [ffkw_up], 0
+.up:
     mov [ffkw_pg], al
     mov ah, 6
     stc

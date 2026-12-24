@@ -28230,13 +28230,26 @@ SOAK += (
           "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
-          (("vga", 275),))
+          (("vga", 555),))
     + _ff("esc-props", ("ffsp.py", "--seed", "3", "--miss", ".05", "--images", "1500", "--glass", "5"), _FF_ESC_TEST,
           "ESCAPEMENT's props, lamps, looks and runs in a replayed game: what "
           "each shows against what the model's state says it should, every "
           "image, and the glass against that, every colour on the VGA "
           "(FLIPPER-SPEC 114.6). Red with --break hour",
           (("vga", 150), ("cga", 110), ("herc", 110)))
+    + _ff("esc-plunger", ("ffs6.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's plunger: five pulls, a tap to one held past its "
+          "whole - in every image the pose, the ball that rides on it, the "
+          "view that stands for the jump, and the glass (FLIPPER-SPEC 114.8)",
+          (("vga", 60), ("cga", 45), ("herc", 40)))
+    + _ff("esc-march", ("ffs7.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's wheels go by Mountain King's beat: the song played "
+          "through, every image's frame of five runs against the bars "
+          "reckoned from its source; under a sting, and after (FLIPPER-SPEC "
+          "114.9)", (("vga", 75),))
+    + _ff("esc-march-silent", ("ffs7.py", "--silent"), _FF_ESC_TEST,
+          "...and with the music off, by the song's own seconds",
+          (("vga", 75),))
     + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
            "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
            "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "
@@ -28347,6 +28360,12 @@ SOAK += (
           "Reload tables, so no sum is asked: the launch ends in \"Table "
           "damaged\" with nothing held (FLIPPER-SPEC 117.4)",
           (("vga", 105), ("cga", 80), ("herc", 95)), needs=("unicorn",))
+    + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
+           "Is every line that says it is in the middle there by its dots, on "
+           "every flipper table, and has a page with a score the one frame "
+           "(FLIPPER-SPEC 107)? Red with ffdmd.py's middle() going by fours "
+           "again. Host only",
+           needs=("numpy", "pil"))]
     + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
            "Do the traces' and the staged scripts between them meet every "
            "event, award and state of both flipper tables, and every condition "
@@ -28389,13 +28408,20 @@ SOAK += (
           (("vga", 47), ("cga", 52), ("herc", 58)))
     + _ff("displays", ("ffe9.py",), _FF_TEST,
           "Do both displays show what the game wants, image by image "
-          "(FLIPPER-SPEC 55)? KNOWN RED on the Hercules at 2026-12-23 "
-          "(rows wait while the view travels: FLIPPER-SPEC 63); the CGA and "
-          "the VGA hold",
+          "(FLIPPER-SPEC 55)? Red on the Hercules until 105.5: nothing of the "
+          "display in view was written while the view travelled",
           (("vga", 141), ("cga", 100), ("herc", 101)))
+    + _ff("lines-arrive", ("ffe9.py", "--half"), _FF_TEST,
+          "Does a line of words ever come into view half made (FLIPPER-SPEC "
+          "105.5)? A pause ends as the view sets off for the other display, twenty "
+          "times, with time for a row, a few or a line of it on the way. Red where "
+          "fd_write2 begins a line that it has not the time to finish. And is a "
+          "row that was owed as the view left it right when it is back (105.7)?",
+          (("cga", 60), ("herc", 60)))
     + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
           "A ball on the floor is drawn under the ramp's rails and a ball on "
-          "the ramp is whole (FLIPPER-SPEC 60)",
+          "the ramp is whole (FLIPPER-SPEC 60); and one that moves six addresses "
+          "is whole where its old box and its new meet (105.4)",
           (("vga", 48), ("cga", 37), ("herc", 43)))
     + _ff("attract", ("ffe10.py",), _FF_SHIPPED,
           "Attract mode against sim/ATTRACT.md, image by image: the pan, the "
@@ -28416,6 +28442,22 @@ SOAK += (
           "640K played with real keys, every finished frame against the "
           "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
           (("vga", 55), ("cga", 38), ("herc", 50)))
+    + _ff("k640-door", ("ffk2.py", "--door"), _FF_K640_SHIPPED,
+          "A disk read with the drive's door shut, then open: every image of "
+          "the read and of four seconds after, the view still, gone and back "
+          "(FLIPPER-SPEC 106). 201 of 299 were wrong on the VGA. Red: the "
+          "disk's picture cut at x 44 again (k640/kprops.py disk())",
+          (("vga", 60), ("cga", 50), ("herc", 45)))
+    + _ff("k640-chips", ("ffk2.py", "--chips"), _FF_K640_SHIPPED,
+          "The 24 chips of 640K's memory knocked out one an image and all "
+          "back, each image against the picture",
+          (("vga", 25), ("cga", 20), ("herc", 20)))
+    + _ff("k640-captive", ("ffk2.py", "--captive"), _FF_K640_SHIPPED,
+          "640K's captive ball sent up its shaft at fifteen speeds, every frame "
+          "against the picture: do its steps light beside it and leave no "
+          "row of it behind (FLIPPER-SPEC 81)? Red: kart.py's OPX 263, whose "
+          "lamps' boxes begin a byte into the ball's",
+          (("vga", 46), ("cga", 27), ("herc", 35)))
     + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
           "one its page has (FLIPPER-SPEC 82)? And in SCREEN SAVER, off the "
@@ -28429,6 +28471,11 @@ SOAK += (
           "for frame, the glass is what the module holds, and a pause and "
           "help's refusal come over a page and go (FLIPPER-SPEC 86, 87)",
           (("vga", 125), ("cga", 90), ("herc", 95)), needs=("node",))
+    + _ff("k640-corner", ("ffk2.py", "--corner"), _FF_K640,
+          "A display's rows that change while the bug lies over them are the "
+          "display's when it has gone on (FLIPPER-SPEC 105.8): the VGA puts back "
+          "the ground it kept. Red without ffv_lstale",
+          (("vga", 60),))
     + _ff("k640-sound", ("ffk2.py", "--sound"), _FF_K640,
           "The same game: at every frame the effect, the sting, the song, the "
           "sound card's fitting and HLT's stuck note the engine asks for are "
@@ -28494,6 +28541,12 @@ SOAK += (
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
           "One in 5,000 was waited out: the view changed alone, a refresh early",
           (("vga", 20),))
+    + _ff("reload-tight", ("ffe15.py", "--only", "tight"), _FF_BOTH,
+          "\"Reload tables\" with memory for a launch and for nothing else "
+          "(FLIPPER-SPEC 85.6): a launch 20KB and 3KB to spare takes back what "
+          "the button keeps, the engine and the module slide, it plays; the "
+          "window comes back or waits for the game's disk",
+          (("vga", 190), ("cga", 120), ("herc", 120)))
     + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
           "\"Reload tables\": the game's disk changed for one with no "
           "FLIPPER.O88, which is listed, played twice, changed for another and "

@@ -27,8 +27,11 @@ ff_krec:
 ; ff_pseg - op_seg, of a kept part too
 ff_pseg:
     call ff_krec
+    cmp al, FF_PENG             ; (the engine's row is before them, and is not kept)
+    je .op
     cmp word [bx + FFKR_SEG], 0
     jne .k
+.op:
     jmp op_seg
 .k:
     mov ax, [bx + FFKR_SEG]
@@ -48,11 +51,7 @@ ff_fetch:
 .op:
     jmp op_fetch
 .kept:
-    call op_row                 ; SI = its row
-    mov ax, [si + OP_R_LEN]
-    add ax, 15
-    mov cl, 4
-    shr ax, cl                  ; AX = its paragraphs
+    call ff_parts
     cmp bx, ff_krow
     je .video
     push bx
@@ -104,6 +103,72 @@ ff_fetch:
     pop bp
     ret
 
+; ff_kshed - WHAT IS KEPT IS THE LAUNCH'S TO TAKE BACK, as the window's part is: a claim
+; was refused, the module stands unpacked at the kept claim's front (or in one of its
+; own), and the streams behind it are given up, the module's first, for it is the bigger
+; and the window comes back without it, then the window's. What is given up is read again
+; off the game's disk when it is wanted. CF = 1: there was nothing left. Keeps AX
+ff_kshed:
+    cmp word [ff_kc], 1
+    jb .r
+    push ax
+    cmp word [ff_krow + FFKR_SEG], 0
+    je .all
+    xor ax, ax
+    cmp [ff_krow + FFKR_ROW], ax
+    je .shell
+    mov [ff_krow + FFKR_ROW], ax
+    mov ax, [ff_krow + 8 + FFKR_OFF]
+    add ax, [ff_krow + 8 + FFKR_LEN]
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    jmp short .cut
+.shell:
+    cmp [ff_krow + 8 + FFKR_ROW], ax
+    stc
+    je .out
+    mov [ff_krow + 8 + FFKR_ROW], ax
+.cut:                           ; AX = the kept paragraphs left
+    mov [ff_kpar], ax
+    push ax
+    mov al, [ff_vcard]
+    add al, FF_PVIDEO
+    call ff_parts
+    pop dx
+    add ax, dx
+    mov dx, [ff_kc]
+    mov bl, MEMP_REGROW
+    call OSAPI_MEM_P            ; (a shrink: where it is)
+    clc
+.out:
+    pop ax
+.r:
+    ret
+.all:
+    call ff_kfreed
+    clc
+    jmp short .out
+; ff_kfreed - the kept claim given back, and nothing kept
+ff_kfreed:
+    xor dx, dx
+    mov [ff_krow + FFKR_ROW], dx
+    mov [ff_krow + 8 + FFKR_ROW], dx
+    mov [ff_kpar], dx
+    xchg dx, [ff_kc]
+ff_kgone:
+    call OSAPI_MEM_FREE
+    ret
+
+; ff_parts - AL = a part: AX = its paragraphs, unpacked, SI = its row. Clobbers CL
+ff_parts:
+    call op_row
+    mov ax, [si + OP_R_LEN]
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    ret
+
 ; ff_kcopy - the kept bytes from segment AX to DX, 0 up. Keeps AX, BX, DX, SI
 ff_kcopy:
     push si
@@ -135,10 +200,10 @@ ff_drop:
     jmp op_drop
 .kept:
     cmp bx, ff_krow
-    je .video
-    call OSAPI_MEM_FREE
-    ret
+    jne ff_kgone
 .video:
+    cmp word [ff_kpar], 0       ; (nothing kept behind it any more: ff_kshed)
+    je ff_kfreed
     mov ax, [ff_kcs]
     call ff_kcopy               ; (DX = the claim)
     mov dx, ax
@@ -236,6 +301,10 @@ ff_keep:
     call ff_engine
     jc .r
     call ff_dropvid
+    cmp word [ff_kc], 0         ; (the window's alone may be kept: ff_kshed)
+    je .new
+    call ff_kfreed
+.new:
     mov ax, FF_KEEPKB * 64
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
@@ -244,14 +313,14 @@ ff_keep:
     mov [ff_kcs], dx
     xor ax, ax
     mov [ff_kpos], ax
+    mov ax, FF_PSHELL | (FF_PSHELL << 8) ; (the window's first: the module's behind it is
+    call ff_kin                 ; what a launch may cut off - ff_kshed)
+    jc .bad
     mov al, [ff_sh + FFSB_CARD]
     cmp al, FFK_HERC
     ja .bad
     add al, FF_PVIDEO
     mov ah, al
-    call ff_kin
-    jc .bad
-    mov ax, FF_PSHELL | (FF_PSHELL << 8)
     call ff_kin
     jc .bad
     mov ax, [ff_kpos]
@@ -272,25 +341,30 @@ ff_keep:
 .r:
     ret
 .bad:
-    xor dx, dx
-    xchg dx, [ff_kc]
-    call OSAPI_MEM_FREE
+    call ff_kfreed
     stc
     ret
 
 ; ff_kchk - AL = a kept part: CF = 1, it does not unpack to what the build added up
 ff_kchk:
+    call ff_krec                ; (the window's part that is running may be a kept one
+    push bx                     ; too: this is another)
+    push word [bx + FFKR_SEG]
+    mov word [bx + FFKR_SEG], 0
     push ax
     call ff_fetch
     pop ax
-    jc .r
+    jc .out
     push ax
     call ff_psum
     pop ax
     pushf
     call ff_drop
     popf
-.r:
+.out:
+    pop ax
+    pop bx
+    mov [bx + FFKR_SEG], ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -461,7 +535,7 @@ ff_ishome:
     mov bx, ff_osize
     call ff_szeq
     jne .no
-    cmp word [ff_kc], 0         ; once a press was made, by its settings too: a
+    cmp byte [ff_moved], 0      ; once a press was made, by its settings too: a
     je .r                       ; copy of the game's disk has its own
     cmp byte [ff_shon], 0       ; (no buffer to read them into: not now)
     je .no
@@ -585,49 +659,63 @@ ff_reload:
     cmp byte [ff_fixed], 0
     jne .list
     mov byte [ff_moved], 1
-    cmp word [ff_kc], 0
+    cmp byte [ff_krow + FFKR_ROW], 0
     jne .list
+    ; NOT KEPT YET (or given up to a launch): the parts are read off the game's own disk, or
+    ; off any with the same FLIPPER.O88 in its root. A DISK'S TABLES ARE LISTED ALL THE SAME
+    ; where they cannot be: no such file on it, or no memory for a launch now. What a
+    ; launch then lacks, Play says (ff_shplay)
     mov word [op_clb], 0        ; (another disk's clusters may be another size)
-    or al, al                   ; THE FIRST: the parts are read, off the game's own disk
-    jnz .other                  ; or off any with the same FLIPPER.O88 in its root
+    push ax
+    call ff_pick
+    jc .cannot
+    call ff_shtid               ; (what the listed table takes, where that is known: its
+    cmp al, [ff_needt]          ; disk may have gone)
+    jne .fits
+    call ff_memory
+    jb .cannot
+.fits:
+    pop ax
+    or al, al
+    jnz .other
+    push ax
+    cmp byte [ff_sh + FFSB_AWAY], 0 ; (another disk's is listed: it is not on this one)
+    jne .own
     call ff_shselrec
     jc .own
     call ff_there1              ; (a disk may look like the game's by that file, and the
-    jc .other                   ; table that is listed not be on it)
+    jnc .own                    ; table that is listed not be on it)
+    pop ax
+.other:                         ; the disk was changed BEFORE the press: that is the
+    xor dx, dx                  ; second press too
+    call ff_stand0
+    jc .none
+    call ff_pkg
+    jc .away
+    call ff_keep
+.away:
+    mov byte [ff_err], FFERR_NONE ; (ff_engine's)
+    mov al, 0FFh
+    jmp short .list
 .own:
+    pop ax
     call ff_keep
     mov ah, FFSM_PART
     jc .say
+    call ff_cfghome             ; (it may be back from another's tables, with a score)
     mov ah, FFSM_CHANGE
 .say:
     mov [ff_sh + FFSB_MSG], ah
     ret
-.other:                         ; the disk was changed BEFORE the press: that is the
-    xor dx, dx                  ; second press too
-    call ff_stand0
-    jc .game
-    mov si, op_name
-    call ff_dfind
-    jc .game
-    mov bx, ff_osize
-    call ff_szeq
-    jne .game
-    call ff_keep
-    mov byte [ff_err], FFERR_NONE ; (ff_engine's: the sentence says it)
-    mov al, 0FFh
-    jnc .list
-.game:
-    mov ah, FFSM_GAME
-    jmp short .say
 .none:
-    cmp word [ff_kc], 0
-    mov ah, FFSM_GAME
-    je .say
     mov word [ff_sh + FFSB_NTAB], 0
     mov word [ff_sh + FFSB_PICH], 0
     mov byte [ff_sh + FFSB_AWAY], 1
     mov ah, FFSM_NODISK
     jmp short .say
+.cannot:
+    mov byte [ff_err], FFERR_NONE
+    pop ax
 .list:                          ; ...AND EVERY OTHER: its tables
     neg al
     mov [ff_sh + FFSB_AWAY], al
@@ -642,18 +730,36 @@ ff_reload:
     mov byte [ff_pre], FFPR_PIC
     jmp ff_kept
 
+; ff_cfghome - what waits to be written, if the game's disk is in, whosever tables are
+; listed
+ff_cfghome:
+    mov al, [ff_sh + FFSB_AWAY]
+    push ax
+    mov byte [ff_sh + FFSB_AWAY], 0
+    call ff_cfgflush
+    pop ax
+    mov [ff_sh + FFSB_AWAY], al
+    ret
+
+; ff_pkg - in the folder we stand in: CF = 0, a FLIPPER.O88 of the game's size
+ff_pkg:
+    mov si, op_name
+    call ff_dfind
+    jc .r
+    mov bx, ff_osize
+    call ff_szeq
+    je .r
+    stc
+.r:
+    ret
+
 ; ff_onclose - WC_ONCLOSE: scores that have nowhere to go hold the window once
 ff_onclose:
     test byte [ff_cfgdirty], 2
     jz .ok
     push es
     push si
-    mov al, [ff_sh + FFSB_AWAY]
-    push ax
-    mov byte [ff_sh + FFSB_AWAY], 0
-    call ff_cfgflush            ; (their disk may be back)
-    pop ax
-    mov [ff_sh + FFSB_AWAY], al
+    call ff_cfghome             ; (their disk may be back)
     cmp byte [ff_cfgdirty], 0
     je .go
     xor byte [ff_asked], 1

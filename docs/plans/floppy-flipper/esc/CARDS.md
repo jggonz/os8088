@@ -66,9 +66,9 @@ Fifty props, 56 sprites of the 104. The first pose is the plate, exactly; it is 
 ![the CGA's poses](out/props/CONTACT-cga.png)
 ![the Hercules's poses](out/props/CONTACT-herc.png)
 
-**Where they fit.** CGA: 38,280 bytes, a claim of its own. Hercules: 34,192 behind the ball's blur frames (room
-34,512, if this ball's frames are Event Horizon's size) and 27,840, the four flippers AND `great`, behind the regions
-grid (room 51,681). So `great` must be the fifth sprite and go where a flipper goes, or it is the first to stand still.
+**Where they fit.** CGA: 38,920 bytes, a claim of its own. Hercules: 33,616 behind the ball's blur frames (room
+34,512, if this ball's frames are Event Horizon's size) and 29,376, the four flippers, `great` AND `plunger`, behind the regions
+grid (room 51,681). So `great` and `plunger` must follow the flippers and go where a flipper goes, or `great` is the first to stand still.
 Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the same picture once.
 
 <!-- table: eprops.py writes it -->
@@ -91,7 +91,7 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `latch` | LATCHED UNLATCHED | open shut | 0, 465: 40 x 43 | 560 | 896 | when the mice are all caught, and 6 to 15 s later |
 | `bowl` | the catch: armed; EV SPRING | set gone up | 8, 588: 28 x 46 | 798 | 1260 | when it is armed, and when it throws |
 | `watch` | the catch's watch | up left down right dead | 44, 586: 32 x 22 | 660 | 1440 | a pose 0.08 s while a ball is held and time runs back |
-| `plunger` | the charge, in thirds | k0 k1 k2 | 296, 603: 20 x 37 | 384 | 576 | a launch |
+| `plunger` | the charge: k0 none, k1 to k6 its sixths, begun | k0 k1 k2 k3 k4 k5 k6 up | 296, 603: 20 x 37 | 1024 | 1536 | a line or two at a time while a key is held |
 | `vane` | EV VANE | a b blur | 176, 175: 20 x 17 | 240 | 420 | 0.8 s when a ball goes by |
 | `spin` | EV SPIN | flat edge half | 32, 278: 12 x 17 | 144 | 216 | 0.6 s when a ball goes by |
 | `owl` | what is asked for: 0 up, 1 across, 2 down; EV HOOT | you shut half up across down | 272, 243: 48 x 33 | 840 | 1440 | when she asks for another; a blink every 4 s |
@@ -124,7 +124,7 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `job4` | job 4 is done; half, it is begun; blinking, it is the one asked for | off on half | 188, 525: 24 x 17 | 168 | 288 | now and then |
 | `keyl` | keys 0 to 2: want winding; EV KEY | off on | 28, 352: 12 x 12, at 3 places | 72 | 216 | now and then |
 | `keyr` | keys 3 to 5 | off on | 292, 397: 12 x 9, at 3 places | 180 | 144 | now and then |
-| **all 56 sprites** | | | | **38280** | **62032** | |
+| **all 56 sprites** | | | | **38920** | **62992** | |
 <!-- end of the table -->
 
 - **`trapbox` is two things in one box**: the trapdoor in the rail and, 30 lines under it, the mouth in the music box's lid. They open and shut

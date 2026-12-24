@@ -7,17 +7,17 @@
 (function (root) {
   "use strict";
   const FONT = /*FONT*/null, W = 64, COLS = 16, BIG = 10;
-  const {commas} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
+  const {commas, middle, FRAME} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
   const TICKS = 16, PACE = 12, LAST = 26;          // the count: ticks at most, a second, and the one its page goes at
   const WAIT = 1.5, PATIENCE = 30 * IMAGE | 15, FIRST = 12, AGAIN = 4;       // seconds GAME OVER stands; images: until nobody is there, a held key's first step on and the next
 
-  // ---- the display's lines: a character is six dots of the big letters, four of the small --------------------------------------
-  const big = (d, s) => { for (let i = 0; i < BIG; i++) (FONT.big[s[i]] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 6; x++) d[y * W + i * 6 + x] = r >> 4 - x & 1 && x < 5 ? 3 : 0; }); };
-  const small = (d, s, y, v) => { for (let i = 0; i < COLS; i++) (FONT.small[s[i]] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) d[(y + j) * W + i * 4 + x] = r >> 2 - x & 1 ? v : 0; }); };
-  const page = (d, a, b) => { d.fill(0); d.fill(1, 8 * W + 2, 8 * W + 62); small(d, a, 10, 3); small(d, b, 16, 2); };
+  // ---- the display's lines: a character is six dots of the big letters, four of the small; each in the middle -------------------
+  const big = (d, s) => { const x0 = s.length === BIG ? 4 : middle(s.length, 6); [...s].forEach((c, i) => (FONT.big[c] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 5; x++) if (r >> 4 - x & 1) d[(FRAME.score + y) * W + x0 + i * 6 + x] = 3; })); };
+  const small = (d, s, y, v) => { const x0 = middle(s.length, 4); [...s].forEach((c, i) => (FONT.small[c] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) if (r >> 2 - x & 1) d[(y + j) * W + x0 + i * 4 + x] = v; })); };
+  const page = (d, a, b) => { d.fill(0); d.fill(1, FRAME.rule * W + 2, FRAME.rule * W + 62); small(d, a, FRAME.a, 3); small(d, b, FRAME.b, 2); };
   const right = (s, n, w) => { const f = commas(n).slice(-w); return s.padEnd(w).slice(0, w - f.length) + f; };       // words, and a number that ends at column `w`
   const row = (i, r) => r ? right(i + " " + (r.name || "---"), r.n, COLS) : "";
-  const score = (d, n) => { const s = commas(n).slice(-BIG); big(d, " ".repeat(BIG - s.length >> 1) + s); };
+  const score = (d, n) => big(d, commas(n).slice(-BIG));       // (ten are a dot and a half off, in the game too)
 
   class Board {
     constructor() { this.list = []; this.clear(); }          // `list`: the three, best first, {n, name}
@@ -95,16 +95,16 @@
     draw(d) {
       if (this.on === "count") {
         const c = this.c;
-        page(d, "  BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
+        page(d, "BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
         score(d, c.score - c.left);
       } else if (this.on === "name") {
         const e = this.e;
-        page(d, " ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
-        big(d, "  " + e.name.map((q, i) => (i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q) + " ").join(""));
+        page(d, "ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
+        big(d, e.name.map((q, i) => i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q).join(" "));
       } else return false;
       return true;
     }
-    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), 1, 3); return true; }
+    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), FRAME.top, 3); return true; }
     score(d, n) { score(d, n); }                   // the big line of any page of a table that shows its score there
   }
 

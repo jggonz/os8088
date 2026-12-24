@@ -62,7 +62,7 @@ def art_():
                   pal=np.frombuffer(b(d["pal"]), np.uint8).reshape(256, 3).copy(), low=b(d["low_art"]), over=over, runs=runs,
                   looks={q["id"]: q for q in d["scenes"]},
                   strike=[b(f) for f in next(q for q in d["events"] if q["id"] == "strike")["runs"]["rings"]["frames"]],
-                  path=d["path"], flips={q["key"]: [(p["x"], p["y"], np.frombuffer(b(p["px"]), np.uint8).reshape(p["h"], p["w"]))
+                  path=d["path"], plunger=d["props"][0], flips={q["key"]: [(p["x"], p["y"], np.frombuffer(b(p["px"]), np.uint8).reshape(p["h"], p["w"]))
                                                     for p in q["poses"]] for q in d["flippers"]})
         i = _P["idx"]
         for x, y in DISPLAYS:                      # (the preview's words are painted in the glass: dark dots)
@@ -116,8 +116,8 @@ def card_posed(card, plate, name, k):
 
 
 # ffesca.inc FFZP_*'s order: (the record, which of its places)
-BOXES = [("great", 0), ("pendulum", 0), ("cup0", 0), ("cup1", 0), ("cup2", 0), ("fling0", 0), ("fling1", 0), ("points", 0), ("trapbox", 0),
-         ("trapclaw", 0), ("mouse", 0), ("mouse", 1), ("mouse", 2), ("latch", 0), ("bowl", 0), ("watch", 0), ("plunger", 0), ("vane", 0),
+BOXES = [("plunger", 0), ("great", 0), ("pendulum", 0), ("cup0", 0), ("cup1", 0), ("cup2", 0), ("fling0", 0), ("fling1", 0), ("points", 0), ("trapbox", 0),
+         ("trapclaw", 0), ("mouse", 0), ("mouse", 1), ("mouse", 2), ("latch", 0), ("bowl", 0), ("watch", 0), ("vane", 0),
          ("spin", 0), ("owl", 0), ("cuckoo", 0), ("hour", 0), ("barrel", 0), ("arm0", 0), ("arm1", 0), ("arm2", 0)]
 BOXES += [(n + str(k), 0) for n in ("lever", "dest", "wish", "song", "back") for k in range(3)] + [("job%d" % k, 0) for k in range(5)]
 BOXES += [("keyl", k) for k in range(3)] + [("keyr", k) for k in range(3)]
@@ -145,13 +145,23 @@ def art(card):
 
 
 def sprites(card):
-    """The four flippers: kept in bands on the VGA, whole boxes on the others, and behind them there every
-    prop and lamp of CARDS.md."""
+    """The four flippers: kept in bands on the VGA, whole boxes on the others; the plunger (FLIPPER-SPEC 114.8); and behind it, on
+    those, every other prop and lamp of CARDS.md."""
     if card in _SPR:
         return _SPR[card]
     plate, fl = layers(card)
     box = K.banded if card == "vga" else K.boxed
     out = [dict(box(card, p, plate), drv=("FLIP", i), cls="MUST", name=FLIPS[i]) for i, p in enumerate(fl)]
+    if card == "vga":
+        import numpy as np
+        p = art_()["plunger"]
+        assert p["key"] == BOXES[0][0]
+        pics = []
+        for q in p["poses"]:
+            pics.append(plate.copy())
+            pics[-1][q["y"]:q["y"] + q["h"], q["x"]:q["x"] + q["w"]] = np.frombuffer(base64.b64decode(q["px"]), np.uint8).reshape(q["h"], q["w"])
+        assert (pics[0] == plate).all(), "the plunger at rest is not the plate"
+        out.append(dict(K.boxed(card, pics, plate), drv=("EVENT", 0), cls="MUST", name=p["key"]))
     if card != "vga":
         for rid, k in BOXES:
             r = prop_(rid)
@@ -166,7 +176,7 @@ def sprites(card):
 
 
 def kept_beside(card):
-    """How many sprites' poses lie behind the regions grid (the Hercules: the flippers and `great`)."""
+    """How many sprites' poses lie behind the regions grid (the Hercules: the flippers, the plunger and `great`)."""
     return A["FFZP_GREAT"] + 1 if card == "herc" else 0
 
 
@@ -196,7 +206,7 @@ def card_store(card):
 def change_table(card):
     """(ffk640.change_table, of these)"""
     at, got = 0, []
-    for f in sprites(card):
+    for f in sprites(card)[:NFLIP]:
         got.append({k: [(x, y, w, h, at + src, stride, f["x"], f["y"]) for x, y, w, h, src, stride in v]
                     for k, v in K.changes(card, f).items()})
         at += sum(len(row) // K.PERB[card] for p in K.kept(card, f) for row in p)
@@ -286,6 +296,7 @@ def flip_chunk(card, store):
                          at if card == "vga" else card_store(card)[1][i], rows[r])
         assert f["h"] <= (72 if card == "vga" else 255) and f["w"] < 256       # (ffvga.asm FFV_R80N)
         if "bands" not in f:
+            at += len(f["data"]) * f["w"] * f["h"]
             continue
         at += f["w"] * f["h"]
         for rects in f["bands"]:
@@ -296,6 +307,10 @@ def flip_chunk(card, store):
                 at += (x1 - x0) * (y1 - y0)
             b += e
     assert card != "vga" or at == sum(len(row) // per for f in fl for p in K.kept(card, f) for row in p)
+    dy = art_()["plunger"]["ball_dy"] if card == "vga" else prop_(BOXES[0][0])["ball_dy"][card]
+    assert len(dy) == len(fl[A["FFZP_PLUNGER"]]["data"]) == 8
+    struct.pack_into("<H", b, A["FFJ_PLDY"], len(b))
+    b += bytes(dy)
     b += bytes(len(b) & 1)
     struct.pack_into("<HHHHH", b, 0, NPOSE[card], store, len(fl), 0, max(1, round(F.RATES[card] / 6)))
     struct.pack_into("<H", b, A["FFJ_FLS"], len(b))
@@ -411,6 +426,8 @@ def pal_block():
     groups = [(s, n, END[z], 1) for s, n, z in ARTS] + [(64, 16, 0, 1)]
     groups += [(q["start"], q["n"], END[q["zone"]], len(q["frames"]) if q["kind"] != "lamp" else 1) for q in lamps + cycles + states]
     assert len(groups) == A["FFZ_NG"] and all(n <= 24 and f < 128 for _, n, _, f in groups)
+    assert all(A["FFZV_" + n.upper()] == len(r[n]["frames"]) and CYCLERUNS.index(n) == k for n, k in (("train", 0), ("works", 1), ("barrel", 4), ("clockrim", 6), ("floor", 7))), \
+        "a run that marches (ffescv.inc ffz_mrun) has other frames, or another place"
     for z in ("low", "top"):                       # an end's groups are its bank, every entry once
         own = sorted(e for s, n, end, _ in groups if end == END[z] for e in range(s, s + n))
         assert own == [*range(48, 64), *range(192, 256)], "the end %s does not say what every entry of its bank is" % z

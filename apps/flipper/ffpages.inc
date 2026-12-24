@@ -164,6 +164,10 @@ ffg_cost:
     jne .n1
     mov al, [si]
     mov ah, 125
+    test byte [si + 3], 3       ; (not on whole bytes: half as much again)
+    jz .n0
+    mov ah, 185
+.n0:
     mul ah
     mov bx, ax
     ret
@@ -416,7 +420,8 @@ ffg_draw:
     inc dx
     sub dl, al
     shr dl, 1
-    and dl, 0FCh                ; (centred, to a whole byte)
+    inc dx                      ; (in the middle, on the even dot of two as near:
+    and dl, 0FEh                ; FLIPPER-SPEC 107)
     jmp short .x
 .right:
     sub dl, al

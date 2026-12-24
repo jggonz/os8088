@@ -19,6 +19,20 @@
   const JOBS = ["WIND THE SPRING", "SET THE SIGNALS", "WAKE THE MUSIC", "CATCH THE MICE", "START THE CLOCK"], SONGS = ["GRANDFATHER'S", "MOUNTAIN KING", "GREENSLEEVES"], TUNES = ["clock", "king", "green"];
   const [N_SAVE, N_LATCH, N_BACKS, N_MID] = [5, 6, 8, 10];       // a night's numbers (esim.js)
 
+  /* THE WHEELS MARCH (esc/ROUND7.md, 10; the owner's experiment). While Mountain King plays, every wheel goes on ONE TOOTH A BEAT, and where the
+   * beat falls is the song's: its bars in rows, a pattern at a time (../../../esc/music/emusic.py, king()), two beats each. MARCH is a run's steps
+   * a beat, and the frame it is in on the beat: the one in which its arms jump to the next place, so that they jump ON the beat. null: as
+   * they were. (index.html?gears=still#escapement is the same page as it was, to put beside it.) */
+  const MARCH = /[?&]gears=still\b/.test(root.location ? root.location.search : "") ? null : {train: [5, 3], works: [4, 2], clockrim: [8, 4], floor: [4, 0], barrel: [5, 0]};
+  const ROW = 21845 / 1193182, REST = 40, BARS = [[51, 50, 50, 49], [50, 49, 48, 47, 46], [43, 42, 41, 39, 38, 37], [36, 36, 35, 34, 34, 33, 32], [32, 31, 31, 30, 30, 29, 29, 28],
+    [28, 27, 27, 27, 27, 26, 27, 25, 26], [27, 26, 27, 27, 26, 27, 27, 26, 27]];      // a row's seconds; the rows before the first beat
+  function beats(ord, row) {                       // how many beats of the song are gone (before the first: less than none)
+    let b = 0, r = row - (ord ? 0 : REST), i = 0;
+    for (let p = 0; p < ord; p++) b += BARS[p].length;
+    while (i < BARS[ord].length - 1 && r >= BARS[ord][i]) r -= BARS[ord][i++];
+    return 2 * (b + i + r / BARS[ord][i]);
+  }
+
   // ---- the robot: esc/echecks.py's Clumsy, which flips when the ball is over a flipper and misses one arrival in three --------------
   /* What it misses is a ball that comes fast. One that lies or rolls on a flipper (LIE steps of it) it always strikes, somewhere on
    * the outer half: watched as it rolled off, that was a third of all the balls it lost, and people remarked on it. */
@@ -75,7 +89,7 @@
         for (let q = 0; q < px.length; q++) px[q] = cl[o + (q >> 2)] >> (q & 3) * 2 & 3;
         o += px.length >> 2; g.clips[name] = {name, n, px};
       }
-      for (const p of D.flippers.flat()) p.data = await inflate(p.px);
+      for (const p of [...D.flippers.flat(), ...D.plunger.poses]) p.data = await inflate(p.px);
       for (const k of ["frames", "blur"]) D.ball[k] = await inflate(D.ball[k]);
       g.ballPal = b64(D.ball.pal); g.flare = D.ball.flare.frames.map(b64);
       g.along = []; for (const p in t.piece_first) for (let i = t.piece_first[p], at = 0; i <= t.piece_last[p]; i++) { g.along[i] = at; at += t.segs[i].len; }      // how far up its piece each segment of the rail begins
@@ -138,10 +152,27 @@
     }
     idle(dt, way = 1) {                            // what only turns
       this.now += dt;
-      for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * way;
+      const b = way > 0 && !this.help && MARCH ? this.beat_() : null;
+      for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = b !== null && MARCH[r.name] ? b * MARCH[r.name][0] + MARCH[r.name][1] : (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * way;
+    }
+    hears(w, at) { this.heard = w && {song: w[0], fit: w[1], ord: w[2], row: w[3], at}; }      // the sound says where its song is, and when that is heard
+    /* The beat Mountain King is on, or null: another song, its quiet dress, a sting over it, none. Without a sound to ask, the song's own seconds */
+    beat_() {
+      const S = this.S, h = this.heard, was = this.beaten_;
+      let b = null;
+      if (h !== undefined) {                       // (what is told each eighth row and then not again has stopped)
+        const on = h && h.song === "king" && h.fit === 1, late = on ? (performance.now() - h.at) / 1000 : 9;
+        if (late < 0.4) b = beats(h.ord, Math.min(239.9, Math.max(0, h.row + late / ROW)));
+      } else if (S.song === 2 && !S.mid) {
+        const t = (S.K.SONG_T - S.song_t) / 10;
+        this.sung = Math.abs(this.sung - t) < 0.2 ? this.sung + (this.now - this.sungat) : t; this.sungat = this.now;
+        const r = this.sung / ROW; b = beats(Math.min(6, Math.floor(r / 240)), r % 240);
+      } else this.sung = -9;
+      return this.beaten_ = b !== null && was !== null && was > b && was < b + 0.5 ? was : b;      // (never back by a hair)
     }
     pace(n) {                                      // how fast a run that turns goes now
       if (n === "barrel") return this.S.song || this.doing === ST_BOX || this.since("SPIN") < 0.75 ? 1 : 0;      // the spinner is on the drum's arbor: a ball that goes by turns both
+      if (n === "chain" && this.pull) return this.S.charge < this.S.K.PULL_MAX ? 0.85 : 0;            // the plunger's screw: its thread goes down as fast as the cup, and stands when that does
       return n === "vane" ? Math.max(0.12, 2.5 - 1.4 * this.since("VANE")) : 1;
     }
 
@@ -407,13 +438,19 @@
     stamp(px, o, w, h, x0, y0, add, under) {
       for (let j = 0; j < h; j++) { const y = y0 + j; if (y < 0 || y >= H) continue; for (let i = 0; i < w; i++) { const c = px[o + j * w + i], x = x0 + i; if (c !== 255 && x >= 0 && x < W && !(under && this.covered(x, y))) this.buf[y * W + x] = add + c; } }
     }
+    /* THE PLUNGER (esc/ROUND7.md, 9): how far it is pulled, in lines; and its pose. 0 is at rest, 1 to 6 its sixths, begun; the last is past its rest: let go, the
+     * cup jumps up there, comes back a little under its place, and stands. A short pull jumps less */
+    get pull() { const S = this.S; return S.state === ST_WAIT && S.charge ? Math.ceil(S.charge * 6 / S.K.PULL_MAX) : 0; }
+    get jump() { const S = this.S; return S.state === ST_CARRY && !S.path ? this.since("LAUNCH") / (S.charge * 6 > 2 * S.K.PULL_MAX ? 1 : .5) : 9; }       // seconds since, a short pull's twice as fast
+    plunger() { const t = this.jump; return this.pull || (t < .07 ? this.D.plunger.poses.length - 1 : t < .1 && this.S.charge * 6 > 2 * this.S.K.PULL_MAX ? 1 : 0); }
     render() {
-      const S = this.S, D = this.D, B = D.ball;
+      const S = this.S, D = this.D, B = D.ball, pl = D.plunger.poses[this.plunger()];
       this.buf.set(this.plate);
       this.drawDots(); this.dots.on(this.buf, D.table.displays, 80);
+      this.stamp(pl.data, 0, pl.w, pl.h, pl.x, pl.y, 0);
       S.FL.forEach((F, i) => { const s = D.flippers[i], p = s[Math.round(S.fp[i] * (s.length - 1) / F.swing)]; this.stamp(p.data, 0, p.w, p.h, p.x, p.y, 0, true); });
       if (this.ballSeen()) {
-        const f = this.ball.frame(this.now), x = S.x >> 8, y = line(S.y), k = -1 - f, q = f < 0 && B.bhot[Math.floor(k / 3)];
+        const f = this.ball.frame(this.now), x = S.x >> 8, y = line(S.y) + D.plunger.ball_dy[this.pull], k = -1 - f, q = f < 0 && B.bhot[Math.floor(k / 3)];
         if (f < 0) this.stamp(B.blur, k * 320, 20, 16, x - q[0], y - q[1], 64, this.onFloor()); else this.stamp(B.frames, f * 208, 16, 13, x - 8, y - 6, 64, this.onFloor());
       }
       this.colours();
@@ -430,6 +467,7 @@
       // lid's clip too, which is drawn for those rows. The ball is thrown out at the top of that view and falls into it: the view waits for it, and does not go up to meet it
       if (S.state === ST_BOX) return C.to(T.displays[1][1] + 24 - VIEW);
       if (S.state === ST_PLAY && S.song_t > S.K.SONG_T - 8 && l - C.at < 50) return;
+      if (this.jump < .1) return;                                  // the cup is let go: the view stands till it is at rest, and then goes up
       if (S.state === ST_CARRY || S.state === ST_FREEZE) {
         const box = S.state === ST_FREEZE && st === ST_BOX ? S.fz_t : 0;       // (the table stopped with the ball in the box: that hold is still to come)
         const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer + box);

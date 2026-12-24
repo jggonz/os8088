@@ -85,6 +85,9 @@ ffz_pl:     times FFPL_Q db 0   ; what the VGA's module is told (FFPL_*), and in
 ffz_fr:     times FFZ_NST db 0  ; every card shows by the state: the frames,
 ffz_lm:     times FFZ_NLG db 0  ; the lamps, a bit each,
 ffz_lw:     dw 0                ; and those that are white
+    times FFPL_ZSIZE - FFPL_WHITE - 2 db 0
+ffz_mf:     times FFZ_NCYC db 0 ; the runs in step with the music (FFPL_MF)
+    times FFZ_NCYC % 2 db 0
 %if ffz_fr - ffz_pl != FFPL_FR || ffz_lm - ffz_pl != FFPL_ON || ffz_lw - ffz_pl != FFPL_WHITE
  %error "ffz_pl is not FFPL_*"
 %endif

@@ -34,6 +34,15 @@
 ;                               at a time, by the card's own writer, for the
 ;                               time a frame has to spare. fd_swap changes
 ;                               which is which when the view changes display
+;   [%define FD_TABS <address>] 1,024 bytes on a 256 line for the two tables,
+;                               which are then no part of FD_BSS (nor the 255
+;                               that finding such a line takes)
+;   [%define FD_STEPPED]        THE INCLUDER HAS THE CLIPS' CLOCK: it calls
+;                               fd_next itself, never past a clip's last frame
+;                               ([fd_left]), and draws by fd_textd, fd_smalld
+;                               and fd_bar. Left out: fd_tick and its clock,
+;                               FDP_*, fd_clear, fd_text, fd_setrow, fd_xline,
+;                               [fd_wn], [fd_mode]
 ;   %include "flipper/ffdmd.inc"     BEFORE its first use: fd_tcv and the
 ;                               other storage names are macros
 ; once:              call fd_init
@@ -51,7 +60,8 @@
 ;                                        ; AL = frames decoded, ZF when none
 ;                    mov ax, <budget>    ; FD_ALL: everything; 0: nothing
 ;                    call fd_write       ; dirty spans, top down, to budget
-; and when it likes: fd_clear, fd_text, fd_textd, fd_bar, fd_setrow (the
+; and when it likes: fd_clear, fd_text, fd_textd, fd_bigc and fd_smalld (a
+;                    line in the middle), fd_bar, fd_setrow (the
 ;                    text layer); fd_start, fd_stop (a clip); fd_repaint
 ;                    (the display has scrolled into view: every row dirty).
 ;
@@ -158,13 +168,19 @@ FDF_RAW     equ 1               ; a frame record's flags
 %define fd_rdst  (fd_bss + 816)         ; 24 words: each row on the destination
 %define fd_dbl   (fd_bss + 864)         ; 32 words: a glyph row, widened
 %define fd_dbl4  (fd_bss + 928)         ; ...and 4 bits along
-%define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
-%ifdef FD_TWO
-%define fd_span2 (fd_bss + 992 + 1024 + 255)    ; the other display's spans...
-%define fd_rdst2 (fd_span2 + 48)                ; ...and its rows' addresses
-FD_BSS      equ 992 + 1024 + 255 + 96
+%ifdef FD_TABS
+%define fd_tabs  (FD_TABS - 255)        ; (the includer's 1,024, on a 256 line)
+FD_BSS1     equ 992
 %else
-FD_BSS      equ 992 + 1024 + 255
+%define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
+FD_BSS1     equ 992 + 1024 + 255
+%endif
+%ifdef FD_TWO
+%define fd_span2 (fd_bss + FD_BSS1)             ; the other display's spans...
+%define fd_rdst2 (fd_span2 + 48)                ; ...and its rows' addresses
+FD_BSS      equ FD_BSS1 + 96
+%else
+FD_BSS      equ FD_BSS1
 %endif
 
 ; --- what the caller sets ----------------------------------------------------------
@@ -176,8 +192,12 @@ fd_wvec:    dw fd_ret           ; what fd_write calls a row (the card's row
 ; --- what the caller may read ------------------------------------------------------
 fd_play:    db 0                ; 0 no clip, 1 playing, 2 held on its last frame
 fd_nd:      db 0                ; dirty rows
+%ifndef FD_STEPPED
 fd_mode:    db 0                ; FDM_*
+%endif
+%ifndef FD_STEPPED
 fd_wn:      dw 0                ; rows the last fd_write wrote
+%endif
 fd_rowv:    dw fd_ret           ; the card's row writer, as the mode set it
 fd_dst:     dw 0, 0             ; the display's first byte (fd_point)
 fd_ls:      dw 80               ; from a line of a dot row to its next
@@ -189,12 +209,20 @@ fd_c0:      dw 0                ; the clip's first record
 fd_cn:      dw 0                ; its frames
 fd_left:    dw 0                ; frames not yet shown
 fd_tmask:   dw 0                ; a shade, as a mask
+%ifndef FD_STEPPED
 fd_cfps:    db 0                ; the clip's frames a second
 fd_acc:     db 0                ; the clock: game frames x clip rate, mod
 fd_pflags:  db 0                ; FDP_*
+%endif
 fd_cur:     db 0                ; the row fd_write starts at
 fd_nd0:     db 0                ; dirty rows as its call began
 fd_skip:    db 0                ; the first group a call left waiting (FD_GROUPS)
+%ifdef FD_WHOLE2
+fd_min:     dw 0                ; the least a waiting group of the display shown takes,
+fd_min2:    dw 0                ; ...of the other's, and how many rows waited
+fd_nm2:     db 0                ; when that was looked at
+fd_nm:      db 0
+%endif
 fd_starve:  db 0                ; calls in a row that wrote nothing (FD_GROUPS)
 fd_nof:     db 0                ; the caller's: 1 - this call may not run over
                                 ; its budget, so no group that has waited is
@@ -210,6 +238,10 @@ fd_seg2:    dw 0                ; the other display: its segment (fd_point2)...
 fd_nd2:     db 0                ; ...its dirty rows...
 fd_cur2:    db 0                ; ...and the row fd_write2 starts at
 %endif
+fd_bfrom:   db 0xFF             ; fd_bigc: where its pairs lie
+fd_half:    db 0                ; fd_smalld: the line stands half a cell on
+            db ' '              ; (the character before the first)
+fd_line:    times FD_ROWB db 0  ; a line of characters in its place
 fd_smask:   db 0x00, 0x55, 0xAA, 0xFF
 fd_lm:      db 0xFF, 0x3F, 0x0F, 0x03   ; a bar's first byte, by x and 3
 fd_rm:      db 0xC0, 0xF0, 0xFC, 0xFF   ; ...and its last
@@ -219,6 +251,9 @@ fd_rm:      db 0xC0, 0xF0, 0xFC, 0xFF   ; ...and its last
 ; fd_init - both layers black, nothing dirty, no clip, the text layer shown.
 ; Clobbers AX, BX, CX, DX, DI
 ; =============================================================================
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 fd_init:
     push es
     push ds
@@ -264,6 +299,9 @@ fd_init:
     pop es
 %ifdef FD_TWO
     jmp fd_repaint2             ; (the other display holds nothing of ours yet)
+%endif
+%ifmacro FFV_STAY 0
+    FFV_STAY
 %endif
 fd_ret:
     ret
@@ -445,6 +483,10 @@ fd_swap:
     mov [fd_cur], cl            ; (both begin at the top again)
     mov [fd_cur2], cl
     mov [fd_starve], cl
+%ifdef FD_WHOLE2
+    mov [fd_min], cx            ; (what waits is not what it was: looked at anew)
+    mov [fd_min2], cx
+%endif
     ret
 %endif
 
@@ -467,6 +509,7 @@ fd_repaint:
     mov [fd_cur], cl
     ret
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_clear - the text layer black. Clobbers AX, CX, DX, DI
 ; -----------------------------------------------------------------------------
@@ -505,6 +548,7 @@ fd_setrow:
     xor dl, dl
     mov cx, 1 * 256 + 15
     jmp fd_mark
+%endif
 
 ; -----------------------------------------------------------------------------
 ; fd_bar - a bar of one shade on the text layer: DL = its first dot (0..63),
@@ -592,8 +636,10 @@ fd_bar:
 ; was (as long as the text, rounded up to pairs): only a pair that differs
 ; is drawn, and the copy is brought up to date. A score's digits.
 ; -----------------------------------------------------------------------------
+%ifndef FD_STEPPED
 fd_text:
     xor di, di
+%endif
 fd_textd:
     push es
     push bp
@@ -619,8 +665,10 @@ fd_textd:
     dec si                      ; (the 0 again, next time round)
 .two:
     inc si
+%ifndef FD_STEPPED
     or di, di
     jz .draw
+%endif
     cmp ax, [di]
     lea di, [di + 2]
     je .next
@@ -714,82 +762,259 @@ fd_glyph:
     ret
 
 ; -----------------------------------------------------------------------------
+; A LINE IN THE MIDDLE, BY ITS DOTS (FLIPPER-SPEC 107). fd_bigc and fd_smalld are given
+; a line's characters wherever they stand among blanks: the blanks round them are taken
+; off and what is left stands as many dots from one side as from the other, or one less
+; on the left (a line of the big letters: one more). A blank that is to keep its place
+; at an end is '_', which has no dots. n big letters are 6n - 1 dots, n small 4n - 1.
+; What the line last was is the caller's; a small one says too how that lay.
+; -----------------------------------------------------------------------------
+; fd_trim - SI = CX characters -> SI = the first that is no blank, CX = how many from
+; there to the last (0: none). ES = DS. Clobbers AL
+fd_trim:
+    push di
+    mov di, si
+    add si, cx
+    mov al, ' '
+    repe scasb
+    je .none
+    dec di
+    xchg si, di                 ; SI = the first, DI = past the end
+    dec di
+    inc cx                      ; (back to the first, which stops it)
+    std
+    repe scasb
+    cld
+    lea cx, [di + 2]
+    sub cx, si
+.none:                          ; (CX = 0)
+    pop di
+    ret
+
+; fd_place - SI = CX characters, BX = the first cell they take: into fd_line, blanks
+; round them. ES = DS. Clobbers AX, CX, SI, DI
+fd_place:
+    push cx
+    mov di, fd_line
+    mov ax, '  '
+    mov cx, FD_ROWB / 2
+    rep stosw
+    pop cx
+    lea di, [bx + fd_line]
+    rep movsb
+    ret
+
+; fd_bigc - A LINE OF THE BIG FONT, ten characters at most: SI = FD_ROWB of them, DH =
+; its top row, AL = its shade, DI = what it last was (10 bytes, as fd_textd has it).
+; Pairs of letters begin on a canvas byte, so there are two places for them: from byte 0
+; an odd number of letters comes to the middle, from byte 2 an even one, by whole
+; letters both. (Ten, from byte 1, are a dot and a half off: a score over 9,999,999.)
+; From one place to the other all of them are drawn. ES = DS. Clobbers AX, BX,
+; CX, DX, SI, DI
+fd_bigc:
+    push ax
+    mov cx, FD_ROWB
+    call fd_trim
+    xor dl, dl                  ; CX = how many: DL = the byte their pairs begin at
+    test cl, 1
+    jnz .r
+    mov dl, 2
+    cmp cl, 10
+    jne .r
+    dec dx
+.r:
+    mov al, dl
+    xchg al, [fd_bfrom]
+    cmp al, dl
+    je .same
+    push cx
+    push di                     ; every pair is drawn, over what stood there...
+    cmp al, 1
+    je .dark
+    or dl, dl
+    jz .all
+    cmp word [di], '  '
+    je .all
+.dark:                          ; (...but of nine letters and more an end would stand)
+    push dx
+    push si
+    push di
+    xor dl, dl
+    mov cx, 7 * 256 + 64
+    xor al, al
+    call fd_bar
+    pop di
+    pop si
+    pop dx
+.all:
+    mov ax, 0xFFFF
+    mov cx, 5
+    rep stosw
+    pop di
+    pop cx
+    or dl, dl                   ; (...and from byte 2 to byte 0 the first lies clear of it)
+    jnz .same
+    mov word [di], '  '
+.same:
+    mov bl, 11                  ; the cells before it: (10 - n) / 2, or of an even
+    cmp dl, 2                   ; number (8 - n) / 2
+    jne .w
+    mov bl, 9
+.w:
+    sub bl, cl
+    shr bl, 1
+    xor bh, bh
+    push di
+    call fd_place
+    pop di
+    mov byte [fd_line + 10], 0
+    mov si, fd_line
+    pop ax
+    jmp fd_textd
+
+; -----------------------------------------------------------------------------
 ; fd_smalld - A LINE OF THE SMALL FONT (3 x 5 on a pitch of 4: sixteen
-; characters fill the display's 64 dots; FLIPPER-SPEC 29). SI = its sixteen
-; characters (' '..'Z'), DH = its top row (0..19), AL = its shade (1..3),
-; DI = the caller's copy of what the line last was (16 bytes): only a
-; character that differs is drawn, and the copy is brought up to date. A
-; character is ONE canvas byte a row, stored whole with its ground: nothing
+; characters fill the display's 64 dots; FLIPPER-SPEC 29), in the middle. SI = its
+; FD_ROWB characters (' '..'Z'), DH = its top row (0..19), AL = its shade (1..3),
+; DI = the caller's copy of what the line last was (16 bytes, by cells): from the
+; first character that differs to the last is drawn, and the copy is brought up to
+; date. A character is ONE canvas byte a row, stored whole with its ground: nothing
 ; is read back and nothing is written twice (fd_pair's rule, without the
 ; pairing a 6-dot pitch needs). Ancestor: fd_textd above (WireBall's wv_hud
-; rule: compare before drawing). Clobbers AX, BX, CX, DX, SI, DI
+; rule: compare before drawing).
+; AN ODD NUMBER OF THEM STANDS HALF A CELL ON: a byte is then the end of one
+; character and the beginning of the next, stored whole all the same. A line that
+; goes from even to odd or back has every cell it lay in drawn. ES = DS. Clobbers
+; AX, BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
-fd_smalld:
-    push bp
-    cld
-    mov bl, al
-    and bx, 3
-    mov ch, [bx + fd_smask]     ; CH = the shade, as a mask
-    mov al, dh
-    xor ah, ah
-    mov cl, 4
-    shl ax, cl
-    add ax, fd_tcv
-    mov bp, ax                  ; BP = the line's first byte on the text layer
-    mov word [fd_tlo], 0x00FF   ; (and fd_thi: nothing drawn yet)
-    xor dl, dl                  ; DL = the character's column, its canvas byte
-.c:
-    lodsb
-    cmp al, [di]
-    je .next
-    mov [di], al
-    cmp dl, [fd_tlo]
-    jae .e1
-    mov [fd_tlo], dl
-.e1:
-    mov [fd_thi], dl
-    cmp al, 'a'
-    jb .u
-    sub al, 32
-.u:
-    sub al, 32
+%macro FD_GL3 0                 ; AL = a character -> BX = its five rows. Clobbers AX
+    sub al, ' '
     cmp al, FD_NGLYPH
-    jb .ok
+    jb %%ok
     xor al, al
-.ok:
+%%ok:
     xor ah, ah
     mov bx, ax
     shl bx, 1
     shl bx, 1
     add bx, ax
-    add bx, fd_font3            ; BX = its five rows
-    push di
+    add bx, fd_font3
+%endmacro
+fd_smalld:
+    push bp
+    push ax
+    cld
+    mov bp, di                  ; BP = the copy
+    mov cx, FD_ROWB
+    call fd_trim
+    mov dl, cl                  ; DL = how many
+    push si
+    mov si, bp
+    mov cx, FD_ROWB
+    call fd_trim                ; ...and how the last lay
+    mov al, cl
+    xor al, dl
+    test al, 1
+    jz .as                      ; (even and even, or odd and odd)
+    inc cx                      ; (an odd number lies in one cell more)
+    and cl, 0xFE
+    mov di, si
+    mov al, 0xFF
+    rep stosb
+.as:
+    pop si
+    mov cl, dl
+    xor ch, ch
+    mov bx, FD_ROWB
+    sub bx, cx
+    shr bx, 1                   ; BX = the cells before it; CF = 1: half a one more
+    sbb al, al
+    mov [fd_half], al
+    call fd_place
+    mov si, fd_line             ; from the first cell that differs...
     mov di, bp
-%rep 4
-    mov al, [bx]
-    and al, ch
-    mov [di], al
-    inc bx
-    add di, FD_ROWB
+    mov cx, FD_ROWB
+    repe cmpsb
+    je .none
+    lea bx, [si - fd_line - 1]  ; BX = that
+    mov si, fd_line + FD_ROWB - 1
+    lea di, [bp + FD_ROWB - 1]
+    mov cx, FD_ROWB
+    std
+    repe cmpsb                  ; ...to the last: CX
+    cld
+    mov si, fd_line
+    mov di, bp
+%rep FD_ROWB / 2
+    movsw
 %endrep
-    mov al, [bx]
+    cmp byte [fd_half], 0
+    je .last
+    cmp cl, FD_ROWB - 1         ; (half a cell on, the next byte has some of it)
+    je .last
+    inc cx
+.last:
+    mov [fd_tlo], bl
+    mov [fd_thi], cl
+    mov dl, cl
+    sub dl, bl
+    inc dx                      ; DL = the bytes across to draw
+    mov al, dh
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    add ax, bx
+    add ax, fd_tcv
+    mov di, ax                  ; DI = the first of them, SI = its character
+    lea si, [bx + fd_line]
+    pop ax
+    mov bl, al
+    and bx, 3
+    mov ch, [bx + fd_smask]     ; CH = the shade, as a mask
+    cmp byte [fd_half], 0
+    jne .half
+.c:
+    lodsb
+    FD_GL3
+%assign fd_i 0
+%rep 5
+    mov al, [bx + fd_i]
     and al, ch
-    mov [di], al
-    pop di
-.next:
+    mov [di + FD_ROWB * fd_i], al
+ %assign fd_i fd_i + 1
+%endrep
     inc di
-    inc bp
-    inc dl
-    cmp dl, FD_ROWB
-    jb .c
+    dec dl
+    jnz .c
+    jmp short .mark
+.half:
+    mov al, [si - 1]
+    FD_GL3
+.h:
+    mov bp, bx                  ; the last dot of the one before, the first two of
+    lodsb                       ; this one
+    FD_GL3
+%assign fd_i 0
+%rep 5
+    mov ah, [ds:bp + fd_i]
+    mov al, [bx + fd_i]
+    shl ax, cl
+    and ah, ch
+    mov [di + FD_ROWB * fd_i], ah
+ %assign fd_i fd_i + 1
+%endrep
+    inc di
+    dec dl
+    jnz .h
+.mark:
     pop bp
     mov dl, [fd_tlo]
-    cmp dl, 0xFF
-    je .r                       ; nothing was drawn
     mov cl, [fd_thi]
     mov ch, 5
     jmp fd_mark
-.r:
+.none:                          ; nothing to draw
+    pop ax
+    pop bp
     ret
 
 ; =============================================================================
@@ -807,7 +1032,9 @@ fd_start:
     jne .bad
     cmp al, [es:bx + 3]
     jae .bad
+%ifndef FD_STEPPED
     mov [fd_pflags], ah
+%endif
     xor ah, ah
     mov cl, 3
     shl ax, cl
@@ -819,8 +1046,10 @@ fd_start:
     mov ax, [es:bx + 6]
     add ax, [fd_blob]
     mov [fd_c0], ax
+%ifndef FD_STEPPED
     mov al, [es:bx + 10]
     mov [fd_cfps], al
+%endif
     mov [fd_pseg], es
     pop es
     call fd_rewind
@@ -840,12 +1069,14 @@ fd_rewind:
     mov [fd_ptr], ax
     mov ax, [fd_cn]
     mov [fd_left], ax
+%ifndef FD_STEPPED
     mov al, [fd_gfps]           ; due at the next tick
     sub al, [fd_cfps]
     jnc .a
     xor al, al
 .a:
     mov [fd_acc], al
+%endif
     push es
     push ds
     pop es
@@ -868,6 +1099,7 @@ fd_stop:
     mov word [fd_src], fd_tcv
     jmp fd_repaint
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_tick - once a displayed game frame. The clip advances at ITS rate from
 ; the game's: [fd_acc] gains the clip's frames a second each call and gives
@@ -897,9 +1129,11 @@ fd_tick:
 .r:
     or al, al
     ret
+%endif
 
 ; fd_next - the clip's next frame, or its end
 fd_next:
+%ifndef FD_STEPPED
     cmp word [fd_left], 0
     jne .go
     test byte [fd_pflags], FDP_LOOP
@@ -912,6 +1146,7 @@ fd_next:
     mov byte [fd_play], 2
     ret
 .go:
+%endif
     dec word [fd_left]          ; (and on into the frame)
 
 ; -----------------------------------------------------------------------------
@@ -1322,7 +1557,9 @@ fd_n_end:
     sub al, [%3]
     xor ah, ah
 .none:
+%ifndef FD_STEPPED
     mov [fd_wn], ax
+%endif
     or ax, ax
     ret
 %endmacro
@@ -1370,6 +1607,9 @@ fd_write:
     mov bl, [bx + fd_gs]        ; (a group is begun at its first row)
     mov [fd_cur], bl
     mov byte [fd_skip], 0xFF    ; (no group has waited yet)
+%ifdef FD_WHOLE2
+    mov word [fd_min], 0xFFFF   ; (the least a group that waits would take)
+%endif
     shl bx, 1                   ; BX = the row x 2
     mov cx, 2 * FD_ROWS         ; ...and where this stretch ends
 .row:
@@ -1414,6 +1654,12 @@ fd_write:
     mov byte [fd_starve], 0     ; (its turn is had)
     jmp short .fits
 .wait:
+%ifdef FD_WHOLE2
+    cmp bp, [fd_min]
+    jae .wm
+    mov [fd_min], bp
+.wm:
+%endif
     cmp byte [fd_skip], 0xFF    ; it waits, whole
     jne .sk
     mov ax, bx
@@ -1475,6 +1721,10 @@ fd_write:
     mov [fd_bl], dx             ; (...and what is left, for fd_write2)
     pop es
     pop bp
+%ifdef FD_WHOLE2
+    mov al, [fd_nd]
+    mov [fd_nm], al
+%endif
     mov al, [fd_nd0]
     sub al, [fd_nd]
     mov ah, 0                   ; (MOV: the flags are the SUB's. An XOR made
@@ -1490,7 +1740,9 @@ fd_write:
     je .none
     inc byte [fd_starve]
 .none:
+%ifndef FD_STEPPED
     mov [fd_wn], ax
+%endif
     or ax, ax
     ret
 %endif
@@ -1505,7 +1757,104 @@ fd_write:
 ; Clobbers AX, BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 fd_write2:
+%ifndef FD_WHOLE2
     FD_WROWS fd_span2, fd_rdst2, fd_nd2, fd_cur2, fd_seg2, fd_tcv, fd_rowv
+%else
+; BUT A LINE THAT IS BEGUN IS FINISHED (the includer defines FD_WHOLE2; FLIPPER-SPEC
+; 105.5): the view may come to this display before the next call that has time, and a
+; line half made would come into it. So a group of rows (fd_ge) is begun only when the
+; budget covers what of it is dirty; one that does not fit is left for a later call and
+; the next is tried
+    mov dx, ax                  ; DX = the budget left
+    mov [fd_bl], ax
+    mov al, [fd_nd2]
+    or al, al
+    jz .none
+    cmp dx, [fd_min2]           ; NOTHING FITS, as the last look had it and no row has
+    jae .look                   ; come since (a look is 5k clocks)
+    cmp al, [fd_nm2]
+    jne .look
+    xor al, al
+    ret
+.look:
+    mov [fd_nd0], al
+    mov word [fd_min2], 0xFFFF
+    push bp
+    push es
+    mov es, [fd_seg2]
+    xor bx, bx                  ; BX = the row x 2
+.row:
+    xor bp, bp                  ; BP = what the group's dirty rows cost, from this
+    mov si, bx                  ; one to its end
+    shr si, 1
+    mov al, [si + fd_ge]
+    xor ah, ah
+    shl ax, 1
+    mov si, ax                  ; SI = the row past the group, x 2
+    push bx
+.gc:
+    mov ax, [bx + fd_span2]     ; AL = first, AH = last (FFh: clean)
+    or ah, ah
+    js .gn
+    sub ah, al
+    mov al, ah
+    xor ah, ah
+    add ax, FD_ROWC + 1
+    add bp, ax
+.gn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gc
+    pop bx
+    or bp, bp
+    jz .skip
+    cmp dx, bp
+    jae .fits
+    cmp bp, [fd_min2]           ; (the least that waits)
+    jae .skip
+    mov [fd_min2], bp
+    jmp short .skip
+.fits:
+    sub dx, bp
+.gw:
+    mov ax, [bx + fd_span2]
+    or ah, ah
+    js .gwn
+    sub ah, al
+    inc ah                      ; AH = its bytes
+    mov word [bx + fd_span2], 0xFF10
+    push si
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    add si, fd_tcv
+    mov di, [bx + fd_rdst2]
+    call [fd_rowv]
+    pop si
+    dec byte [fd_nd2]
+.gwn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gw
+.skip:
+    mov bx, si
+    cmp bx, 2 * FD_ROWS
+    jb .row
+    mov [fd_bl], dx
+    pop es
+    pop bp
+    mov al, [fd_nd2]
+    mov [fd_nm2], al
+    sub al, [fd_nd0]
+    neg al
+    xor ah, ah
+.none:
+    or al, al                   ; (rows written)
+    ret
+%endif
 %endif
 
 ; FD_SPAN - a row writer's head, from fd_write's registers: BP = the
@@ -1597,7 +1946,9 @@ FDS_T1      equ 6               ; word: the second's, or 0
 FDS_W       equ 8               ; word: the row writer
 FDS_SIZE    equ 10
 fd_setmode:
+%ifndef FD_STEPPED
     mov [fd_mode], al
+%endif
     mov ah, FDS_SIZE
     mul ah
     add si, ax
@@ -1636,6 +1987,7 @@ fd_setmode:
     pop es
     ret
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_xline - ONE line of a span, for a caller that places lines itself (the
 ; Hercules ring, whose three lines a dot row are in three banks; the ball's
@@ -1653,6 +2005,7 @@ fd_xline:
     call bp
     pop bx
     ret
+%endif
 
 ; =============================================================================
 ; THE 6845 CARDS' ROW WRITERS: a span on one, two or three lines [fd_ls]

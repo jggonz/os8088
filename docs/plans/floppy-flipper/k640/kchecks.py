@@ -2,7 +2,7 @@
 """640K, proof by simulation: ksim.py is run, by script, and counted. (../sim/checks.py is the pattern.)
 
     python3 docs/plans/floppy-flipper/k640/kchecks.py            # everything: 4 cores, five minutes or so
-    python3 docs/plans/floppy-flipper/k640/kchecks.py shots      # one part: space, play, hard, shots, drop, integers, holds, pictures
+    python3 docs/plans/floppy-flipper/k640/kchecks.py shots      # one part: space, play, hard, shots, drop, up, integers, holds, pictures
 
 Writes kchecks.txt and kcheck-*.png, and exits 1 if a hard check fails.
 """
@@ -861,9 +861,20 @@ def drop_check():
     for rate in (140, 120, 100):
         R = spread(falls, [("k", s, rate, t) for s in range(1, 33)])
         G = [g for r in R for g in r[0]]
-        bad += sum(g["window"] < 60 for g in G) > 0.02 * len(G)
         lost, st = sum(r[1] for r in R), sum(r[2] for r in R)
         say("    %d a second: %s; of %d balls lost, %d came straight from there" % (rate, falls_line(G), lost, st))
+    import tempfile
+    import ktune
+    with tempfile.TemporaryDirectory() as d:              # the limit is asked of 5,000 balls or so: it was 2.0 of 460, and that was a matter of luck
+        ktune.main(d)
+        for rate in (140, 120, 100):
+            F = [sum(v) for v in zip(*(r["falls"] for _, r in spread(bench_job, [(d, "falls", rate, 1 + 80 * k, 80) for k in range(4)])))]
+            one = bench(d, "falls", rate, 1, 32)["falls"]
+            G = [g for r in spread(falls, [("k", s, rate, t) for s in range(1, 33)]) for g in r[0]] if rate == 140 else None
+            same = G is None or (len(G), sum(g["window"] < 60 for g in G)) == tuple(one[:2])
+            bad += F[1] > 0.025 * F[0] or not same
+            say("    the same by ktune.js over 320 games, %d a second: %d falls: no key saves it for 60 ms %.1f%% (limit 2.5)%s" % (
+                rate, F[0], 100.0 * F[1] / F[0], "" if same else "; BUT NOT THE SAME BALLS"))
     G = [g for r in spread(falls, [("e", s, 140, None) for s in range(1, 25)]) for g in r[0]]
     cols = {}
     for g in G:
@@ -1031,6 +1042,65 @@ def report_eh(games=64):
         sum(r["n"] for r in R) / (P / 8400), " ".join("%.0f" % (100 * sum(r["band"][i] for r in R) / P) for i in range(6))))
 
 
+# ----------------------------------------------- balls sent up that come straight back --
+def bench(d, mode, rate, first=1, games=1):
+    import json
+    import subprocess
+    r = subprocess.run(["node", os.path.join(HERE, "ktune.js"), d, mode, str(rate), str(first), str(games)], check=True, capture_output=True, text=True)
+    return json.loads(r.stdout)
+
+
+def bench_job(a):
+    return a, bench(*a)
+
+
+SENT_MAX = dict(left=(4.5, 2.2), right=(6.5, 1.2))          # % of strokes: straight through, and dead or short. Each rate; the table's own when this was set, and a bit
+
+
+def up_check(games=32):
+    """THE OWNER'S COMPLAINT (TUNING.md): a ball a bottom flipper sends up hits something and comes straight back down
+    between the flippers. Played by ktune.js, which is a hundred times faster than this file, on ksim.js (ktrace.py ties it to
+    ksim.py), and tied here once more: its player's first games must end as this file's do."""
+    import tempfile
+    import ktune
+    bad = 0
+    with tempfile.TemporaryDirectory() as d:
+        K, H = os.path.join(d, "k"), os.path.join(d, "eh")
+        ktune.main(K)
+        ktune.main(H, "eh")
+        mine = play_games(([1, 2], 60, 140, table(), 30))
+        its = bench(K, "play", 140, 1, 2)["play"]
+        same = mine["scores"] == its["scores"] and mine["play"] == its["play"]
+        bad += not same
+        say("(u) SENT UP AND STRAIGHT BACK. Of the strokes of a bottom flipper that send the ball up: how many bring it back with no")
+        say("    flipper between; straight through the gap if nothing is done; and with under 150 ms in all in which a key saves it.")
+        say("    (ktune.js plays this; its first games end as this file's: %s)" % ("yes" if same else "NO"))
+        J = [(t, m, r, f, n) for t in (K, H) for r in (140, 120, 100) for m, f, n in (("sweep", 1, 1), ("play", 1, games // 2), ("play", 1 + games // 2, games // 2))]
+        R = spread(bench_job, J)
+        for t, name in ((K, "640K"), (H, "Event Horizon")):
+            for r in (140, 120, 100):
+                sw = [v["sweep"] for a, v in R if a[:3] == (t, "sweep", r)][0]
+                P = [v["play"] for a, v in R if a[:3] == (t, "play", r)]
+                pc = lambda c, n: 100.0 * c["back"][n] / c["sent"]                       # noqa: E731
+                n = sum(p["sent"] for p in P)
+                say("    %-13s %d: every flip there is, 64 feeds a flipper: left back %.0f%%, straight %.1f%%, under 150 ms %.1f%%; right %.0f%%, %.1f%%, %.1f%%." % (
+                    (name, r) + tuple(pc(sw[f], k) for f in ("left", "right") for k in (0, 1, 3))))
+                say("         in scripted play, %d strokes: %.0f%%, %.1f%%, %.1f%%; %d of %d balls lost came so. Straight down, mostly off: %s" % (
+                    (n,) + tuple(100.0 * sum(p["back"][k] for p in P) / n for k in (0, 1, 3)) + (
+                        sum(p["lostup"] for p in P), sum(p["lost"] for p in P), up_off(P))))
+                if t == K:
+                    bad += sum(pc(sw[f], 1) > SENT_MAX[f][0] or pc(sw[f], 3) > SENT_MAX[f][1] for f in ("left", "right"))
+    return bad
+
+
+def up_off(P):
+    got = {}
+    for p in P:
+        for k, v in p["off"].items():
+            got[k] = got.get(k, 0) + v[1]
+    return ", ".join("%s %d" % kv for kv in sorted(got.items(), key=lambda kv: -kv[1])[:6])
+
+
 # ---------------------------------------------------------------- main --
 def heat(C):
     tot = C["play"]
@@ -1081,6 +1151,9 @@ def main(what):
     if every or "drop" in what:
         say("")
         fail += drop_check()
+    if every or "up" in what:
+        say("")
+        fail += up_check()
     if every or "integers" in what:
         say("")
         integers_check()

@@ -148,14 +148,15 @@ def door(up):
 
 
 def disk(off):
-    """A 5.25 inch disk over the turntable: a black square, a hub, the long hole the head reads through."""
+    """A 5.25 inch disk over the turntable: a black square, a hub, the long hole the head reads through. It ends where the
+    door begins (DX - 4): a disk is read with the door shut too, and neither may have a pixel of the other's box."""
     x, y = k.DSK[0] + 1.5 + off, k.DSK[1]
     s = [(rect(x - 14, y - 12, x + 14, y + 12), 0, 0, 0), (rect(x - 13, y - 11, x + 13, y + 11, 1), ti("chip", 2), 3, 1),
          (rect(x - 12, y - 10, x + 13, y + 11, 1), ti("chip", 1), 0, 0)]
     s += [(rect(x - 11, y - 9, x + 3, y - 4), ti("beige", 5), 2, 1), (rect(x - 9, y - 8, x + 1, y - 7), ti("red", 2), 0, 0), (rect(x - 9, y - 6, x - 2, y - 5), ti("beige", 2), 0, 0)]
     s += [(circ(x - 0.5, y + 1.4, 4.4), 0, 0, 0), (ring(x - 0.5, y + 1.4, 3.0, 4.6), ti("wall", 4), 1, 1), (circ(x - 0.5, y + 1.4, 1.4), ti("wall", 2), 3, 1)]
     s += [(rect(x - 2, y + 6.4, x + 1, y + 10.4, 1.4), k.rD if off == 0 else 0, 1, 1), (rect(x + 8, y - 1, x + 10, y + 1), 0, 1, 1)]
-    return [(C.both(q[0], rect(9.9, 380, 44, 416)),) + q[1:] for q in s if not isinstance(q[0], C.Word)]
+    return [(C.both(q[0], rect(9.9, 380, DX - 4, 416)),) + q[1:] for q in s if not isinstance(q[0], C.Word)]
 
 
 # ---- a card on its way into a slot, and a part on its way to the tape
@@ -204,6 +205,7 @@ def add(pid, kind, cls, driver, poses, box=None, places=None, cards="vga cga her
     """poses: {name: strokes}. box: (x0, y0, x1, y1) world, whole eights
     across; of a loose thing the pixels past a byte its places stand at (the card's own copies; the VGA needs one). play: what is shown when, by the VIDEO
     card's level (a level not named is the last below it): [[pose, seconds], ...]; seconds None is until changed."""
+    assert kind != "stamp" or box[0] % 4 == box[2] % 4 == 0, (pid, box)
     r = dict(id=pid, kind=kind, cls=cls, driver=driver, poses=poses, box=box, places=places, cards=cards.split(), play=play or {}, note=note,
              rest=rest or next(iter(poses)), drop=drop, mirror=mirror or {}, shift=shift or {})
     PROPS.append(r)
@@ -251,7 +253,8 @@ def records():
     ps = {q: C.sling(q) for q in ("rest", "kick", "back")}
     add("sling", "box", "FAST", "EV SLING", ps, box8(63, 477, 95.9, 519), play={0: [["kick", 0.11], ["rest", None]], 2: [["kick", 0.09], ["back", 0.06], ["rest", None]]}, drop="back")
     ps = {q: C.speaker(q) for q in ("rest", "out", "inn")}
-    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - 11.8, k.SPK[1] - 10.8, k.SPK[0] + 11.8, k.SPK[1] + 10.8),
+    sr = 0.8 * k.SPK_R + 1
+    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - sr, k.SPK[1] - sr + 1, k.SPK[0] + sr, k.SPK[1] + sr - 1),
         play={0: [["out", 0.09], ["rest", None]], 1: [["out", 0.09], ["inn", 0.06], ["rest", None]], 2: [["out", 0.09], ["inn", 0.06], ["out", 0.06], ["rest", None]]},
         drop="inn", note="VGA: its rings are the lamps `speaker`, lit in the poses")
     ps = {q: C.switch(q) for q in ("on", "mid", "slam", "off")}
@@ -313,7 +316,7 @@ def records():
     lamp("drive_in", C.l_drive_in, None, "as `drive`", box8(14, 351.2, 28, 364.0), kind="box", note="the same lamp's arrow in the drive's open top")
     lamp("boot", C.l_boot, None, "progs = 31 and cards[0] = 3", box8(46, 429, 88, 438), kind="box")
     lamp("heat", lambda v: C.l_heat(0, v), C.AT["heat"][1], "heat x 7 / HEAT_MAX > i; the top one blinks", C.AT["heat"][0], drop="on a Hercules short of room: the display has the bar too")
-    lamp("extra", C.l_extra, None, "xlit", box8(222, 235, 238, 244), kind="box")
+    lamp("extra", C.l_extra, None, "xlit", box8(k.CPX - 9, 235, k.CPX + 7, 244), kind="box")
     lamp("sign", C.l_sign, None, "cards[2] = 3, or found = 24", box8(k.NX - 1, k.NY - 1, k.NX + 47, k.NY + 15), kind="box", drop="first of all")
     lamp("save", C.l_save, None, "save_t", box8(112, 576, 208, 577), kind="box", note="one line over the bar")
     add("fan", "box", "AMBIENT", "always; it blows from the start", {"f%d" % j: C.fan(j) for j in range(3)}, box8(278, 110, 310, 170), cards=two,
@@ -779,10 +782,20 @@ def gif(ims, secs, path):
 
 # ================================================================================ the checks between props, and the files
 # What goes first when a card is short: the first is the last to go. (MEMORY: KPROPS.md)
+def clear_of_captive():
+    """On the small cards a loose thing is made again when a box it stands on changes, and what it leaves behind is then not
+    put back (apps/flipper/ffloose.inc, ffv_lmeets). The captive ball moves AS its steps light, so its five bytes keep
+    clear of every box beside its shaft."""
+    x0 = (k.CPX - 8) // 4 * 4
+    for r in PROPS:
+        if r["kind"] == "box" and r["id"][:2] == "op":
+            assert r["box"][0] >= x0 + 20 or r["box"][2] <= x0, (r["id"], r["box"], "the captive ball's bytes", x0, x0 + 20)
+
+
 ORDER = ("flip_left flip_right flip_upper flip_middle chip chip7 chip15 chip23 bug door switch sling cap0 cap1 cap2 level want parts op0 op1 op2 op3 op4 disk head "
          "speaker anykey turbo card chip_out prog drive boot part drive_in fan extra heat save key_h key_a sign").split()
-# Boxes that share a pixel, as they stand (none may be added unseen): the door is open for good before a disk comes
-MEET = {"door disk": ["vga", "cga", "herc"]}
+# Boxes that share a pixel, as they stand (none may be added unseen; the VGA cannot put back what another box lay over)
+MEET = {}
 
 
 def meetings():
@@ -866,7 +879,7 @@ def table_picture(card, ground, video):
                         yy_ = int((y + 2 * j) * HY)
                         b[yy_:yy_ + (3 if hi else 1), (x + 2 * i) * 2:(x + 2 * i) * 2 + (3 if hi else 2)] = 1
     p = ball(card)
-    for x, y in ((184, 300), (229, 316)):
+    for x, y in ((184, 300), (k.CPX - 2, 316)):
         lay(card, b, p, (x - 8) * card.sx, int(round((y - 6.5) * card.sy)))
     return b
 
@@ -954,6 +967,7 @@ def checks(ground):
     by = {r["id"]: r for r in PROPS}
     assert sorted(ORDER) == sorted(by), set(ORDER) ^ set(by)
     m = meetings()
+    clear_of_captive()
     assert m == MEET, "boxes that meet: %r" % m
     n = bug_clear(ground)
     assert n == 0, "the bug and a flipper share %d pixels" % n

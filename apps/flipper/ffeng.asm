@@ -258,6 +258,8 @@ ffe_v_init:
 ; -----------------------------------------------------------------------------
 ffe_v_frame:
     FF_VERB_IN
+    mov [ffe_heard], dx         ; (what the music plays, and where it is: a table's)
+    mov [ffe_heard + 2], ax
     cld
     push ds
     pop es
@@ -1506,7 +1508,12 @@ ffe_dlate:
     jb .write
     mov [ffe_dleft], ax         ; (ffe_dline1's; the frame's own figure stands
     mov byte [ffe_dlw], 1       ; for the host where no line is sent here)
+    mov al, [ffe_dpend]
+    push ax
     call ffe_dline1
+    pop ax
+    cmp al, [ffe_dpend]         ; (it asks more time than there is)
+    je .write
     mov byte [ffe_dwait], 1     ; (what it drew waits)
     dec byte [ffe_dln]
     jnz .line
@@ -3570,6 +3577,7 @@ ffe_hi:     dd 0                ; the best score since the game was opened (a
                                 ; launch does not forget it: FFE_INIT zeroes
                                 ; from ffe_z0)
 ffe_z0:
+ffe_dlen:   db 0, 0             ; ...how many characters it is
 ffe_dscore: dd 0                ; the display: the score it shows...
 ffe_dsig:   dw 0, 0             ; ...and which text, with its figures
 ffe_msgt:   dw 0                ; frames an event's message still has
@@ -3710,6 +3718,7 @@ ffe_fsubs:  dw 0
 ffe_fpit:   dw 0
 ffe_psubs:  dw 0
 ffe_camh:   dw ffe_camno        ; a table's word on the view of a ball that is not loose
+ffe_heard:  dw 0, 0             ; FFE_FRAME's DL, DH, AL, AH: the song heard, its place
 ffe_camst:  dw 0                ; ...and of one that is: not 0, the view does not go up to it
 ffe_ppit:   dw 0
 ; the path and the pole

@@ -142,7 +142,8 @@ def taper(a, b, r0, r1, grow=0.0):
         t = np.clip(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy), 0, 1)
         return np.hypot(X - (ax + t * vx), Y - (ay + t * vy)) - (r0 + (r1 - r0) * t) - grow
     m = max(r0, r1) + grow
-    return f, (min(a[0], b[0]) - m, min(a[1], b[1]) - m / A, max(a[0], b[0]) + m, max(a[1], b[1]) + m / A)
+    n = r1 + grow                                          # (across, each end by its own thickness: the hub's would widen the tip's side)
+    return f, (min(a[0] - r0 - grow, b[0] - n), min(a[1], b[1]) - m / A, max(a[0] + r0 + grow, b[0] + n), max(a[1], b[1]) + m / A)
 
 
 def grow(s, g):
@@ -330,8 +331,7 @@ def wall_field(X, Y):
             continue
         q = k.shape(w, X, Y)
         if n in ("shaft", "fan"):
-            leg = (Y > (k.SH["foot"] - k.SH["knee"] - 1) * A + (X - k.fx0) * 0.6) & (X < k.fx0 + 6) if n == "shaft" else False
-            q = np.where(leg, q, np.maximum(q, -q - 4.0))  # (the leg the package stands out on is gold right through)
+            q = np.maximum(q, -q - 4.0)
             if n == "fan":                                 # (its back is the case's side)
                 q = np.maximum(q, X - 309.5)
         elif n == "drive foot":
@@ -497,9 +497,10 @@ def speaker(pose):
     """The cone from the front. OUT, the cap is near and the rolls crowd to the rim; IN, it is far and they crowd to it."""
     x, y = k.SPK
     R = k.SPK_R
-    rs = dict(rest=((4.0, 5.9), (7.0, 8.9), (R - 5.0, R - 3.1)), out=((6.5, 7.8), (8.6, 9.8), (R - 4.4, R - 3.1)), inn=((3.0, 4.7), (5.6, 7.1), (7.9, 9.0)))[pose]
+    rs = dict(rest=((4.0, 5.9), (7.0, 8.9), (10.0, 11.9)), out=((6.5, 7.8), (8.6, 9.8), (10.6, 11.9)), inn=((3.0, 4.7), (5.6, 7.1), (7.9, 9.0)))[pose]
     c, dy = dict(rest=(3.4, 0), out=(5.4, -0.9), inn=(2.1, 0.7))[pose]
-    s = [(circ(x, y, R - 3.0), 0, 0, 0)]
+    rs, c = [(a * R / 15.0, b * R / 15.0) for a, b in rs], c * R / 15.0              # (drawn for one of 15)
+    s = [(circ(x, y, R * 0.8), 0, 0, 0)]
     if pose == "rest":
         s = [(circ(x, y, R + 1.4), None, 0, 0), (ring(x, y, R - 1.8, R), None, 3, 1)] + s
         for j in range(8):
@@ -565,9 +566,9 @@ def l_part(x, lit):
 def l_op(i, lit):
     x, y = k.OPX, 300.5 - 11.4 * i
     w = Word(int(round(x - 5.5)), int(round(y - 2.5)), k.OPW[i])
-    s = [(rect(x - 9.5, y - 5.4, x + 9.5, y + 5.4), None, 0, 0)]
+    s = [(rect(x - 8, y - 5.4, x + 8, y + 5.4), None, 0, 0)]
     if lit:
-        return s + [(rect(x - 8, y - 4.4, x + 8, y + 4.4, 1), None, 3, 1), (w, None, 0, 0)]
+        return s + [(rect(x - 7.4, y - 4.4, x + 7.4, y + 4.4, 1), None, 3, 1), (w, None, 0, 0)]
     return s + [(w, None, 2, 1)]
 
 
@@ -648,7 +649,7 @@ AT = dict(
     want=((12, 98, 36, 126), [[32 * i, 0] for i in range(5)]),
     parts=((16, 137, 32, 146), [[16 * i, 0] for i in range(9)]),
     prog=((44, 383, 52, 390), [[0, 9 * i] for i in range(5)]),
-    heat=((276, k.HY1 - 9, 288, k.HY1), [[0, -10 * i] for i in range(7)]),
+    heat=((k.HX - 5, k.HY1 - 9, k.HX + 7, k.HY1), [[0, -10 * i] for i in range(7)]),
     chip=((k.CHIPS[0][0] - 8, k.CHIPS[0][1] - 4, k.CHIPS[0][0] + 8, k.CHIPS[0][1] + 4),
           [[c[0] - k.CHIPS[0][0], c[1] - k.CHIPS[0][1]] for i, c in enumerate(k.CHIPS) if i % 8 < 7]))
 # (the last column stands against the memory board's edge, 23 under its foot: three pictures of their own)
@@ -878,8 +879,7 @@ def ground(card):
         pc, ph = dict(rom=(C2K, "chk"), ram=(("row", 0, 1), "row"), path=(("col", 0, 1), "col"), logic=(C1K, 0.5), bar=(2, 1))[kind]
         add((rect(bx0 + x0, by0 + y0, bx1 + x0, by1 + y0), None, pc, ph))
     for j in range(250, 330, 4):                           # its legs
-        if j <= k.SH["foot"] - k.SH["knee"] - 6:
-            add((rect(fx0 - 4, j, fx0 - 1, j + 1), None, 2, 1))
+        add((rect(fx0 - 4, j, fx0 - 1, j + 1), None, 2, 1))
         add((rect(fx1 + 1, j, fx1 + 4, j + 1), None, 2, 1))
     add((rect(k.SX0 - 1, k.SY0 - 1, k.SX1 + 1, k.SY1), None, C2K, 0.25)), add((rect(k.SX0, k.SY0, k.SX1, k.SY1), None, 0, 0))
     add((rect(k.SX0, k.SY1 - 1, k.SX1, k.SY1), None, 2, 1))

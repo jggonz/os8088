@@ -30,7 +30,7 @@ A = ffesc.A
 ffesc.describe()
 STEPS = 4
 FIELDS = ["state", "fz_st", "drops", "gate", "points", "dest", "song", "pick", "hour", "ask", "did", "mid", "levs", "back", "well", "save_t",
-          "bird_t", "phase", "charge", "tilted", "row", "seg", "v", "x", "y"]
+          "bird_t", "phase", "charge", "tilted", "row", "seg", "v", "x", "y", "path"]
 RECORD = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
@@ -186,14 +186,25 @@ class Clock:
         return out
 
 
+def plunger(r):
+    """(the poses it may be in, whether the view stands for it): esc/ROUND7.md, 9."""
+    s = r.s
+    if s["state"] == N.WAIT:
+        return {-(-6 * s["charge"] // r.pull)}, False
+    if s["state"] != N.CARRY or s["path"]:
+        return {0}, False
+    long = s["charge"] * 3 > r.pull
+    at = [r.since("LAUNCH", d) * (1 if long else 2) for d in (-1, 0, 1)]
+    return {7 if t < .07 else 1 if t < .1 and long else 0 for t in at}, max(at) < .1
+
+
 def poses(r, bl, fr, lm):
     """{sprite: the poses it may be in} on a CGA and a Hercules (esc/CARDS.md)."""
     s = r.s
     out = {A["FFZP_POINTS"]: fr["points"], A["FFZP_TRAPBOX"]: {1 - v for v in fr["trapbox"]}, A["FFZP_TRAPCLAW"]: fr["trapclaw"],
            A["FFZP_LATCH"]: fr["latch"], A["FFZP_OWL"]: {(1, 2, 0, 3, 4, 5)[v] for v in fr["owl"]}, A["FFZP_HOUR"]: {s["hour"] - 7},
            A["FFZP_BOWL"]: {1 if v == 0 else 2 if v == 6 else 0 for v in fr["well"]},
-           A["FFZP_WATCH"]: {4 if v == 0 else (v - 1) % 4 if 2 <= v <= 5 else 0 for v in fr["well"]},
-           A["FFZP_PLUNGER"]: {min(2, s["charge"] * 3 // r.pull) if s["state"] == N.WAIT else 0}}
+           A["FFZP_WATCH"]: {4 if v == 0 else (v - 1) % 4 if 2 <= v <= 5 else 0 for v in fr["well"]}}
     import math
     ang = [math.sin(2 * math.pi * (s["phase"] + k) / 65536) for k in (-150, 0, 150)]
     at = (-.86, -.6, -.31, 0, .31, .6, .86)
@@ -227,6 +238,9 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
         pic = ffs1.Picture(card) if glass else None
         ffs2.replay(g, [])
         end, clock, older, st = g.eat("..@ffe_t_end"), None, None, None
+        cam0, late_p, f_p = None, 0, ffesc.sprites(card)[A["FFZP_PLUNGER"]]
+        ch = ffesc.F.flip_chunk(card, 0)
+        dy = ch[struct.unpack_from("<H", ch, A["FFJ_PLDY"])[0]:][:8]
         i = 0
         for i0 in range(0, len(inputs), ffe2.RUN):
             chunk = inputs[i0:i0 + ffe2.RUN]
@@ -254,6 +268,18 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                 fr, (lm, white) = states(r, bl), lamps(r, bl)
                 looks.add(r.look())
                 shown = {}
+                # THE PLUNGER, in every image and on every card: its pose, the ball on it, the view that stands for its jump
+                P_, (ok_, stands) = A["FFZP_PLUNGER"], plunger(r)
+                pose_ = m.read(g.eat("ffe_ptru") + P_, 1)[0]
+                shown["plunger"] = pose_, ok_
+                shown["the ball on it"] = struct.unpack("<h", struct.pack("<H", (g.word(g.eat("ffe_bcy")) - g.word(g.eat("ffe_bmy"))) & 0xFFFF))[0], {
+                    dy[pose_] if r.s["state"] == N.WAIT else 0}
+                cam_ = g.word(g.eat("ffe_cam"))
+                if stands and cam0 is not None:
+                    shown["the view for it"] = cam_ - cam0, {0}
+                cam0 = cam_
+                if card != "vga" and m.read(g.vat("ffv_gp") + P_, 1)[0] != pose_ and f_p["y"] < cam_ + ffesc.card_desc(card)["view"]:
+                    late_p += 1
                 if age:                            # (the walk is not made in every image: what it left stands)
                     pass
                 elif card == "vga":
@@ -277,7 +303,7 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                     if glass:                      # how long the glass has been behind, of a box that is in the view
                         gp = m.read(g.vat("ffv_gp"), A["FFZP_N"])
                         for k, f in enumerate(ffesc.sprites(card)):
-                            if k >= A["FFZP_GREAT"]:
+                            if k >= A["FFZP_PLUNGER"]:
                                 due = gp[k] != b[k] and f["y"] < cam + d["view"] and f["y"] + f["h"] > cam
                                 behind[k] = behind.get(k, 0) + 1 if due else 0
                                 worst[names[k]] = max(worst.get(names[k], 0), behind[k])
@@ -319,7 +345,7 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
         m.pause(); m.write(g.eat("ffe_tgo"), b"\0"); m.run()
     print("==== %s: %d images of a game (seed %d), %d things each; looks %s; %d kinds of event" % (card, len(inputs), seed, len(seen), sorted(looks), len(met)))
     print("     shown: %s" % ", ".join("%s %s" % (n, len(v)) for n, v in seen.items()))
-    print("     the walk's age, images at most: %d" % oldest)
+    print("     the walk's age, images at most: %d; the plunger on the glass after the ball on it: %d images" % (oldest, late_p))
     if worst:
         w = sorted(worst.items(), key=lambda v: -v[1])
         print("     the glass behind the walk, walks at most, a box in view: %s" % ", ".join("%s %d" % v for v in w[:8]))

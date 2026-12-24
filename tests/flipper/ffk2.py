@@ -44,7 +44,7 @@ KDIR = ROOT / "docs/plans/floppy-flipper/k640"
 TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
-SEEDS = {"vga": 49, "cga": 110, "herc": 49}     # ktrace.py's pair, which between them cross every event
+SEEDS = {"vga": 8, "cga": 60, "herc": 8}     # ktrace.py's pair, which between them cross every event
 BATCH = 48                                    # ffeng.asm's FFE_TBATCH for this table
 FIELDS = ["x", "y", "vx", "vy", "state", "timer", "fp0", "fp1", "fp2", "fp3", "pch", "pcv", "bug", "score", "drops",
           "gate", "ball", "mode", "mode_t", "cards", "lit", "turbo", "heat", "clip", "progs", "kb", "found|dlit|kick",
@@ -879,6 +879,7 @@ def displays(card, secs=None):
         for i, f in ref["stage"]:
             stage.setdefault(i, {}).update(f)
         bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, ages, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, [0] * 24, {}
+        clock, before_ = [], ("", "", False)
         for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
             if i in stage:
                 put_stage(g, stage[i], edges)
@@ -901,6 +902,15 @@ def displays(card, secs=None):
                     break
             clip = m.read(g.eat("ffe_clip"), 1)[0]
             on, over = m.read(bss, 384), m.read(bss + 384, 384)
+            # THE MESSAGE'S CLOCK is the page's, to the step (FLIPPER-SPEC 105.1): the same message, and what it
+            # has left, or an image's steps more (an image without a look is counted at its very end), or one step
+            # less (Turbo's fifths)
+            mq = m.read(g.eat("ffkw_m"), 4)
+            mine = ("", 0) if mq[0] == 255 else (ffk640.PAGE_ORDER[mq[0]], struct.unpack("<h", mq[2:])[0])
+            its = (ref["said"][i][0], round(ref["said"][i][1] * RATE[card]))
+            if mine[0] != its[0] and (mine[0], its[0]) != before_[:2] and before_[2] or mine[0] == its[0] and mine[0] and not -1 <= mine[1] - its[1] <= 4:
+                clock.append((i, its, mine))
+            before_ = (mine[0], its[0], mine[0] != its[0])
             q = ref["images"][min(i + 1, len(ref["images"]) - 1)]    # (its clock may turn a page an image sooner)
             hist = (hist[:-1] + [(page, a, b, over_, dots), (q[1], q[2], q[3], q[8], q[9])])[-41:]
             # (a page that changes goes over eight rows an image, and what moves
@@ -999,6 +1009,8 @@ def displays(card, secs=None):
                 runs[-1] = (runs[-1][0], i, page, k if k is None or runs[-1][3] is None else max(k, runs[-1][3]))
             else:
                 runs.append((i, i, page, k))
+        print("     the message that is up, and its time: %d images not the page's%s" % (
+            len(clock), ": %s (image, the page's, the guest's)" % clock[:6] if clock else ""))
         print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
         never = max([sum(1 for q in late_ if r[0] <= q[0] <= r[1] and q[2] is None) for r in runs] or [0])
         print("     dots that were never the page's, images running at most: %d" % never)
@@ -1014,16 +1026,9 @@ def displays(card, secs=None):
         said = []
 
         def lines(what, at):
-            dots = [[0] * 64 for _ in range(24)]
             text = m.read(g.eat(at), 32).decode()
-            score = "{:,}".format(g.word(g.eat("ffs_score")) + (g.word(g.eat("ffs_score") + 2) << 16)).center(10)
-            pad = 10 - len(score.strip())
-            ffdmd.text_onto(dots, " " * (pad // 2) + score.strip() + " " * (pad - pad // 2), 0, 0, 3)
-            ffdmd.small_onto(dots, text[:16], 10, 3)
-            ffdmd.small_onto(dots, text[16:], 16, 2)
-            for x in range(2, 62):
-                dots[8][x] = 1
-            want = ffdmd.pack([v for r in dots for v in r])
+            score = "{:,}".format(g.word(g.eat("ffs_score")) + (g.word(g.eat("ffs_score") + 2) << 16))
+            want = ffdmd.pack([v for r in ffdmd.page(score, text[:16], text[16:]) for v in r])
             stands(what, lambda _: m.read(bss, 384) == want)
 
         def stands(what, cond):
@@ -1053,7 +1058,78 @@ def displays(card, secs=None):
     v = card == "vga"
     return (not off and len(other) <= v and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= (6 if v else 2)
             and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44
-            and never <= most)                             # (half a second: a spot that stays is red)
+            and never <= most and not clock)                             # (half a second: a spot that stays is red)
+
+
+def corner(card):
+    """A DISPLAY'S ROWS THAT CHANGE UNDER THE BUG are the display's when the bug has gone
+    (FLIPPER-SPEC 105.8; the VGA keeps the ground under a loose thing, and puts back what
+    was there). The bug is put at every place of its round and on the way between them.
+    Where it meets a display the rows it meets are turned over in the module's layer and
+    owed; when it has gone on, what the card has of that display is held to the layer."""
+    import ffdmd
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, np = g.m, Picture(card).np
+        end, bss, disp = g.eat("..@ffe_t_end"), g.vat("ffv_dbss"), T.card_desc(card)["disp"]
+        two = 992                                    # (ffdmd.inc FD_BSS1, where its tables are the includer's: the VGA)
+        m.pause()
+        m.bp_exec(end)
+
+        def images(n, bug, third=0):
+            """n images with the bug at a place of its round, or a third or two of the way to the next (which it
+            has with a VIDEO card of two levels, in the last quarter of its time)"""
+            t = g.word(g.eat("ffq") + T.A["FFQ_BUG_T"])
+            for _ in range(n):
+                for k, v in (("ffs_bug_i", bug), ("ffs_bug_on", 1), ("ffs_cards", 3), ("ffs_bug_t", (t - 1, t * 3 // 16, t // 16)[third])):
+                    m.write(g.eat(k), struct.pack("<H", v))
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+
+        def box():
+            b = m.read(g.vat("ffv_ls"), 9)       # (slot 0's: address, line, addresses, lines; it is there)
+            return struct.unpack("<4H", b[:8]) if b[8] else None
+        images(60, 0)
+        n, bad = len(ffk640.ksim_()[1]["bug"]["pos"]), []
+        met = 0
+        for i in range(n):
+            for third in range(3):                   # (it walks on: is it by a display here?)
+                images(12, i, third)
+                b, hit = box(), None
+                for d, (dx, dy) in enumerate(disp):
+                    if b[0] >= dx + 32 or b[0] + b[2] <= dx or b[1] >= dy + 48 or b[1] + b[3] <= dy:
+                        continue
+                    hit = d, dx, dy, b
+                    for r in range((max(b[1], dy) - dy) // 2, (min(b[1] + b[3], dy + 48) - dy + 1) // 2):
+                        row = m.read(bss + 16 * r, 16)
+                        m.write(bss + 16 * r, bytes(v ^ 0x55 for v in row))
+                        for tab in (768, two):       # (the module's spans: both displays' rows, whole)
+                            m.write(bss + tab + 2 * r, b"\x00\x0f")
+                    for k, tab in (("fd_nd", 768), ("fd_nd2", two)):
+                        sp = m.read(bss + tab, 48)
+                        m.write(g.vat(k), bytes([sum(sp[2 * r + 1] != 255 for r in range(24))]))
+                if not hit:
+                    continue
+                d, dx, dy, b = hit
+                met += 1
+                images(12, i, third)
+                images(6, *((i, third + 1) if third < 2 else ((i + 1) % n, 0)))      # (a step on, one cell for both places;
+                images(30, (i + n // 2) % n)                                        # and far off, the old place's ground alone)
+                want = np.array(ffdmd.render(card, m.read(bss, 384), m.read(g.vat("ffv_dmode"), 1)[0], 80), dtype=np.int32)
+                pl = m.planes(offset=dy * 80 + dx, length=47 * 80 + 32)
+                got = np.zeros((48, 128), dtype=np.int32)
+                for p in range(4):
+                    got[:, p::4] = np.frombuffer(bytes(pl[p]) + bytes(48), dtype=np.uint8)[:48 * 80].reshape(48, 80)[:, :32]
+                waits = m.read(g.vat("fd_nd"), 1)[0] + m.read(g.vat("fd_nd2"), 1)[0]
+                wrong = int((got != want).sum())
+                if wrong or waits:
+                    ys, xs = np.nonzero(got != want)
+                    bad.append((i, b, d, wrong, waits, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())) if wrong else None))
+        m.bp_exec(); m.run(); m.key("Escape"); m.advance(frames=30)
+    print("==== %s: the bug is by a display at %d of %d places; rows changed under it, and it gone on: %s" % (
+        card, met, 3 * n, "the display's own" if met and not bad else "WRONG: %s (place, its box, the display, pixels, rows waiting, where)" % bad if met else "NOT ONE"))
+    return bool(met) and not bad
 
 
 def sound(card, secs=None):
@@ -1151,6 +1227,118 @@ def sound(card, secs=None):
     return not off and not bad
 
 
+def captive(card):
+    """THE CAPTIVE BALL'S FLIGHT ON THE GLASS: the ball held where the view has the processor whole, and the captive
+    one sent up at fifteen speeds, soft to HLT; every frame against the picture. Its steps light as it passes them, and
+    on the CGA and the Hercules a lamp's box a byte into its place left the rows it had come from (kprops.py's
+    clear_of_captive)."""
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        g.setting("Digit1", T.A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, b: m.write(g.eat(n), b)                   # noqa: E731
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        prev, older, bad, seen, tops, speeds = None, None, 0, 0, set(), (500, 700, 900, 1100, 1300, 1500, 600, 800, 1000, 1200, 1400, 400, 1750, 650, 1650)
+        for i in range(45 * len(speeds)):
+            put("ffs_x", struct.pack("<iihh", 176 * 256, int(330 * 1.2 * 256), 0, 0))
+            put("ffs_state", b"\0\0")
+            if i % 45 == 20:
+                put("ffs_pcv", struct.pack("<h", speeds[i // 45]))
+                put("ffs_pcup", b"\1\0")
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            obs, now = pic.seen(m, g)
+            now["st"], now["dr"] = 0, 0
+            if prev is not None and i > 12:
+                if card == "herc" and pic.yoff is None:
+                    pic.wrong(obs, pic.expect(prev))
+                w = pic.judge(obs, prev, now)
+                if w and older:
+                    w = min(w, pic.judge(obs, older, prev))
+                seen, bad = seen + 1, bad + (w > 0)
+                tops.add(now["loose"][4][2])
+                if w and bad <= 3:
+                    print("     wrong image %d: %d pixels, the captive ball at %s, %s, %s" % (i, w, older["loose"][4], prev["loose"][4], now["loose"][4]))
+            older, prev = prev, now
+        print("==== %s: %d images of the captive ball judged, %d wrong; it was at %d lines, %d to %d" % (
+            card, seen, bad, len(tops), min(tops), max(tops)))
+        return not bad and len(tops) > 20
+
+
+def drive(card):
+    """A DISK READ, THE DRIVE'S DOOR SHUT and then open (FLIPPER-SPEC 106): the ball put in the
+    drive's mouth, the model's own read of it, and four seconds after - the ball held with the
+    view still, then higher and lower so that the view goes from the drive and back. Every image
+    against the picture; and in the picture itself the shut door has every pixel of its own,
+    whatever the disk does (one box may lie over another there too)."""
+    A, D = T.A, T.simmods()[1]["drive"]
+    ok = True
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        g.setting("Digit1", A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, *v: m.write(g.eat(n), struct.pack("<%dH" % len(v), *v))    # noqa: E731
+        at = lambda x, y: m.write(g.eat("ffs_x"), struct.pack("<iihh", x, y, 0, 0))                # noqa: E731
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        door, disk = (A["FFKS_BOX"] + A["FFKB_" + n] for n in ("DOOR", "DISK"))
+        fx, fy, poses = pic.flips[door]
+        own = poses[1] != poses[0]                                 # (the shut door's own pixels)
+        for gate in (0, 1):
+            put("ffs_cards", 1, 1, 1, gate, 0)
+            put("ffs_gate", gate)
+            prev = older = None
+            bad = holes = judged = out = 0
+            reads, disks, lines = False, set(), set()
+            for i in range(330):
+                if i == 40:                                        # (into its mouth)
+                    put("ffs_state", 0)
+                    at(D["x"], D["y"])
+                if out and i > out:                                # (out again: held)
+                    k = i - out
+                    y = 0 if k < 60 else min(k - 60, 28) if k < 130 else max(158 - k, -40)
+                    put("ffs_state", 7)
+                    put("ffs_timer", 30000)
+                    put("ffs_clip", 0)
+                    at(100 * 256, D["y"] + y * 6 * 307)
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                obs, now = pic.seen(m, g)
+                st = g.word(g.eat("ffs_state"))
+                if not out and reads and st != 6:
+                    out = i
+                reads = reads or st == 6
+                if prev and i > 30:
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(prev))
+                    w, s = min(((pic.judge(obs.copy(), q, now), q) for q in (prev, older) if q), key=lambda t: t[0])
+                    judged, bad = judged + 1, bad + (w > 0)
+                    disks.add(s["pose"][disk])
+                    lines.add(s["cam"])
+                    top = pic.top(s)
+                    a, b = max(0, fy - top), min(pic.d["view"], fy + own.shape[0] - top)
+                    if not gate and a < b:
+                        r = slice(a + top - fy, b + top - fy)
+                        holes += bool((pic.expect(s)[a:b, fx:fx + own.shape[1]] != poses[1][r])[own[r]].any())
+                    if w and bad <= 3:
+                        print("     wrong image %d, %d after the read: %d pixels, the view at %d, the door in pose %d, the disk in %d" % (
+                            i, i - out if out else -1, w, s["cam"], s["pose"][door], s["pose"][disk]))
+                older, prev = prev, now
+                if i == (out + 20 if out else 75):
+                    g.shot("k640-%s-drive-%s-%s.png" % (card, "open" if gate else "shut", "after" if out else "read"))
+            good = bool(out and not bad and not holes and len(disks) > 1 and max(lines) - min(lines) > 60)
+            ok = ok and good
+            print("     the door %s: %d images judged, %d wrong; the disk in poses %s and out at image %d; the view from %d to %d; a hole in the door on %d   %s" % (
+                "open" if gate else "shut", judged, bad, sorted(disks), out, min(lines), max(lines), holes, "yes" if good else "NO"))
+        m.bp_exec()
+        m.run()
+    print("==== %s: %s" % (card, "a disk read leaves the drive as it was" if ok else "FAILED"))
+    return ok
+
+
 def staged(card):
     """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
     ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
@@ -1164,7 +1352,8 @@ def staged(card):
         m.pause()
         put = lambda n, b: m.write(g.eat(n), b)                   # noqa: E731
         put("ffs_x", struct.pack("<iihh", 176 * 256, int(300 * 1.2 * 256), 0, 0))
-        put("ffs_state", struct.pack("<Hh", 7, 30000))
+        put("ffs_state", struct.pack("<H", 7))
+        put("ffs_timer", struct.pack("<H", 30000))
         m.bp_exec(g.eat("..@ffe_t_end"))
         first = [i for i, f in enumerate(T.sprites(card)) if f["drv"][0] == "DROP"][0]
         drops, prev, older, bad, seen, waves = 0xFFFFFF, None, None, 0, 0, []
@@ -1340,18 +1529,21 @@ if __name__ == "__main__":
     ap.add_argument("--hand", type=int, default=0, metavar="SEED", help="--played by kchecks.py's player")
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
+    ap.add_argument("--captive", action="store_true", help="the shipped engine: the captive ball's flight")
+    ap.add_argument("--door", action="store_true", help="the shipped engine: a disk read, the drive's door shut and open")
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the displays show against the page the owner has played")
+    ap.add_argument("--corner", action="store_true", help="a display's rows changed under the bug, on the VGA")
     ap.add_argument("--sound", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the engine asks of the sound against the page")
     a = ap.parse_args()
-    if a.played or a.chips or a.looks:
+    if a.played or a.chips or a.looks or a.captive or a.door:
         if not os.environ.get("FF_NOBUILD"):
             subprocess.run(["make", "build/640k-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
+        sys.exit(0 if all([drive(c) if a.door else captive(c) if a.captive else looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
     if a.halves_every:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
@@ -1359,6 +1551,8 @@ if __name__ == "__main__":
     if a.halves or a.pages:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)
+    if a.corner:
+        sys.exit(0 if all([corner(c) for c in a.cards]) else 1)
     if a.sound:
         sys.exit(0 if all([sound(c, a.sound) for c in a.cards]) else 1)
     if a.displays:

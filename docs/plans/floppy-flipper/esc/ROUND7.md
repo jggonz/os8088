@@ -248,3 +248,66 @@ mostly just looks like 'shadow, but it completely disappears because of the shad
   65 teeth of 14 wheels, the owner's two places among them.
 - Pictures: esc/teeth/out/whole-vga.png, whole-cards.png. No wall, prop, box, run or start changed; of the colours only
   `trapclaw`'s and `clockrim`'s, which have wheels under them.
+
+## 9. The plunger moves (the owner, 2026-12-24)
+
+"The plunger has no movement at all. The display board does show the strength, but that isn't 'physical'." Drawing only: the
+model, the charge, the launch and the traces are as they were. Pictures: esc/plunger/strip.png, pull.gif.
+
+- **Eight poses, one list on the three cards:** 0 at rest, which is the plate; 1 to 6 the sixths of a pull; 7 let go, three lines past its
+  rest. The cup goes down, the coil closes under it, the lead screw comes down with it, and the ball lies on the cup.
+- **Which:** ST_WAIT with a charge: `ceil(charge * 6 / PULL_MAX)`, so the shortest tap is seen. ST_CARRY from the lane (not the mouse
+  run): since LAUNCH, pose 7 for 0.07 s, pose 1 to 0.10 s, then 0; after a pull of a third or less pose 7 for 0.035 s, then 0. All else: 0.
+- **`ball_dy`**, how much lower the ball is drawn, a pose, in the card's own lines; in ST_WAIT only:
+  VGA 0 2 4 6 8 10 12 0; CGA 0 2 3 4 5 6 7 0; Hercules 0 3 6 9 12 16 19 0. The CGA's view of a waiting ball ends at line 618, so its cup goes down seven.
+- **The view stands for the jump**, 0.10 s, or 0.05 after a short pull, and then goes up as it did: it left at once, and the cup was off the
+  screen in one image. The ball stays in it, and the lower display, with the launch's clip on it, is whole in it.
+- **The screw** is on `chain`, as it was, and its thread runs down all the time. The page runs it at 0.85 of its pace while the cup goes down, which is the
+  cup's own, and stops it at a whole pull. A nicety: no colour, no run.
+- **Where it is:** VGA: escapement.json's `props`, one record, `key` "plunger", in the flippers' form, opaque: eight boxes of 24 x 32 at (292, 602), 6,144
+  bytes, in the plate's colours (four of them `chain`'s, so it lives at the low end, where it is). CGA and Hercules: the prop `plunger`,
+  `k0` to `k6` and `up`: 1,024 bytes (384) and 1,536 (576). The Hercules's room behind the blur frames had 320 left, so there the plunger
+  goes behind the regions grid with the flippers and `great` (29,376 of 51,681).
+
+## 10. The wheels march to Mountain King (the owner's experiment, 2026-12-24; VGA)
+
+"Would it be possible to increase the speed of the gear animation in time with the tempo of mountain king; just for the 30s it is doing its main
+playthrough?" On the page: table.js, `MARCH`; `index.html?gears=still#escapement` is the page as it was. In the engine: not yet.
+
+- **One tooth a beat, for every wheel**: 2.2 teeth a second at first, 4.1 at the end. A tooth an eighth would be 8.2 a second at the end, a fifth of a
+  tooth each 1.7 refreshes: more than one step an image, and a machine of 17 images a second would see half teeth, which stand or run back.
+- **On the beat the arms jump.** The teeth of `train` glide and have no accent; its arms, and those of `works`, go to their next place once a tooth.
+  The frame they do it in is put on the beat, so the whole tower ticks with the drum.
+- **The runs**, steps a beat, and the frame (of a tooth) on the beat: `train` 5, 3; `works` 4, 2; `clockrim` 8, 4; `floor` 4, 0; and `barrel` 5, 0, the drum
+  that plays the song. `works` drives the rim, and with one tooth a beat for both they mesh; at their own times (340 and 560 ms a tooth) they slip.
+  All else as it was: pendulum, chain, climb, vane, rings, the two wheels that fling, lamps.
+- **By pattern** (the average; refreshes of 14.27 ms, and in brackets sixteenths of one). Before and after: 7.85, 5.96, 4.91, 7.71, 10.5; in the king's look now: 5.6, 4.2, 3.5, 5.5, 7.5.
+
+| pattern | beats a minute | a beat, ms | `train`, `barrel` | `works`, `floor` | `clockrim` |
+| --- | --- | --- | --- | --- | --- |
+| K1 | 131 | 458 | 6.41 (103) | 8.02 (128) | 4.01 (64) |
+| K2 | 137 | 439 | 6.16 (99) | 7.70 (123) | 3.85 (62) |
+| K3 | 164 | 366 | 5.13 (82) | 6.41 (103) | 3.21 (51) |
+| K4 | 191 | 314 | 4.40 (70) | 5.50 (88) | 2.75 (44) |
+| K5 | 218 | 275 | 3.85 (62) | 4.81 (77) | 2.41 (38) |
+| K6, K7 | 246 | 244 | 3.42 (55) | 4.28 (68) | 2.14 (34) |
+
+- **For the engine: the frame from the song's place, not a pace.** No whole number of refreshes fits, and inside a pattern the song speeds up too: one speed
+  a pattern is as much as 110 ms (0.3 beat, K3) off the beat. So: a table of 48 bytes, each bar's rows `L` (a bar is two beats; a row is one sub-tick,
+  18.3 ms):
+  K1 51 50 50 49 / K2 50 49 48 47 46 / K3 43 42 41 39 38 37 / K4 36 36 35 34 34 33 32 / K5 32 31 31 30 30 29 29 28 / K6 28 27 27 27 27 26 27 25 26 /
+  K7 27 26 27 27 26 27 27 26 27. K1 has 40 rows before its first bar, and they march too, at the first bar's pace: for
+  those `L` = 51, `r` = row + 11 and `B` = 94 (two beats before a whole round).
+  `[fs_ord]` is the pattern, `[fs_row]` less one the row; `r` = rows since the bar began. Once an image, if the row is new: `q = r * 512 / L` (one `div`;
+  256 is a beat), `B` = beats before this bar (two a bar). A run's frame = `(B * s + (q * s >> 8) + a) mod frames`, `s` and `a` as above. Steps come out unequal by a
+  row, and every tooth is on its beat. After K7 the song begins again with 96 beats gone, a whole round of every run.
+- **What it costs in colours:** 28 in an image at most by the gears and 29 by the clock, of a window's 48; on average 15 and 18, against 10 and 12 in the king's look now.
+- **When:** the song is `king`, in its full dress (`[fs_fitn]` = 1, this bar's, not the one asked for), and no sting lies over it. So it begins with the song's first row
+  and ends **at the bar line where the quiet dress begins, at once**: the tune stops there at full speed, with no last slow bar to go along with. The look leaves up to
+  0.8 s before that, at SONGEND: the wheels stay with what is heard. A tilt, a lost ball, midnight, another song: at once, by the same test. A job's sting too: the wheels go
+  at the look's pace under it, and are on the beat again at the pattern the song comes back in.
+- **A held ball does not stop it; time running back does** (they run back at the look's pace), and so does the table stopped for its clip.
+- **With no music:** the song's own seconds, `(300 - song_t) / 10`, a row 18.3 ms, a pattern 240 rows; there it ends with `song_t`.
+- **One thing to know:** the king's look has the wheels at 80 ms a step now, faster than the song's first beat. With this the look's times are for the quiet dress only, and
+  the song begins near the pace the tower had before it (`train` 92 ms after 112) and doubles.
+- Checked on the page with its sound on: the picture is within 20 ms of the song's place, and never a step back (webcheck: stage; same, for the bars). `index.html?gears=still` is for trying only.

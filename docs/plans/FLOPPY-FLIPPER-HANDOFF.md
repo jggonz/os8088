@@ -191,9 +191,13 @@ On `floppy-flipper`; each has its FLIPPER-SPEC section.
   score under the best (95.3), and no table brings a best score of its own.
 - **The page** has the three best with initials, the bonus counted and the options (96).
 
-**Red, and known:** `flipper-displays-herc`, `flipper-k640-displays-herc`, `flipper-k640-sound-herc` (a Hercules
-at 4.77 MHz: the display's lines wait while the view goes after the ball; held by the owner), and
-`flipper-played-herc` in one run of two or three.
+- **The displays' lines are in the middle** (107), on every table and the page, by one rule; a page with a score
+  stands a row lower and its bar is one row high.
+- **The Hercules's display delay** (105) is mended: a chase writes the display it shows, no line comes into view
+  half made, the ball's old box goes before its new one, and what is owed after the sync is paid top down.
+
+**Red, and known:** `flipper-k640-displays-vga`: one message (`sound3`) stands an image longer than the
+page's, and the row's new clock allows none. `flipper-played-herc` can go red at every refresh, rarely (4 of 32).
 
 **The closing pass** (2026-12-24, on 8e30985ef): every `flipper-*` row, 141 of 146 at the first run; `make
 test-full`, 79 of 79 (5 skipped, no C compiler here). Of the five, `flipper-camera-vga` (its emulator did not
@@ -222,17 +226,6 @@ See the round above.
 
 **Faults and debts:**
 
-- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong, and the cause is one**
-  (2026-12-23, `--dump`): every one is while the camera chases at 28 lines an
-  image or the image or two after it (views 212 to 156 in wormhole B's clip, 460
-  to 516 in a mode, 492 to 436 when one ends). Those images have seven scroll
-  rows each and no idle time, so rows wait past the second the check gives, by
-  5 to 8 images (0.2 to 0.3 s). Writing them by force was built once and taken
-  out: the Hercules's late frames went from 8 to 15 (FLIPPER-SPEC 55). Leaving
-  it is the recommendation; the row then wants images of a chase counted
-  apart, as the arrival already is in words. The owner has not said. (The VGA
-  had 4 images of 551 of the skill page two images behind before the
-  half-steps were merged, and has none after.)
 - **A lost key release under help, unexplained**: on the VGA, H's release was
   not seen in 7 of about 31 runs. Help no longer needs it (FLIPPER-SPEC 66), but
   a flipper Shift held as help opens and let go under it, its release lost,

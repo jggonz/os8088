@@ -63,7 +63,7 @@ FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 0FE00h          ; the VGA's staging buffer: a band and the next, packed (tools/fftable.py's STAGE)
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
-FF_ENGKB    equ 55              ; what the engine takes, when it is not here yet
+FF_ENGKB    equ 57              ; what the engine takes, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -382,6 +382,9 @@ ff_memory:
     call ff_partkb
     add bx, ax
 .w:
+    mov ax, [ff_kpar]           ; (and so is what "Reload tables" keeps: ff_kshed)
+    shr ax, cl
+    add bx, ax
     mov al, [ff_card]
     call ff_wants
     cmp bx, ax                  ; (has, needs)
@@ -477,7 +480,15 @@ ff_launch:
     cmp byte [ff_err], FFERR_MEM ; there is enough, by ff_memory, and it lies in pieces:
     stc                         ; everything given back, the video module too, and once
     jne .up                     ; more
+    cmp byte [ff_moved], 0      ; (but the module, where another disk may be in and it
+    je .all                     ; is not kept: it could not be had again)
+    cmp byte [ff_krow + FFKR_ROW], 0
+    jne .all
+    call ff_unclaim
+    jmp short .two
+.all:
     call ff_unload
+.two:
     call ff_load
 .up:
     mov byte [ff_pon], 0
@@ -770,6 +781,18 @@ ff_load:
     mov [di], ax
     jmp short .inl
 .links:
+    mov byte [ff_free], 1
+.fit:                           ; what is kept is given up FIRST, if it must be: later it
+    call ff_memory              ; would leave its hole among the table's claims
+    mov dx, [ff_kpar]
+    mov cl, 6
+    shr dx, cl
+    sub bx, dx
+    cmp bx, ax
+    jae .fits
+    call ff_kshed
+    jnc .fit
+.fits:
     call ff_claimall
     jc .fail
     mov dx, [ff_link + FFL_MAP0]
@@ -784,9 +807,11 @@ ff_load:
     call ff_image
 .ok:
     mov byte [ff_err], FFERR_NONE
+    mov byte [ff_free], 0       ; (CF = 0)
     clc
     ret
 .fail:
+    mov byte [ff_free], 0
     stc
     ret
 ff_inl:
@@ -1004,11 +1029,23 @@ ff_claimb:
     shr ax, cl
 ff_claimp:
     push ax
+    mov cx, ax
+    mov ax, ff_slide            ; (what stands in the way may make room: below)
+    call ff_loosen
+    xchg ax, cx
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
+    pushf
+    xor ax, ax
+    call ff_loosen
+    popf
     pop ax
     jnc .got
     call ff_dropshell
+    jnc ff_claimp
+    push si
+    call ff_kshed
+    pop si
     jnc ff_claimp
     mov byte [ff_err], FFERR_MEM
     ret
@@ -1017,6 +1054,94 @@ ff_claimp:
     mov byte [ff_err], FFERR_TABLE
     clc
     ret
+
+; WHAT FITS, PLAYS. The engine and the video module stand where the desktop left them,
+; with holes round them that add up to a claim and are none: a launch with 78KB free was
+; refused 57. While ff_load claims, and at no other time, they may move (SPEC.md 66: the
+; heap slides what may move together before it refuses): nobody has their segments yet
+; but the words here - the engine is handed the link block, and the module its own, in
+; the bracket.
+; ff_loosen - AX = ff_slide, or 0 to pin them again. Keeps every register
+ff_loosen:
+    cmp byte [ff_free], 0
+    je .r
+    push dx
+    mov dx, [ff_eds]
+    call OSAPI_MEM_MOVABLE
+    mov dx, [ff_vds]
+    call OSAPI_MEM_MOVABLE
+    pop dx
+.r:
+    ret
+
+; ff_slide - the heap moved the claim at BX to DX: every word that names it. (In protected
+; mode a claim's selector stays: the two are one, and this changes nothing)
+ff_slide:
+    push ax
+    push cx
+    push si
+    push di
+    cmp [ff_kc], bx             ; (the kept streams lie behind the module)
+    jne .w
+    mov ax, dx
+    sub ax, bx
+    add [ff_kcs], ax
+.w:
+    cmp [ff_vds], bx            ; (and help's room in the module, found before the claims:
+    jne .h                      ; the pages were unpacked over the game where it had been)
+    mov ax, dx
+    sub ax, bx
+    add [ff_hseg], ax
+.h:
+    mov si, .list
+.n:
+    lodsw
+    or ax, ax
+    jz .done
+    xchg di, ax
+    lodsb
+    cbw
+    xchg cx, ax                 ; CX = how many, four bytes apart
+.v:
+    cmp [di], bx
+    jne .no
+    mov [di], dx
+.no:
+    add di, 4
+    loop .v
+    jmp short .n
+.done:
+    pop di
+    pop si
+    pop cx
+    pop ax
+    ret
+.list:
+    dw ff_eds
+    db 1
+    dw ff_vds
+    db 1
+    dw ff_kc
+    db 1
+    dw ff_krow + FFKR_SEG
+    db 1
+    dw ff_ev + 2
+    db FFE_NVERB
+    dw ff_vv + 2
+    db FFV_NVERB
+    dw ff_link + FFL_EDS
+    db 1
+    dw ff_link + FFL_VCS
+    db 1
+    dw ff_link + FFL_VDS
+    db 1
+%assign FFS_I 0                 ; (and the parts' standard's own: the engine's row and the
+%rep FF_PSHELL                  ; modules')
+    dw op_table + OP_T_ROWS + FFS_I * OP_ROW + OP_R_ZKB
+    db 1
+ %assign FFS_I FFS_I + 1
+%endrep
+    dw 0
 
 ; ff_dropshell - the shell's part given back. CF = 1: it was not here. Keeps AX
 ff_dropshell:
@@ -2047,6 +2172,7 @@ ff_main:
     call ff_help
     jmp .frame
 .nohelp:
+    call ff_place               ; DL, DH, AX: what the music plays, and where it is
     FF_ECALL FFE_FRAME          ; AL = FFX_*, BL/BH an effect, DX:CX the period
 ..@ff_t_heard:
     mov [fs_fit], ah
@@ -2546,6 +2672,7 @@ ff_sndsegs:
     pop si
     jc .r
     mov [ff_bank], ax
+    mov word [ff_plseg], 0
     xor di, di                  ; every song the chunk has room for: a
 .s:                             ; segment each (0: it was left out)
     cmp di, [es:si + FFU_NSONG]
@@ -2677,6 +2804,43 @@ ff_music:
     cmp bh, FFU_MAXSONG
     jae .r
     mov [ff_muscur], bh
+    ret
+
+; ff_place - WHAT IS HEARD, for FFE_FRAME: DL = the song that plays (its number, as the
+; table has them), FFUC_NONE none or a sting over it, 0FEh there is no music; DH its fitting;
+; AL = its order row, AH = the row of that. Clobbers BX
+ff_place:
+    mov dl, 0FEh
+    cmp byte [ff_nomus], 0
+    jne .r
+    cmp word [ff_bank], 0
+    je .r
+    mov dl, FFUC_NONE
+    cmp byte [fs_live], 0
+    je .r
+    cmp byte [fs_stg], 0
+    jne .r
+    mov ax, [fs_mseg]
+    cmp ax, [ff_plseg]          ; (looked for when it is another)
+    je .have
+    mov [ff_plseg], ax
+    xor bx, bx
+.s:
+    cmp ax, [ff_songs + bx]
+    je .f
+    inc bx
+    inc bx
+    cmp bl, 2 * FFU_MAXSONG
+    jb .s
+.f:
+    shr bx, 1
+    mov [ff_plno], bl
+.have:
+    mov dl, [ff_plno]
+    mov dh, [fs_fitn]
+    mov al, [fs_ord]
+    mov ah, [fs_row]
+.r:
     ret
 
 ; ff_sndopen - the device [fs_mode] asks for, and the song wanted now
@@ -2870,6 +3034,7 @@ FFVAR ff_fetched, 1             ; the video module is here...
 FFVAR ff_vcard, 1               ; ...for this card
 FFVAR ff_tabin, 1               ; the table whose code is linked, ready: + 1 (ff_table)
 FFVAR ff_tabcard, 1             ; ...for this card
+FFVAR ff_free, 1                ; ff_load is claiming: ff_loosen
 FFVAR ff_inbr, 1                ; ff_groups is in the bracket
 FFVAR ff_nband, 1               ; bands of the VGA's picture that have come
 FFVAR ff_fsdisp, 1
@@ -2879,6 +3044,8 @@ FFVAR ff_brow, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
+FFVAR ff_plno, 1                ; the song heard: its number (ff_place)...
+FFVAR ff_plseg, 2               ; ...looked for when this, its segment, is another
 FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
 FFVAR ff_kc, 2                  ; "RELOAD TABLES" (ffkeep.inc): the claim, 0 none

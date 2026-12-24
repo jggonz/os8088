@@ -4,11 +4,71 @@
 ; =============================================================================
 %include "ffescv.inc"
 
+; ffe_ride - THE PLUNGER'S POSE, and the ball that lies on it (FLIPPER-SPEC 114.8; esc/ROUND7.md,
+; 9): it is drawn as much lower as the cup is, [ffe_bcy]. The camera has read the model's
+; line; the model's ball does not move. Clobbers AX, BX, CX, DX
+FFZ_PLUP    equ 7               ; past its rest: let go
 ffe_ride:
 %ifdef FF_TEST
     mov ax, [ffe_bcy]           ; (the line the camera was given, for its log)
     mov [ffe_bmy], ax
 %endif
+    cmp word [ffs_state], FFST_WAIT
+    jne .go
+    mov ax, [ffs_charge]        ; the sixths of a pull, begun
+    mov cx, 6
+    mul cx
+    mov cx, [ffq + FFQ_PULL_MAX]
+    add ax, cx
+    dec ax
+    div cx
+    mov [ffz_plp], al
+    mov bx, [ffe_l + FFL_FLIP]
+    add ax, [bx + FFJ_PLDY]
+    add bx, ax
+    mov al, [bx]
+    xor ah, ah
+    add [ffe_bcy], ax
+    ret
+.go:
+    xor bx, bx
+    call ffz_jump
+    jc .p
+    mov bl, FFZ_PLUP
+    cmp ax, [ffz_d + FFZD_7]
+    jb .p
+    mov bl, 1                   ; (back a little under its place, after a long pull)
+    or cx, cx
+    jz .p
+    dec bx
+.p:
+    mov [ffz_plp], bl
+    ret
+
+; ffz_jump - CF = 0: the plunger was let go AX steps ago and is not at rest yet. A pull of a
+; third or less is over twice as soon: CX = 1, AX twice the steps. Clobbers DX
+ffz_jump:
+    cmp word [ffs_state], FFST_CARRY
+    jne .no
+    cmp word [ffs_path], 0      ; (the mouse's run)
+    jne .no
+    mov ax, [ffs_charge]
+    mov dx, ax
+    shl ax, 1
+    add dx, ax
+    mov ax, [ffs_t]
+    sub ax, [ffz_lt]
+    xor cx, cx
+    cmp dx, [ffq + FFQ_PULL_MAX]
+    ja .l
+    inc cx
+    shl ax, 1
+.l:
+    cmp ax, [ffz_d + FFZD_10]
+    cmc
+    ret
+.no:
+    stc
     ret
 
 ; ffz_where - WHERE THE BALL IS TO BE DRAWN, and whether: SI = a pair of dwords,
@@ -89,6 +149,8 @@ ffe_held:                       ; -> CL = 1: no ball moves; 2: one does, or the 
     inc cx
     cmp word [ffs_state], FFST_BACK
     je .two
+    cmp byte [ffz_plp], 0       ; (it lies on a plunger that is drawn, or has jumped)
+    jne .two
     push ax
     mov ax, [ffe_cam]
     cmp ax, [ffe_shown]
@@ -135,6 +197,9 @@ ffz_ahead:
 
 ; ffz_clippl - FFTH_CLIPPL, a clip's camera: a display, and that line beside it. Keeps BX, DI
 ffz_clippl:
+    call ffz_jump               ; (the launch's clip is up as the plunger jumps: the
+    cmc                         ; ordinary camera, which stands for it)
+    jc .r
     push di
     push bx
     mov bx, [ffe_l + FFL_DESC]
@@ -145,6 +210,7 @@ ffz_clippl:
     pop bx
     pop di
     clc
+.r:
     ret
 
 ; ffz_view - [ffe_camh]: DI = the ball's line, BX = the card's FFC_DESC, SI = its speeds.
@@ -153,12 +219,20 @@ ffz_clippl:
 ;   in the shaft, lost   the view stands on the lower display, its name over it
 ;   stopped, carried     where it will come out, and the nearest display, whole - a clip is on
 ;                        it - while there is time to be back for the ball
+;   let go in the lane   stands till the plunger is at rest (FLIPPER-SPEC 114.8)
 ;   in the box           the box, its lamps and the lower display's first 12 rows, from when
 ;                        it takes the ball: the lid's clip and the songs' pages are made for
 ;                        those (esc/ROUND7.md, 7). A stop that lies over it has its display
 ;                        whole
 ; Keeps BX, SI
 ffz_view:
+    call ffz_jump               ; THE PLUNGER JUMPS: the view stands for it
+    jc .nj
+    mov di, [ffe_cam]
+    add di, [bx + FFP_ZT]
+    clc
+    ret
+.nj:
     mov al, [ffs_state]
     cmp al, FFST_RAIL
     je .rail

@@ -1780,7 +1780,7 @@ MESSAGES = {                                     # event: (flags, [(line, line) 
     "KICKBACK": (0, [("KICKBACK", "TARGETS RELIGHT")], None),
     "SAVED": (0, [("BALL SAVED", "SHOOT AGAIN")], None),
     "SERVE": (0, [("GET READY", "BALL {BALL}")], "launch"),
-    "TILT": (0, [("TILT", "")], "tilt"),
+    "TILT": (0, [("TILT", "BALL IS LOST")], "tilt"),
     "OVER": (0, [("GAME OVER", "{SCORE}")], None),
     # (the jackpot-class award. Argument 1 is the Gravity Shift hole's 10,000;
     # argument 2 is the Singularity's 100,000, which comes with
@@ -1799,7 +1799,8 @@ WARNING = ("DANGER", "ONE MORE TILTS")           # the engine's own: no event ha
 
 
 def text_line(t):
-    """A line of words -> FFW_COLS bytes, centred, each {FIGURE} its code."""
+    """A line of words -> FFW_COLS bytes, from the first, each {FIGURE} its code. The
+    module puts it in the middle, with the figures it then has (FLIPPER-SPEC 107)."""
     out, width, tail = bytearray(), 0, False
     for part in re.split(r"(\{\w+\})", t):
         if not part:
@@ -1815,8 +1816,6 @@ def text_line(t):
             width += len(part)
     n = A["FFW_COLS"]
     assert width <= n and len(out) <= n, t
-    left = (n - width) // 2
-    out = bytearray(b" " * left) + out
     return bytes(out) + b" " * (n - len(out))
 
 
@@ -1916,12 +1915,12 @@ def help_words():
 
 def help_chunk():
     """FFC_HELP, unchanged. The module reads it into its cover map's room, in
-    front of the glyphs and its notes: the smallest room is the CGA's."""
+    front of the glyphs and its notes: the smallest room is the VGA's."""
     raw = help_words()
     if raw is None:
         return None
     assert raw[0] == 1 and 0 < raw[A["FFHC_N"]] < 100, "the help pages: not format 1"
-    room = min(A["FFCV_FINEV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
+    room = min(A["FFH_ROOMV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
     if len(raw) > room:
         raise SystemExit("fftable: the help pages are %d bytes; a module's room takes %d" % (len(raw), room))
     return raw
@@ -2424,7 +2423,15 @@ def build():
     assert FLIP_STORE + len(store) <= 65536 // 80, "the poses do not fit the VGA's memory"
     big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_band(store)))
     big.append((A["FFC_ART"], K["vga"], 5, SIDE_Y, SIDE_H, vga_band(vga_side_rows())))
-    inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, flip_chunk("vga", FLIP_STORE * 80)))
+    fl = flip_chunk("vga", FLIP_STORE * 80)
+    fls, = struct.unpack_from("<H", fl, A["FFJ_FLS"])     # (what the VGA's module copies: all, or what is before the engine's own)
+    kept = struct.unpack_from("<H", fl, fls + A["FFBK_PLAY"])[0] if fls else 0
+    if (kept or len(fl)) > A["FFJ_BYTESV"]:
+        raise SystemExit("fftable: the VGA's module keeps %d bytes of FFC_FLIP and this table's needs %d (FFJ_BYTESV)"
+                         % (A["FFJ_BYTESV"], kept or len(fl)))
+    if fls and struct.unpack_from("<H", fl, fls + A["FFBK_PAL"])[0] not in (0, 0xFFFF) and cover_bits("vga") is not None:
+        raise SystemExit("fftable: a palette by state (FFBK_PAL) and a cover: the VGA's module has one room for the two")
+    inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, fl))
     # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
     # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)
     big.append((A["FFC_BALL"], K["cga"], 0, 0, 0, turned(ball_chunk("cga"), ball_boxes("cga", ball_chunk("cga")))))

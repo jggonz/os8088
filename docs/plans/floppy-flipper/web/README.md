@@ -109,7 +109,8 @@ Event Horizon counts its bonus so. 640K has its own page, and ESCAPEMENT has no 
 `FlipKit`: `W`, `H`, `VIEW`; `line(y)`, the model's y as a line; `commas`, `b64`, `inflate`;
 `Rolling`, the ball's roll; `Camera`, the owner's DEAD ZONE (`follow` a ball, `held` for one that
 waits, `frame` a display for a clip; `new Camera(height)`); `Dots`, a 64 x 24 display, its words, and `page()`, a page of
-them as a table's clips' tool writes it; `lampShow`, `helpPages`, `helpKeys`, `helpDraw`, the show's and the help's bytes read and a page drawn.
+them as a table's clips' tool writes it; `middle(n, pitch)`, where a line of n letters begins that stands in the middle, and `FRAME`,
+the rows of a page with a score (FLIPPER-SPEC 107: no table reckons either for itself); `lampShow`, `helpPages`, `helpKeys`, `helpDraw`, the show's and the help's bytes read and a page drawn.
 
 ## What the page does for every table
 
