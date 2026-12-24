@@ -7617,6 +7617,9 @@ page on the CGA missed a retrace as it turned.
 An odd line in the runner is dearer than an even one too (a word a row, over what is there), and `ffg_cost` asks half as much again
 for it.
 
+**What it takes:** 384 bytes in each video module, 80 in the engine, 10 in 640K's code; `FLIPPER.O88` is 1,088 bytes longer, a cluster of a
+360KB disk; the table files are no longer.
+
 ### 107.3 What moved, and what did not
 
 - **Event Horizon:** every line. The skill shot's three lanes are seven rows high and were eight: the words stand on row 15 now,
