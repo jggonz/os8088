@@ -1,0 +1,42 @@
+title THE MILL
+; A toccata: 16ths without a breath, every other one the TUNE, at its old pace, and every other
+; one the same high E, hammered. Under it the bass walks away from home (E, C, F, G, B), so
+; that the tune which stood still over one note now means something else each bar. In the
+; second eight the TUNE GOES DOWN INTO THE BASS, loud, and the comb spins a new line over it
+; whose lowest notes are still the tune.
+lead kA = @tine o4 q1 l16 v15 e v12 >e< v15 f+ v12 >e< v15 g v12 >e< v15 a v12 >e< v15 b v12 >e< v15 g v12 >e< v15 b v12 >e< b >e |
+lead kB = @tine o4 q1 l16 v15 b- v12 >e< v15 f+ v12 >e< v15 b- v12 >e< b- >e< v15 a v12 >e< v15 f v12 >e< v15 a v12 >e< a >e |
+lead kC = @tine o4 q1 l16 v15 e v12 >e< v15 f+ v12 >e< v15 g v12 >e< v15 a v12 >e< v15 b v12 >e< v15 g v12 >e< v15 b v12 >e< v15 >e e |
+lead kD = @tine o5 q1 l16 v15 d v12 g v15 <b v12 >g< v15 g v12 >g< v15 b v12 >g v15 d v12 g d g v15 d <b g d |
+lead kE = @tine o4 q1 l16 v15 e v12 b >e <b v15 g v12 b >e <b v15 b v12 >e g e <b >e g e |
+lead kF = @tine o4 q1 l16 v15 b- v12 >e f+ e <b- >e f+ e <v15 a v12 >c f c <a >c f c |
+lead kG = @tine o4 q1 l16 v15 g v12 b >e <b v15 a v12 >c e c <v15 b v12 >e g e v15 e v12 g b g |
+lead kH = @tine o5 q1 l16 v15 d v12 g b g <b >d g d v15 d e f+ g a b >c d |
+lead kL = @tine o6 q1 l16 v15 d <b g b >d v13 <b a g f+ e d c <b a g f+ |
+bass kE = o2 q1 v13 l8 e e >e <e e >e <e >e |
+bass kC = o2 q1 v13 l8 c c >c <c f f >f <f |
+bass kD = o2 q1 v13 l8 e e >e <e d d >d <d |
+bass kG = o2 q1 v13 l8 g g >g <g <b b >b <b |
+bass t1 = o2 q1 v15 l8 e f+ g a b g b b |
+bass t2 = o2 q1 v15 l8 b- f+ b- b- a f a a |
+bass t3 = o2 q1 v15 l8 e f+ g a b g b >e |
+bass t4 = o3 q1 v15 l8 d <b g b >d <d <b >d |
+chord k1 = o3 q3 v13 [egb]4. [egb]4. [egb]4 |
+chord k2 = o3 q3 v13 [f+b->e]4. [fa>c]4. [fa>c]4 |
+chord k4 = o3 q3 v13 [gb>d]4. [gb>d]4. [f+b>d]4 |
+order kA kE - dD
+order kB kC - dD
+order kC kD - dD
+order kD kG - dF
+order kA kE k1 dX
+order kB kC k2 dX
+order kC kD k1 dX
+order kD kG k4 dF
+order kE t1 k1 dX
+order kF t2 k2 dX
+order kG t3 k1 dX
+order kH t4 k4 dF
+order kE t1 k1 dX
+order kF t2 k2 dX
+order kG t3 k1 dX
+order kL t4 k4 dF

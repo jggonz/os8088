@@ -1,0 +1,48 @@
+title THE GIANT
+; Half time: the theme takes eight bars, a note a beat, in low brass, walking; the bass gallops
+; under it, one great drum on one and one on three. And over it, as fast as the piece can
+; go, the comb: a figure of four 16ths that turns with each step he takes. First from E below
+; the stave; then an octave up, with the comb broken three and three across the bar, and he falls down the stair.
+lead kA = @giant o3 q2 l4 v15 e f+ g a |
+lead kB = @giant o3 q2 v15 b4 g4 b2 |
+lead kC = @giant o3 q2 v15 b-4 f+4 b-2 |
+lead kD = @giant o3 q2 v15 a4 f4 a2 |
+lead kE = @giant o3 q2 l4 v15 b g b >e |
+lead kF = @giant o4 q2 l4 v15 d <b g b |
+lead kG = @giant o4 q2 v15 d2. <b4 |
+lead kH = @giant o4 q2 l4 v15 e f+ g a |
+lead kI = @giant o4 q2 v15 b4 g4 b2 |
+lead kJ = @giant o4 q2 v15 b-4 f+4 b-2 |
+lead kK = @giant o4 q2 v15 a4 f4 a2 |
+lead kL = @giant o4 q2 l4 v15 b g b >e |
+lead kM = @giant o5 q2 l4 v15 d <b g b |
+lead kN = @giant o5 q2 l8 v15 d <b g f+ e d <b g |
+bass kE = o2 q1 v12 l8 e e e e16 e16 e e e e16 e16 |
+bass kF = o2 q1 v12 l8 f+ f+ f+ f+16 f+16 f+ f+ f+ f+16 f+16 |
+bass kN = o2 q1 v12 l8 f f f f16 f16 f f f f16 f16 |
+bass kG = o2 q1 v12 l8 g g g g16 g16 g g g g16 g16 |
+bass kD = o2 q1 v12 l8 d d d d16 d16 d d d d16 d16 |
+bass kB = o1 q1 v12 l8 b b b b16 b16 b b b b16 b16 |
+chord kE = o5 q1 l16 v13 e b g b e b g b e b g b e b g b |
+chord kF = o5 q1 l16 v13 f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- |
+chord kN = o5 q1 l16 v13 f a >c <a f a >c <a f a >c <a f a >c <a |
+chord kG = o5 q1 l16 v13 d b g b d b g b d b g b d b g b |
+chord kX = o5 q1 l16 v13 e g b e g b >e <b e g b e g b >e <b |
+chord kY = o5 q1 l16 v13 f+ b- >e <f+ b- >e <b- >e <f+ b- >e <f+ b- >e <b- >e |
+drum k1 = l8 v14 k I i I t I n I |
+order kA kE kE k1
+order kB kE kE k1
+order kC kF kF k1
+order kD kN kN k1
+order kA kE kE k1
+order kE kE kE k1
+order kF kG kG k1
+order kG kG kG dF
+order kH kE kX k1
+order kI kG kX k1
+order kJ kF kY k1
+order kK kN kN k1
+order kH kE kX k1
+order kL kG kX k1
+order kM kG kG k1
+order kN kB kG dF

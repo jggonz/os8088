@@ -1,0 +1,68 @@
+; ESCAPEMENT - MIDNIGHT for the Mountain King: THE LIMP, a song of its own (kingmid.py)
+;
+; SEVEN in a bar, 2 + 2 + 3, at 205 to the quarter: a row is a 16th of 4 sub-ticks, a bar 56,
+; 1.03 s. The theme's first bar is seven notes and a rest: take the rest away and each
+; phrase comes an eighth too soon. So does the tick: the clock itself limps.
+; Three bars, once, under the clip (3.08 s), a stroke in each. Then 20 bars, 20.5 s: home dry; home
+; with chords; the comb running through it; four bars of blows, the last a stair down; and
+; the comb again.
+song limp "Midnight: the limp"
+groove 4
+unit 16
+rows 14
+measure 14
+spkbass
+dissonant
+scale e f+ g a b c d b- f c+
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+bass bI = o2 q2 v13 e4 r4 r4. |
+bass bJ = o2 q2 v13 e4 e4 e8 e8 e8 |
+drum dI = v14 e4 v12 I4 I4. |
+drum dJ = v14 e4 v12 k4 k8 v14 l16 k k k k |
+lead a1 = o4 q1 l8 v15 e f+ g a b g b |
+lead a2 = o4 q1 l8 v15 b- f+ b- a f a4 |
+lead a3 = o4 q1 l8 v15 e f+ g a b g >e |
+lead a4 = o5 q1 l8 v15 d <b g b >d4. |
+lead h1 = @box1m o5 q1 v15 e4 g4 @tine l16 e f+ g a b >c |
+lead h2 = @box1m o5 q1 v15 f+4 a4 @tine l16 f+ g a b >c d |
+lead h4 = @tine o6 q1 l16 v15 d c <b a g f+ e d c <b a g f+ d |
+lead f1 = @tine o5 q1 l16 v15 e v12 b v15 f+ g v12 b v15 a b v12 >e< v15 g b >e< b g b |
+lead f2 = @tine o5 q1 l16 v15 b- v12 e v15 f+ b- v12 e v15 a f v12 c v15 a >c< a f a c |
+lead f4 = @tine o6 q1 l16 v15 d v12 g v15 <b >d v12 g v15 <b g b >d <b g d <b g |
+bass E = o2 q1 v13 l8 e >e <e >e <e >e e |
+bass F = o2 q1 v13 l8 f+ >f+ <f+ f >f <f >f |
+bass G = o2 q1 v13 l8 g >g <g >g <g >g g |
+bass hE = o2 q2 v15 e4 g4 e4. |
+chord cE = o3 q3 v12 [gb>e]4 [gb>e]4 [gb>e]4. |
+chord cF = o3 q3 v12 [f+b->e]4 [f+b->e]8 [fa>c]4. r8 |
+chord cG = o3 q3 v12 [gb>d]4 [gb>d]4 [gb>d]4. |
+chord qE = o3 q3 v12 [gb>e]4 [b>eg]4 [gb>e]4. |
+drum dT = v14 k8 v12 I8 v14 N8 v12 I8 v14 n8 v12 I8 I8 |
+drum dF = l16 v15 k v13 K K K v15 t v13 K K K v15 k v13 K v15 t v13 K v15 k K |
+order - bI - dI
+order - bI - dI
+order - bJ - dJ
+order a1 E - dT
+order a2 F - dT
+order a3 E - dT
+order a4 G - dF
+order a1 E cE dT
+order a2 F cF dT
+order a3 E cE dT
+order a4 G cG dF
+order f1 E cE dT
+order f2 F cF dT
+order f1 E cE dT
+order f4 G cG dF
+order h1 hE qE dT
+order h2 hE qE dT
+order h1 hE qE dT
+order h4 G cG dF
+order f1 E cE dT
+order f2 F cF dT
+order f1 E cE dT
+order f4 G cG dF
+loop 3

@@ -311,3 +311,22 @@ playthrough?" On the page: table.js, `MARCH`; `index.html?gears=still#escapement
 - **One thing to know:** the king's look has the wheels at 80 ms a step now, faster than the song's first beat. With this the look's times are for the quiet dress only, and
   the song begins near the pace the tower had before it (`train` 92 ms after 112) and doubles.
 - Checked on the page with its sound on: the picture is within 20 ms of the song's place, and never a step back (webcheck: stage; same, for the bars). `index.html?gears=still` is for trying only.
+
+## 11. No wheel stands (the owner, 2026-12-24; VGA)
+
+"Found two more still gears (behind the hanging 'rail' sign). Are those turnable?" They are. Pictures: esc/wheels/before-after.png, sign.gif.
+
+- **What stood:** 27 wheels of the gear floor's three layers that lay across line 424, where its run `floor` begins, painted over each other. All are gone:
+  the floor is its 193 that lie wholly below the line, and turn.
+- **What is there now:** four more wheels on `train`, driven one by the next from the small wheel right of the great one: two of 20 teeth whose tops
+  go by over the table's name, 16 left of the sign and 12 right of it, with arms. They mesh, at the one speed, are whole on both sides of line 424, and march with the
+  rest to Mountain King, being on its run. No run, entry, start or count changed; of the colours only `floor`'s, fitted again.
+- **Two that half stood:** the wheel under the junction had its arms still and dark between the rail's wires; they go round behind the timbers now. And the owl's
+  great wheel had 39 pixels taken from it beside her head, by the window of her eyes.
+- **The checks:** `whole()` asks for the arms too. `standing()`, beside it, stops the build when a wheel is drawn that neither turns nor is in `STANDS` with
+  a reason, when more than half of what one sees of a lit floor wheel's teeth stands, and when `STANDS` names a wheel that is not there.
+- **`STANDS`, four:** the two spares that lie on the apron by the dividers; and the wheel and pinion under the watch, geared to the bowl's rack: they turn when the machine
+  brings a ball back (`well`). Not asked of the floor's lowest layer, at a tenth of a wheel's light: it is on `floor` like the others, but its colours barely
+  differ, and it is a shape in the deep.
+- **Weight:** none. The plate through ffpack.py, whole: 63,097 bytes, was 63,274; plane by plane 92,167, was 92,161.
+- The CGA and the Hercules are as they were: outlines in the dark there.

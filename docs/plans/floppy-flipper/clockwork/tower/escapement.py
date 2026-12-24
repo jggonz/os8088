@@ -20,6 +20,7 @@ What is done here beside the kit:
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import base64  # noqa: E402
+import contextlib  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import sys  # noqa: E402
@@ -390,13 +391,18 @@ def relight(t):
         t.rgb[sl] = np.maximum(t.rgb[sl], clean * DIM * a[..., None])
 
 
+def held(t):
+    """Where a wheel of `train` reaches into the foot, and nothing lies over it: the foot's own wheels are kept off by a cover that is none."""
+    return E.reduce2((t.held & (t.cover == HELD))[..., None].astype(np.float32))[..., 0] > 0.99
+
+
 def teeth(t):
     """The big wheels' teeth, when every shadow has fallen on them: every one that nothing lies over is on the run."""
     relight(t)
-    held = E.reduce2((t.held & (t.cover == HELD))[..., None].astype(np.float32))[..., 0] > 0.99
+    held_ = held(t)
     i = t.runs["train"]["start"] + 4
-    t.things = (t.cover_w() > 0.3) & ~held                               # (for whole(): what lies over a wheel)
-    bare = ((t.cover_w() < 0.5) | held) & (t.lab == 0)
+    t.things = (t.cover_w() > 0.3) & ~held_                               # (for whole(): what lies over a wheel)
+    bare = ((t.cover_w() < 0.5) | held_) & (t.lab == 0)
     for g, w, m, r, turn in t.toothed:
         m = m & bare[w]
         t.lab[w][m] = (i + np.floor(np.mod(turn * g.N + 0.5, 1) * 5).astype(int) % 5)[m]
@@ -422,14 +428,60 @@ def whole(t):
         for q in over:
             hid |= np.hypot(E.XW[w] - q.c[0], E.YW[w] - q.c[1] * ASP) < q.tip + 0.5
         tooth = (r > g.root + 0.4) & (r < g.tip - 0.4) & ~hid & ~on
+        if g.spokes:                                                      # and its arms, which are on the run whole
+            tooth |= (r > g.hub + 0.6) & (r < g.root - g.rim - 0.4) & ~hid & ~on
         rim = (r > g.root - 2.2) & (r < g.root - 0.6) & ~hid & (lit[w] < 0.8 * DIM * clean[w])
         for k in range(g.N):
             n = int((tooth & (cell == k)).sum()), int((rim & (cell == k)).sum())
             if n[0] > 2 or n[1] > 2:
                 a = g.off + g.way * TAU * k / g.N
-                bad.append("the wheel at (%.0f, %.0f), %d teeth: at (%.0f, %.0f) %d pixels of a tooth are not there and %d of the rim are black" % (
+                bad.append("the wheel at (%.0f, %.0f), %d teeth: at (%.0f, %.0f) %d pixels of a tooth or an arm are not on the run and %d of the rim are black" % (
                     *g.c, g.N, g.c[0] + g.root * math.cos(a), g.c[1] + g.root * math.sin(a) / ASP, *n))
     return bad
+
+
+STANDS = (((226, 612), "a spare: it lies on the apron, by the dividers"), ((242, 601), "a spare"),
+          ((60, 597), "under the watch: it is geared to the bowl's rack, and turns when that does (`well`)"),
+          ((45.7, 617.6), "the pinion between the two"))
+DEEP = 0.15                                                             # the gear floor's lowest layer: at a tenth of a wheel's light, a shape and no more
+
+
+@contextlib.contextmanager
+def drawn(t):
+    """Every wheel that is drawn, noted: t.all."""
+    draw, t.all = TK.Gear.draw, {}
+
+    def note(g, *a, **k):
+        t.all[id(g)] = g
+        return draw(g, *a, **k)
+    TK.Gear.draw = note
+    try:
+        yield
+    finally:
+        TK.Gear.draw = draw
+
+
+def standing(t):
+    """THE OTHER CHECK: a wheel that is lit turns, or is in STANDS with a reason. One that turns is on `train` or `works` (whole() has
+    those), or is animated; and of the gear floor's, all that can be seen of its teeth is on the run, but in the deep."""
+    f, bad, left = t.runs["floor"], [], list(STANDS)
+    on, free = (t.lab >= f["start"]) & (t.lab < f["start"] + f["n"]), ~t.things & ~t.overhead
+    turns = {id(q[1]) for q in t.wheels} | {id(g) for g in t.animated}
+    for k, (g, light) in enumerate(t.floor):
+        turns.add(id(g))
+        r = np.hypot(E.XW - g.c[0], E.YW - g.c[1] * ASP)
+        m = (r > g.root) & (r < g.tip) & free & (on | (t.lab == 0))
+        for q, _ in t.floor[k + 1:]:
+            m &= np.hypot(E.XW - q.c[0], E.YW - q.c[1] * ASP) > q.tip
+        if light > DEEP and m.sum() > 60 and (m & on).sum() < 0.5 * m.sum():
+            bad.append("the gear floor's at (%.0f, %.0f): %d of the %d pixels one sees of its teeth stand" % (*g.c, (m & ~on).sum(), m.sum()))
+    for c in [g.c for i, g in t.all.items() if i not in turns] + t.fixed:
+        n = [q for q in left if math.hypot(q[0][0] - c[0], q[0][1] - c[1]) < 1.5]
+        if n:
+            left.remove(n[0])
+        else:
+            bad.append("the wheel at (%.1f, %.1f) stands, and STANDS does not say why" % tuple(c))
+    return bad + ["STANDS has a wheel at %s, and there is none" % (q[0],) for q in left]
 
 
 def wheel(c, N, m, ramp, way=1, off=0.0, arms=True, **kw):
@@ -550,6 +602,7 @@ def dial(t):
     t.paint(sl, E.aa(q - RC + 0.2), rc("brass", np.clip(0.24 + 0.10 * -(np.cos(th) * 0.55 + np.sin(th) * 0.83), 0, 1)))
     g = Gear(CLOCK, 44, 2.4, ramp="brass", inner=R_CH + 2.0, top=0.86, dark=(0.10, 0.055, 0.025))
     t.zone = "top"
+    t.animated.append(g)
     t.animate("clockrim", g.win(), lambda X_, Y_, k: g.draw(X_, Y_, k / 8.0), 8, 7, 70)
     t.zone = None
     # the hoop
@@ -1398,7 +1451,7 @@ def gaze(t):
             rgb = np.where(m[..., None], e, rgb)
             al = np.where(m, 1.0, al)
         fr.append((np.repeat(np.repeat(rgb, 2, 0), 2, 1), E.scale_mask(al, 2, 2)))
-    t.lab[w][:] = 0
+    t.lab[w][np.any([a[::2, ::2] > 0 for _, a in fr], 0)] = 0             # (her eyes; the wheel beside her head goes on)
     t.poses("owl", sl, fr, 12, 700, key=(GL,))
 
 
@@ -1486,24 +1539,14 @@ def junction():
 JUNCTION = junction()
 
 
-def junction_bed(t, sl, X, Y, shadow):
+def junction_bed(t, sl, X, Y):
     """What lies under the junction, in its window: in the floor, a wheel the owl's great wheel drives (gearfloor() painted it);
-    on the floor, the siding's mouth, a rounded bell of copper. `shadow` is the rail's, already on all that is art. The wheel's
-    arms are colours that move and cannot carry a shadow: where one falls they are art, and dark. Between the wires the wheel is
-    dimmer and its arms stand, so that the timbers come first."""
-    w = tuple(slice(q.start // 2, q.stop // 2) for q in sl)
-    i, n = t.runs["train"]["start"], t.runs["train"]["n"]
-
-    def still(m):
-        m &= (t.lab[w] >= i) & (t.lab[w] < i + n)
-        t.lab[w][m] = 0
-        t.rgb[sl][E.scale_mask(m, 2, 2)] = (0.012, 0.010, 0.016)
-    still(shadow.reshape(shadow.shape[0] // 2, 2, shadow.shape[1] // 2, 2).mean((1, 3)) > 0.62)
+    on the floor, the siding's mouth, a rounded bell of copper. Between the wires the wheel's rim is dimmer; its arms and teeth go
+    round behind the timbers."""
     left, right = (np.interp(-Y, *zip(*[(-y, x) for x, y in JUNCTION["wires"][k]])) for k in (0, 3))
     bed = (Y > RJ[1] + 0.5) & (Y < 374) & (X > left) & (X < right)
     c = T(t.underwheel.c)
     t.paint(sl, 0.4 * bed * (np.hypot(X - c[0], Y - c[1]) < t.underwheel.tip + 1), (0.005, 0.005, 0.012))
-    still(bed[::2, ::2].copy())
     d = E.sd_poly(X, Y, BELL) - 1.0
     a = (X - 206) * 0.36 + (Y - 379) * 0.93
     t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
@@ -1544,7 +1587,7 @@ def rail(t, L):
     shw = slide(shw, 7, 12)
     t.paint(E.FULL, 0.62 * shw * (t.wall < 0.5), (0, 0, 0.015))
     over = np.zeros(X.shape, bool)
-    junction_bed(t, w, Xw, Yw, shw[w])
+    junction_bed(t, w, Xw, Yw)
 
     def stroke(sl, d, ramp, top, m, lo=0.05):
         t.paint(sl, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
@@ -1733,14 +1776,19 @@ HELD = 0.75
 
 
 def gearfloor(t):
-    """Wheels three deep. Those wholly below line 424 turn on the foot's own colours. Those above stand
-    still, but for the great wheel and its train, which are on common ones."""
+    """Wheels three deep. Those wholly below line 424 turn on the foot's own colours. No wheel lies across that line but those on
+    common ones: the great wheel, and what it drives, as far as the rail's sign on the right. None stands."""
     X, Y = E.XM, E.YM
-    t.toothed, t.wheels, t.clear = [], [], []
+    t.toothed, t.wheels, t.clear, t.fixed, t.animated = [], [], [], [], []
     great = wheel((86, 392), 32, 2.6, "brass", way=1)
     p1 = dress(great.drive(16, 8, ramp="brass"))
     p2 = dress(great.drive(12, 150, ramp="brass"))
     p3 = dress(great.drive(12, 197, ramp="brass"))
+    r1 = dress(p1.drive(20, 70, ramp="brass"))                             # four more, one after another, to the right, behind the name and the rail's sign
+    r2 = dress(r1.drive(20, 1, ramp="brass"))
+    r3 = dress(r2.drive(16, -31, ramp="brass"))
+    r4 = dress(r3.drive(12, 16, ramp="brass"))
+    r4.spokes = 3                                                          # (four teeth to an arm, as they all have)
     ow = wheel((254, 284), 32, 2.6, "brass", way=-1)
     o2 = dress(ow.drive(16, 57, ramp="brass"))
     o3 = t.underwheel = dress(ow.drive(20, 180, ramp="brass"))             # and one under the rail, where two roads become one (junction_bed())
@@ -1752,7 +1800,7 @@ def gearfloor(t):
     d = np.minimum(d, np.hypot(X[sl] - T(p1.c)[0], Y[sl] - T(p1.c)[1]) - p1.tip - 3)
     t.openf = (sl, d)
     lay = []
-    movers = [(p2, 0.48), (p3, 0.48), (p1, 0.48), (great, 0.48)]
+    movers = [(p2, 0.48), (p3, 0.48), (r1, 0.48), (r2, 0.48), (r4, 0.48), (r3, 0.48), (p1, 0.48), (great, 0.48)]
     for li, (m, sizes, ramps, light) in enumerate((
             (2.3, [8, 9, 10, 12, 16, 20], ["wall", "wall", "verd"], 0.13),
             (2.5, [8, 9, 10, 12, 16, 20, 24], ["brass", "wall", "copper", "brass"], 0.24),
@@ -1765,34 +1813,27 @@ def gearfloor(t):
         lay.append([(g, light * (1.0 if g.ramp != "wall" else 0.85)) for g in gs])
     count = sum(len(q) for q in lay)
     low = [[q for q in L if q[0].c[1] - q[0].tip / ASP > 424.5] for L in lay]
-    still = [q for L in lay for q in L if q[0].c[1] - q[0].tip / ASP <= 424.5 and not any(math.hypot(q[0].c[0] - g.c[0], (q[0].c[1] - g.c[1]) * ASP) < q[0].tip + g.tip - 3 for g in (great, p1))]
-    print("  gear floor: %d wheels, %d of them turning; %d stand" % (count, sum(len(q) for q in low), len(still)))
+    print("  gear floor: %d wheels turning, of %d packed: those that lie across line %d are left out" % (sum(len(q) for q in low), count, TK.LOW0))
+    t.floor = [q for L in low for q in L]
     # 1: the whole floor, the foot's wheels moving
     t.zone = "low"
-    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 14, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
+    depths(t, "floor", sl, d, t.floor, 16, 14, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
     t.zone = None
-    # 2: the ones that stand, over them
-    for g, light in still:
-        w = E.bwin([g.c], g.tip + 6)
-        c = T(g.c)
-        t.paint(w, 0.6 * np.clip(0.5 - (np.hypot(X[w] - c[0] - 2.2, Y[w] - c[1] - 3.2) - g.root) / 5, 0, 1) * E.aa(_at(t, w)), (0, 0, 0.01))
-        rgb, a = g.draw(X[w], Y[w], 0)
-        t.paint(w, a * E.aa(_at(t, w)), rgb * light * 0.95, cover=True)
-    # 3: the great wheel and its train, over those
+    # 2: the great wheel and its train, over those
     clr = np.zeros(X.shape, bool)
     for g, _ in movers:
         w = E.bwin([g.c], g.tip + 1.5)
         c = T(g.c)
         clr[w] |= np.hypot(X[w] - c[0], Y[w] - c[1]) < g.tip + 1.2
     t.cover[clr] = 0
-    s3 = E.mwin(10, 312, 180, 446)
+    s3 = E.mwin(10, 312, 314, 466)
     f = np.full(X.shape, 9.0, np.float32)
     f[sl] = d
     circ = np.min([np.hypot(X[s3] - T(g.c)[0], Y[s3] - T(g.c)[1]) - g.tip - 0.8 for g, _ in movers], 0)
     ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5)
-    t.held = clr & (Y > 424 * ASP) & (Y < 446 * ASP)                       # where it reaches into the foot, the foot's wheels stay off it;
+    t.held = clr & (Y > 424 * ASP)                                         # where it reaches into the foot, the foot's wheels stay off it;
     t.cover[t.held] = HELD                                                # teeth() can tell this from what does lie over it
-    # 4: the wheel behind the owl's side, and the two it drives
+    # 3: the wheel behind the owl's side, and the two it drives
     s4 = E.mwin(140, 236, 318, 362)
     d4 = [np.hypot(X[s4] - T(g.c)[0], Y[s4] - T(g.c)[1]) - g.tip - room for g, room in ((ow, 3.5), (o2, 3), (o3, 3))]
     d4 = np.minimum(np.minimum(d4[0], d4[1]), np.maximum(d4[2], 163.0 - X[s4]))              # (the line shaft and what it drives keep their floor)
@@ -1826,6 +1867,7 @@ def proud(t, L):
         X, Y = E.XM[sl], E.YM[sl]
         t.paint(sl, 0.85 * np.clip(1 - (np.hypot(X - c[0] - 5, Y - c[1] - 8) - g.tip) / 8, 0, 1), (0, 0, 0.01))
         t.paint(sl, E.aa(np.hypot(X - c[0], Y - c[1]) - g.tip - 0.8), (0.012, 0.01, 0.014))
+        t.animated.append(g)
         t.animate("fling", g.win(), lambda X_, Y_, k, g=g: g.draw(X_, Y_, k / 4.0), 24, 9, 45)
     t.zone = None
     m = np.zeros((H, W), bool)
@@ -2502,6 +2544,7 @@ def catch(t):
     wheel_, pin = (c[0], c[1], 24, 18.6, 21.6), None
     a = math.radians(120)
     pin = (c[0] + 28.6 * math.cos(a), c[1] + 28.6 * math.sin(a), 10, 6.4, 9.4)
+    t.fixed += [(q[0], q[1] / ASP) for q in (wheel_, pin)]
     for gx, gy, n, root, tip in (wheel_, pin):
         q = np.hypot(X - gx, Y - gy)
         t.paint(sl, 0.6 * np.clip(1 - (np.hypot(X - gx - 2.5, Y - gy - 3.5) - tip) / 4, 0, 1) * (case < -1), (0, 0, 0.01), cover=False)
@@ -3374,11 +3417,16 @@ def flipper(X, Y, a, b):
 def clear_under(t):
     """No wheel or shaft turns on top of what covers it."""
     for n in ("train", "works"):
-        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"]) & ((np.arange(H)[:, None] < TK.TOP1) | (n == "train"))] = 0
+        t.lab[(t.cover_w() > 0.5) & ~held(t) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"]) & ((np.arange(H)[:, None] < TK.TOP1) | (n == "train"))] = 0
 
 
 def build():
     t = Escapement("escapement", COMMON, TOP, LOW)
+    with drawn(t):
+        return paint(t)
+
+
+def paint(t):
     t.title = "ESCAPEMENT"
     L = TK.layout("escapement")
     paint_floor(t)
@@ -3449,8 +3497,8 @@ def build():
     pendulum(t)
     displays(t)
     t.compile()
-    bad = whole(t)
-    assert not bad, "wheels that end at nothing:\n  " + "\n  ".join(bad)
+    bad = whole(t) + standing(t)
+    assert not bad, "wheels that end at nothing, or stand:\n  " + "\n  ".join(bad)
     # she is above the floor too, and so is the cock the pendulum hangs from
     x, y = E.XW - PIV[0], E.YW / ASP
     t.overhead |= (y > 143) & (y < 157) & (np.abs(x) < 17 - np.clip(y - 146, 0, 9) * 1.1)

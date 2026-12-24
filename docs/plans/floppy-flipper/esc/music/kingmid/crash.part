@@ -1,0 +1,51 @@
+title THE CRASH
+; Grieg's own end, where the whole orchestra hits and stops and the tune runs between the
+; blows. The theme at twice its pace, broken off by brass; and after each blow NOTHING but
+; the clock, louder than anywhere else. The gaps close: a blow a bar, then two; three bars of
+; one beat tune, one beat blow; then the blows fall 3 + 3 + 2 under a climb. The last bar is
+; empty: tick, tock, tick, and it falls in again.
+lead kA = @tine o4 q1 l16 v15 e f+ g a b g b8 @crash e4 r4 |
+lead kB = @tine o4 q1 l16 v15 b- f+ b-8 a f a8 @crash e4 r4 |
+lead kC = @tine o4 q1 l16 v15 e f+ g a b g b >e @crash < g4 r4 |
+lead kD = @tine o5 q1 l16 v15 d <b g b >d8 r8 <@crash q2 l8 b b b r |
+lead kE = @crash o5 q1 v15 e4 @tine l16 e f+ g a b g b8 @crash e4 |
+lead kH = @tine o6 q1 l16 v15 d <b g b >d8 r8 <@crash q2 l8 f+ f+ f+ r |
+lead kI = @tine o5 q1 l16 v15 e f+ g a @crash e4 @tine l16 b g b8 @crash e4 |
+lead kJ = @tine o5 q1 l16 v15 b- f+ b-8 @crash c4 @tine l16 a f a8 @crash c4 |
+lead kM = @tine o4 q1 l16 v15 e v13 g b v15 e v13 g b v15 e v13 g v15 f+ v13 a >c <v15 f+ v13 a >c <v15 f+ v13 a |
+lead kN = @tine o4 q1 l16 v15 g v13 b >d <v15 g v13 b >d <v15 g v13 b v15 a >v13 c e <v15 a >v13 c e <v15 a >v13 e |
+lead kP = @crash o5 q2 v15 e4 r2. |
+bass k1 = o2 q2 v15 r2 e4 r4 |
+bass k4 = o1 q2 v15 r2 l8 b b b r |
+bass k5 = o2 q2 v15 e4 r2 e4 |
+bass k9 = o2 q2 v15 r4 e4 r4 e4 |
+bass kD = o2 q2 v15 e4. e4 e8 f+4 |
+bass kE = o2 q2 v15 g4. g4 g8 a4 |
+bass kG = o2 q2 v15 e4 r2. |
+chord k1 = @brass o3 q4 v15 r2 [gb>e]4 r4 |
+chord k4 = @brass o3 q3 v15 r2 l8 [f+b>d] [f+b>d] [f+b>d] r |
+chord k5 = @brass o3 q4 v15 [gb>e]4 r2 [gb>e]4 |
+chord k9 = @brass o3 q4 v15 r4 [gb>e]4 r4 [gb>e]4 |
+chord kD = @brass o3 q4 v14 [gb>e]4. [gb>e]4 r8 [a>cf+]4 |
+chord kE = @brass o3 q4 v14 [b>dg]4. [b>dg]4 r8 [>cea]4 |
+chord kG = @brass o3 q4 v15 [gb>e]4 r2. |
+drum k1 = v12 I8 I8 I8 I8 v15 k4 v14 i8 n8 |
+drum k5 = v15 k4 v12 I8 I8 I8 I8 v15 k4 |
+drum k9 = v12 I8 I8 v15 k4 v12 I8 I8 v15 k4 |
+drum kG = v15 k4 v14 i4 n4 i4 |
+order kA k1 k1 k1
+order kB k1 k1 k1
+order kC k1 k1 k1
+order kD k4 k4 k1
+order kE k5 k5 k5
+order kB k1 k1 k1
+order kE k5 k5 k5
+order kH k4 k4 k1
+order kI k9 k9 k9
+order kJ k9 k9 k9
+order kI k9 k9 k9
+order kH k4 k4 k1
+order kM kD kD dX
+order kM kD kD dX
+order kN kE kE dF
+order kP kG kG kG

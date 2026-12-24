@@ -1,0 +1,15 @@
+
+; --- MIDNIGHT'S KING, THE OPTIONS (kingmid/). AFTER everything else in bank.bmb, so that no
+; instrument or effect before them changes its number. An option carries only those it names.
+inst tine               ; the box's comb with nothing on it for the speaker: for running 16ths,
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00      ; where the octave's ping would be half the note
+inst crash              ; the comb and, on the speaker, a chord thrown down two octaves
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 24 24 19 19 12 12 7 7 0 0 -5 -5 -12
+  spkonly
+inst brass              ; low brass, short or held; the crash's chords
+  fm  21 16 A0 05 00 / 21 09 A0 07 00 / 0C
+inst giant              ; the same, and on the speaker the comb chatters over each low note
+  fm  21 16 A0 05 00 / 21 04 A0 07 00 / 0C
+  macro 0 0 0 0 0 0 0 0 | 24 24 19 19 24 24 12 12 0 0
+  spkonly

@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Midnight's Mountain King: five options</title>
+<style>
+:root{--bg:#14161d;--card:#1d212b;--line:#343a48;--ink:#ece6d6;--dim:#a8a396;--gold:#e0ad4f;--on:#2c2616}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:24px 16px 80px}h1{font:600 28px/1.2 Georgia,serif;margin:0 0 4px}h2{font:600 20px/1.2 Georgia,serif;margin:34px 0 10px}h3{font:600 18px/1.25 Georgia,serif;margin:0}
+p{margin:0 0 8px;color:var(--dim)}.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin:14px 0;display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:44px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--gold)}button:disabled{color:#747062;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button.on,button[aria-pressed=true]{background:var(--on);border-color:var(--gold);color:var(--gold)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:8px}.card.on{border-color:var(--gold)}.card p{flex:1;margin:0}.card button{background:var(--bg);align-self:flex-start}.card button.on{background:var(--on)}
+#now{flex:1;min-width:210px;color:var(--dim)}label{display:flex;gap:8px;align-items:center;color:var(--dim)}input[type=range]{accent-color:var(--gold)}
+</style>
+<main>
+<h1>Midnight's Mountain King: five options</h1>
+<p>What plays at midnight when the Mountain King was the last song chosen. Each opens with the clip's three seconds, as in the game, then goes round until you stop it.</p>
+<div class="bar"><div class="seg" role="group" aria-label="Device"><button id="fm" aria-pressed="true">AdLib</button><button id="spk" aria-pressed="false">PC speaker</button></div>
+<button id="ring" disabled>Ring the twelve</button><button id="one" disabled>One stroke</button><button id="stop" disabled>Stop</button>
+<label>Volume <input id="vol" type="range" min="0" max="100" value="80"></label><div id="now" aria-live="polite">Nothing is playing.</div></div>
+<p>"Ring the twelve" strikes them at a player's uneven pace, 39 seconds in all, over whatever plays; after the last the tower runs, as it does when midnight is won.</p>
+<h2>The options</h2><div class="cards" id="opts"></div>
+<h2>As it is now</h2><div class="cards" id="old"></div>
+</main>
+<script>
+/*DATA*/
+const T={chase:['The chase',"The tune at twice its pace, and a second comb running after it one beat behind. On the speaker the tune chases itself down an octave."],
+crash:['The crash',"Grieg's own ending: the whole orchestra hits, stops, and there is nothing but the clock. The gaps close until there are none, then one empty bar."],
+giant:['The giant',"Half as fast and very heavy: low brass walks the tune while the comb goes as fast as it can above him."],
+mill:['The mill',"One high note hammered without a rest, the tune between its strokes. The bass walks away from home, then takes the tune itself."],
+limp:['The limp',"Seven in a bar, not eight, and faster than all the others: every phrase comes a beat's half too soon, and so does the tick."],
+now:['Mountain King today',"The tune in even eighths over the common bass and drum."],clock:["Grandfather's Clock","Midnight after the Clock. No option changes it."],green:['Greensleeves',"Midnight after Greensleeves. No option changes it."]};
+const $=i=>document.getElementById(i),buf={};let ac,out,duck,arm='fm',cur=null,job=0,hits=[],timer=0,n=0;
+function ctx(){if(!ac){ac=new AudioContext();out=ac.createGain();out.connect(ac.destination);duck=ac.createGain();duck.connect(out);vol()}ac.resume()}
+const vol=()=>{if(out)out.gain.value=($('vol').value/100)**2*1.3};
+async function get(key,a=arm){const id=a+key;if(buf[id])return buf[id];const o=S[key];
+if(a==='fm'){const b=Uint8Array.from(atob(o.fm),c=>c.charCodeAt(0));return buf[id]=await ac.decodeAudioData(b.buffer)}
+const R=ac.sampleRate,b=ac.createBuffer(1,Math.ceil((o.t+.05)*R),R),d=b.getChannelData(0);let ph=0;
+for(const[t,l,h]of o.spk){const i0=Math.round(t*R),m=Math.round(l*R);for(let i=0;i<m;i++){ph+=h/R;d[i0+i]=ph%1<.5?.22:-.22}}
+let y=0;for(let i=0;i<d.length;i++){y+=.35*(d[i]-y);d[i]=y}return buf[id]=b}
+function place(){let p=cur.off+ac.currentTime-cur.at;const L=S[cur.key].loop;return p>L[1]?L[0]+(p-L[0])%(L[1]-L[0]):p}
+function show(){document.querySelectorAll('[data-k]').forEach(c=>{const on=cur?.key===c.dataset.k;c.classList.toggle('on',on);const b=c.querySelector('button');b.classList.toggle('on',on);b.textContent=on?'From the top':'Play'});
+$('ring').disabled=$('one').disabled=$('stop').disabled=!cur;$('ring').textContent=timer?'Stop ringing':'Ring the twelve';
+$('now').textContent=!cur?'Nothing is playing.':T[cur.key][0]+(n?', stroke '+n+' of 12':'')}
+function halt(){if(cur){try{cur.src.stop()}catch{}cur=null}}
+function quiet(){clearTimeout(timer);timer=0;n=0}
+async function start(key,off=0){const me=++job;ctx();const b=await get(key);if(me!==job)return;halt();const o=S[key],src=ac.createBufferSource();src.buffer=b;src.connect(duck);src.loop=true;src.loopStart=o.loop[0];src.loopEnd=o.loop[1];const at=ac.currentTime+.03;src.start(at,off);cur={key,src,off,at};show()}
+async function strike(k,own){ctx();const b=await get(k);const h=hits.pop();try{h?.stop()}catch{}const s=ac.createBufferSource();s.buffer=b;s.connect(out);s.start();hits.push(s);
+if(arm==='spk'&&!own){const e=S[k].spk.at(-1);duck.gain.cancelScheduledValues(0);duck.gain.setValueAtTime(0,ac.currentTime);duck.gain.setValueAtTime(1,ac.currentTime+e[0]+e[1])}}
+function next(){timer=setTimeout(()=>{n++;strike('stroke'+n);if(n<12){next();show()}else{show();timer=setTimeout(()=>{quiet();job++;halt();strike('sruns',1);show();$('now').textContent='Twelve: the tower runs'},180)}},PACE[n]*1000)}
+$('ring').onclick=()=>{const on=!!timer;quiet();if(!on)next();show()};
+$('one').onclick=()=>{if(timer)return;n=n%12+1;strike('stroke'+n);show()};
+$('stop').onclick=()=>{quiet();job++;halt();try{hits.pop()?.stop()}catch{}show()};
+for(const[id,l]of[['opts',['chase','crash','giant','mill','limp']],['old',['now','clock','green']]])for(const k of l){const c=document.createElement('div'),h=document.createElement('h3'),p=document.createElement('p'),b=document.createElement('button');c.className='card';c.dataset.k=k;h.textContent=T[k][0];p.textContent=T[k][1];b.type='button';b.textContent='Play';b.setAttribute('aria-label','Play '+T[k][0]);b.onclick=()=>{quiet();start(k)};c.append(h,p,b);$(id).append(c)}
+function device(a){if(a===arm)return;const p=cur&&place();arm=a;for(const i of['fm','spk'])$(i).setAttribute('aria-pressed',i===a);if(duck){duck.gain.cancelScheduledValues(0);duck.gain.value=1}if(cur)start(cur.key,p)}
+$('fm').onclick=()=>device('fm');$('spk').onclick=()=>device('spk');$('vol').oninput=vol;
+</script></html>
