@@ -62,9 +62,22 @@ ff_shgo:
 ; the face follows it (ff_shplay)
 ff_shbare:
     push si
+    mov al, CWHITE              ; (the window is WF_OWNBG: its ground is ours)
+    call OSAPI_SET_COLOR
     mov bx, si
-    call OSAPI_WM_CONTENT
-    mov cx, ax
+    call OSAPI_WM_GEOM          ; CX, DX = the content's size
+    mov di, dx
+    call OSAPI_WM_CONTENT       ; AX, DX = its corner
+    push ax
+    push dx
+    mov bx, dx
+    add dx, di
+    dec dx
+    add cx, ax
+    dec cx
+    call OSAPI_GFX_FILL
+    pop dx
+    pop cx
     add cx, [ff_sh + FFSB_STX]
     add dx, [ff_sh + FFSB_STY]
     mov si, ff_backmsg
@@ -147,7 +160,9 @@ ff_shnewp:
     call ff_shpic
     mov bp, 4 * FFSH_NEWPIC
     mov si, [ff_win]
-    jmp ff_shverb
+    call ff_shverb
+    mov al, 1                   ; it stands still from here
+    jmp short ff_shsave
 
 ; -----------------------------------------------------------------------------
 ; WHAT IS DONE WHILE THE PLAYER LOOKS AT THE WINDOW (FLIPPER-SPEC 93.4). The
@@ -175,10 +190,21 @@ FFPR_CFG    equ 4
 FFPR_DONE   equ 5
 FFPR_LOOK   equ 7               ; ticks between two looks
 
+; ff_shsave - AL = 0: the window may change while it is covered, so the kernel must not
+; put its pixels back when it is raised (SPEC.md 11.96.1, 11.96.18: a picture that comes
+; with the window wholly covered is not drawn, and the cache would stand). AL = any: it
+; will not. Keeps everything but AH, BX
+ff_shsave:
+    mov ah, WFB_SAVEU
+    mov bx, [ff_win]
+    call OSAPI_WM_FLAG
+    ret
+
 ; ff_shsoon - AL = the step to go on from. Keeps everything but AX, BX
 ff_shsoon:
     mov [ff_pre], al
     mov byte [ff_tin], 1
+    call ff_shsave              ; (FFPR_PIC is 0: a picture to come)
 ff_sharm:
     mov ax, FFPR_LOOK
     mov bx, [ff_win]
@@ -446,6 +472,8 @@ ff_shplay:
     mov byte [ff_err], FFERR_SWAP
     jc .away
     call ff_shneed              ; (known by now, but to an Enter before the picture)
+    xor al, al                  ; (the score is another by the time it is seen again)
+    call ff_shsave
     mov byte [ff_shon], 0       ; (its callbacks are nothing while a launch is on)
     mov byte [ff_shsaid], 0
     inc byte [ff_lnch]
@@ -483,13 +511,12 @@ ff_shplay:
     jmp ff_shsoon
 .away:
     call ff_shsays
-; ff_shface - the face again, whole, its ground first
+; ff_shface - the face again, whole (the bar stood there, or another disk's tables)
 ff_shface:
     mov bx, [ff_win]
     call OSAPI_WM_CLIP_SET
     jc .r
     mov bp, 4 * FFSH_PAINT
-    mov ax, 1                   ; (the bar stood there, or another disk's tables)
     mov si, [ff_win]
     call ff_shverb
 .r:
@@ -1367,7 +1394,7 @@ ff_shload:
     mov cx, ax
     add ax, [ff_barx]
     sub ax, 8
-    add cx, FFSH_CW - 1
+    add cx, FFSH_BARR + 7       ; (its card's edge is the next pixel)
     mov bx, dx
     add dx, 7
     call OSAPI_GFX_FILL

@@ -865,3 +865,17 @@ against the picture with none wrong.
   then fitted a hole that another claim needed: "Needs 358K: has 403K". A launch tries twice now.
 - **"Basically anything faster can."** Nearly. Thirty-odd machines were measured, and the line is a
   7 MHz one with a CGA and a 10 MHz one with a slow VGA.
+
+### The window's front page, made on purpose (2026-12-24)
+
+- **What was wrong could be counted.** The list, the read-out, Reload and Play stopped at four
+  different right edges, and nothing had a frame.
+- **Three looks, in the package and on three cards, not drawn in a paint program.** A mock-up
+  would not have shown a black heading running into a black selection, or a speaker's grille
+  rubbing out half a frame on the Hercules. The owner took the cards on a dotted apron.
+- **The ground was laid twice, and then once.** First tried, the apron was painted whole and the
+  cards on top: 28,980 pixels drawn twice on a VGA when the options close. Laid round the cards
+  instead, it is a few hundred, and fewer than the page it replaced.
+- **A pattern has a phase.** The kernel's pattern is counted from the screen's top, and a dragged
+  window takes its pixels with it: one row up, and 3,371 pixels disagree with the next paint.
+- **An EGA's window, seen at last** - under a kernel told it has an EGA, not on a card.
