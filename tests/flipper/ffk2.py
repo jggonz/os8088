@@ -839,6 +839,15 @@ def put_stage(g, f, edges):
         put("ffkw_oct", b"\0")
     if "turbo" in f:                       # (its rules set the steps with it)
         m.write(g.eat("ffq") + T.A["FFQ_STEPS"], struct.pack("<H", 5 if f["turbo"] else 4))
+        # (the image that has just ended may have its steps still to count, and those were of the Turbo there was:
+        # they are counted for it, and the next image's are of this one - in play Turbo comes and goes in a step)
+        w_ = lambda n: g.word(g.eat(n))                # noqa: E731
+        owes, was = (w_("ffs_t") - w_("ffkw_t")) & 0xFFFF, w_("ffkw_tb")
+        owes = owes * 4 // 5 if was else owes
+        if m.read(g.eat("ffkw_up"), 1)[0]:
+            m.write(g.eat("ffkw_m") + 2, struct.pack("<H", (g.word(g.eat("ffkw_m") + 2) - owes) & 0xFFFF))
+        put("ffkw_turn", struct.pack("<H", w_("ffkw_turn") + owes)); put("ffkw_t", struct.pack("<H", w_("ffs_t")))
+        put("ffkw_tb", struct.pack("<H", f["turbo"]))
     if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
         put("ffp_sg1", struct.pack("<H", 0 if f["gate"] else edges[0]))
     if "drops" in f:
@@ -902,13 +911,16 @@ def displays(card, secs=None):
                     break
             clip = m.read(g.eat("ffe_clip"), 1)[0]
             on, over = m.read(bss, 384), m.read(bss + 384, 384)
-            # THE MESSAGE'S CLOCK is the page's, to the step (FLIPPER-SPEC 105.1): the same message, and what it
-            # has left, or an image's steps more (an image without a look is counted at its very end), or one step
-            # less (Turbo's fifths)
+            # THE MESSAGE'S CLOCK is the page's (FLIPPER-SPEC 105.1): the same message with as much left, to the STEP,
+            # an image being four. The guest is read before the image's end, where one without a look is counted: what
+            # it is still to take off goes off here (four of Turbo's five steps are counted)
             mq = m.read(g.eat("ffkw_m"), 4)
             mine = ("", 0) if mq[0] == 255 else (ffk640.PAGE_ORDER[mq[0]], struct.unpack("<h", mq[2:])[0])
+            owes = (g.word(g.eat("ffs_t")) - g.word(g.eat("ffkw_t"))) & 0xFFFF
+            if mine[0] and m.read(g.eat("ffkw_up"), 1)[0]:
+                mine = (mine[0], mine[1] - (owes * 4 // 5 if g.word(g.eat("ffkw_tb")) else owes))
             its = (ref["said"][i][0], round(ref["said"][i][1] * RATE[card]))
-            if mine[0] != its[0] and (mine[0], its[0]) != before_[:2] and before_[2] or mine[0] == its[0] and mine[0] and not -1 <= mine[1] - its[1] <= 4:
+            if mine[0] != its[0] and (mine[0], its[0]) != before_[:2] and before_[2] or mine[0] == its[0] and mine[0] and mine[1] != its[1]:
                 clock.append((i, its, mine))
             before_ = (mine[0], its[0], mine[0] != its[0])
             q = ref["images"][min(i + 1, len(ref["images"]) - 1)]    # (its clock may turn a page an image sooner)
@@ -972,6 +984,7 @@ def displays(card, secs=None):
                                 g.shot("k640-%s-display%d.png" % (card, glass[1]))
                                 print("     THE GLASS at image %d (%s): %d of the display's dots are not the layer's%s" % (i, page, wrong, " (look %d: %s)" % (st["look"], cols) if card == "vga" else ""))
                 was_ = now_
+                pic.look = st["look"]                  # (seen() goes by the look an image ago, and is not asked in each)
             if page != before and page not in shot:
                 shot[page] = i + 12
             if i in shot.values() and os.environ.get("FF_SHOTS"):
