@@ -93,7 +93,8 @@ def pages_blob():
     unknown = set(scenes()["values"]) ^ (set(PAGE_VALUES) - {"BALLS"})
     if unknown:
         raise SystemExit("ffescshow: ffescb.inc's FFWV_* and escenes.json's values differ in %s" % sorted(unknown))
-    return ffpages.pack(scenes(), PAGE_ORDER, PAGE_VALUES, w, constant=("BALLS",), rename=words, both={("DID", "NEED"): N["FFWV_COUNT"], ("NIGHT", "HOUR"): N["FFWV_WHEN"]})
+    return ffpages.pack(scenes(), PAGE_ORDER, PAGE_VALUES, w, constant=("BALLS",), rename=words, both={("DID", "NEED"): N["FFWV_COUNT"], ("NIGHT", "HOUR"): N["FFWV_WHEN"], ("HOUR", "POINTS"): N["FFWV_HOUR"]}    # (the last: a message's, set as it goes up)
+                       )
 
 
 def clip_blob(card=None):

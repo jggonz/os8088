@@ -145,8 +145,12 @@ ffz_clippl:
 ;   in the cup           its line
 ;   in the shaft, lost   the view stands on the lower display, its name over it
 ;   carried              where it will come out: so a launch is seen from the clock
-;   in the box, stopped  the nearest display, whole - a clip or a song to choose is on it -
+;   stopped              the nearest display, whole - a clip or a song to choose is on it -
 ;                        while there is time to be back for the ball
+;   in the box           the box, its lamps and the lower display's first 12 rows, from when
+;                        it takes the ball: the lid's clip and the songs' pages are made for
+;                        those (esc/ROUND7.md, 7); not on the Hercules, whose view has them
+;                        as it is. A stop that lies over it has its display whole
 ; Keeps BX, SI
 ffz_view:
     mov al, [ffs_state]
@@ -197,6 +201,28 @@ ffz_view:
     dec ax
     jmp .to
 .near:
+    cmp byte [ffs_state], FFST_BOX ; (the box itself, not a stop that lies over it)
+    jne .near1
+    cmp word [bx + FFP_DLINES], 48
+    jne .near1
+    mov ax, [bx + FFP_DISP + 6]
+    add ax, 24
+    sub ax, [bx + FFP_VIEW]
+    mov [ffz_vq], ax
+    mov dx, di
+    sub dx, ax
+    mov ax, [bx + FFP_ZT]       ; AX = how far the ball's own view is from it
+    sub ax, dx
+    jge .so
+    mov ax, dx
+    sub ax, [bx + FFP_ZB]
+    jge .so
+    xor ax, ax
+.so:
+    call .steps
+    cmp ax, [ffs_timer]
+    jb .go                      ; (else as below: it goes to the ball)
+.near1:
     push si
     mov word [ffz_vo], 7FFFh
     lea si, [bx + FFP_DISP + 2]
@@ -252,11 +278,15 @@ ffz_view:
     jl .go
 .t:
     mov ax, [ffz_vo]
-    xor dx, dx
-    div word [si + FFPC_DN]
-    add ax, 6
-    mul word [ffq + FFQ_STEPS]
-    cmp ax, [ffs_timer]
+    call .steps
+    mov dx, [ffs_timer]
+    cmp byte [ffs_state], FFST_FREEZE
+    jne .t1
+    cmp byte [ffs_fz_st], FFST_BOX ; (the box's own hold is still to come)
+    jne .t1
+    add dx, [ffs_fz_t]
+.t1:
+    cmp ax, dx
     jae .no
 .go:
     mov ax, [ffz_vq]
@@ -272,4 +302,10 @@ ffz_view:
 .z:
     add di, ax
     clc
+    ret
+.steps:                         ; AX = lines -> the steps the view takes to come so far, and six
+    xor dx, dx                  ; images
+    div word [si + FFPC_DN]
+    add ax, 6
+    mul word [ffq + FFQ_STEPS]
     ret
