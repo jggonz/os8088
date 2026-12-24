@@ -506,6 +506,14 @@
   "strings": "075d3ddf5a3a826e",
   "why": "written for small360/small720 shipping: Edit menu items from files.inc, single select on kern_small, drag is a Cut, paste refusal FERR_NODISK = No disk"
  },
+ "FLIPPER_O88": {
+  "sources": [
+   "apps/flipper"
+  ],
+  "stamped": "eb58f1c19",
+  "strings": "688b0cc9617abbf6",
+  "why": "a score the disk will not take is said: added to Files"
+ },
  "FLOWER_JPG": {
   "sources": [],
   "stamped": "e4576a70",

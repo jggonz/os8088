@@ -62,7 +62,8 @@ SPEC.md 24.6, the 720KB geometry's second apps disk, more720.img, SPEC.md
 24.7, the 128KB machine's small360.img and small720.img, SPEC.md 24.5.7, and
 WIN16's own disk in four geometries, SPEC.md 124.18.1, which packs under
 PROGRAMS/WIN16 like a one-program disk but is required, being built by
-`make`), and so is the emulator system disk (`make emu`, SPEC.md 9.11.7). The
+`make`), and so are the emulator system disk (`make emu`, SPEC.md 9.11.7) and
+Floppy Flipper's four disks (`make flipperdisk`). The
 one-program disks, the everything sets, the live media (`make live`), the
 video machines (`make viddemozip`) and the tools (`make toolszip`) are
 on-demand targets; their zips are written when they were built and named as
@@ -648,6 +649,18 @@ ITEMS = [
      "writable. It is on the live media too.",
      [("regulus.img", "1.44MB", ""), ("regulus120.img", "1.2MB", ""),
       ("regulus720.img", "720KB", ""), ("regulus360.img", "360KB", "")]),
+    ("progs", "Floppy Flipper", True,
+     "Pinball on three scrolling tables: Event Horizon, where three locked "
+     "balls open a black hole; 640K, where you build a computer from a bare "
+     "1981 machine; and ESCAPEMENT, a night in a clockwork tower. It plays "
+     "on VGA, CGA and Hercules with sound on an AdLib, a Sound Blaster or "
+     "the PC speaker, and needs 640KB of memory. Each 360KB disk carries the "
+     "game and one table; the 720KB disk carries all three. High scores are "
+     "kept on the disk the game is on. It is on the live media too.",
+     [("event360.img", "360KB", "Event Horizon"),
+      ("640k-360.img", "360KB", "640K"),
+      ("escap360.img", "360KB", "ESCAPEMENT"),
+      ("flip-720.img", "720KB", "all three tables")]),
     ("progs", "Video Battle", False,
      "A turn-based battle whose picture is video: a loop plays while you "
      "choose a command from the menu under it, and each command's clip "
@@ -774,6 +787,11 @@ DEST = {
     "xmastree360b.img": "PROGRAMS/XMASTREE/XMAS360B.IMG",
     "xmastree360c.img": "PROGRAMS/XMASTREE/XMAS360C.IMG",
     "xmastree360d.img": "PROGRAMS/XMASTREE/XMAS360D.IMG",
+    # Floppy Flipper's: a 360KB disk a table, and the 720KB one with all three
+    "event360.img": "PROGRAMS/FLIPPER/EVENT360.IMG",
+    "640k-360.img": "PROGRAMS/FLIPPER/640K-360.IMG",
+    "escap360.img": "PROGRAMS/FLIPPER/ESCAP360.IMG",
+    "flip-720.img": "PROGRAMS/FLIPPER/FLIP-720.IMG",
     # Video Battle's VGA and Hercules demos: 1.44MB like its CGA disk, so
     # the size alone cannot name them
     "vbattlev.img": "PROGRAMS/VBATTLE/VBATV144.IMG",
@@ -1234,11 +1252,11 @@ def main():
             packed.append((item, found))
 
     if missing:
-        print("mkzip: these are built by `make`, `make emu`, `make mega` and `make setup-media` and "
+        print("mkzip: these are built by `make`, `make emu`, `make mega`, `make flipperdisk` and `make setup-media` and "
               "are not in %s:" % bd, file=sys.stderr)
         for m in missing:
             print("  %s" % m, file=sys.stderr)
-        print("mkzip: run `make && make emu && make mega && make setup-media` and try again -- "
+        print("mkzip: run `make && make emu && make mega && make flipperdisk && make setup-media` and try again -- "
               "refusing to pack a partial release.", file=sys.stderr)
         return 1
 

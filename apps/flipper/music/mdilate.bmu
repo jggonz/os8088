@@ -1,0 +1,40 @@
+; FLOPPY FLIPPER - Event Horizon, the cut-in for TIME DILATION
+; Gravity Well's own figure at HALF SPEED: the same notes, each twice as long.
+;
+; A MINOR, 82 BPM: a row is TEN sub-ticks (183 ms) where Gravity Well's is
+; five, so a bar is two of its bars and the cut lands on the beat. The lead
+; is Gravity Well's A, bars 1 - 4, note for note; under it the gallop is
+; gone - the bass walks in quarters - and the drums are half-time.
+; The loop is 4 bars, 640 sub-ticks, 11.7 s. One patch a channel, and they
+; are Gravity Well's (organ, sbass, stab): a cut re-patches nothing.
+; THE SPEAKER: the figure, slow; the kick's blip on 1 and the snare's on 3,
+; each where a note starts.
+
+song mdilate "Time Dilation"
+groove 10
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g
+
+lead L1 = o5 l16 e8 a8 >c8 <b a e8 a8 >c <b a8 |
+lead L2 = o5 l16 e8 a8 >c8 <b a >e4 d8 c8 |
+lead L3 = o5 l16 f8 a8 >c8 <b a f8 a8 >c <b a8 |
+lead L4 = o5 l16 g8 b8 >d8 c <b >d4 <b8 g8 |
+bass BA = o2 v11 l4 a a >a <a |
+bass BF = o2 v11 l4 f f >f <f |
+bass BG = o2 v11 l4 g g >g <g |
+chord CA = o3 v10 r2 [a >c e]4 r4 |
+chord CF = o3 v10 r2 [a >c f]4 r4 |
+chord CG = o3 v10 r2 [b >d g]4 r4 |
+drum D = v14 k4 q36 v9 h4 q30 v13 s4 q36 v9 h4 |
+
+order L1 BA CA D
+order L2 BA CA D
+order L3 BF CF D
+order L4 BG CG D
+loop 0

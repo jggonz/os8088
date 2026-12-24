@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clockwork table designs</title>
+<meta name="claude:search" content="Four pinball table concepts on a clockwork theme for the Floppy Flipper game: Anticlockwise, Complications, Minerva and Opus 8088. Each is a pixel art table with live VGA palette animation and its main idea to try: run time backwards, swing a watch's hands, be watched by a clockwork owl, pin a music box barrel and hear it. Pick a table, change its light, fire effects, scroll the camera and compare.">
+<link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2a160c;--panel:#40240f;--ink:#fbeed6;--soft:#d9bd94;--key:#6b3f1a;--edge:#1a0c05;--on:#e9b44c;--onink:#241105}
+[data-t=complications]{--bg:#101c4a;--panel:#1b2c6b;--ink:#fffaf0;--soft:#c3cdef;--key:#2f458f;--edge:#070d28;--on:#f0c869;--onink:#101c4a}
+[data-t=minerva]{--bg:#0e2a23;--panel:#173d32;--ink:#f7f0df;--soft:#aecbbb;--key:#285a49;--edge:#05130f;--on:#f2a43a;--onink:#0e2a23}
+[data-t=opus]{--bg:#5a0d1d;--panel:#74172a;--ink:#fff3e4;--soft:#f0bfae;--key:#94283b;--edge:#2d040c;--on:#f3cd84;--onink:#4a0a17}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",Candara,sans-serif;overflow-x:clip;transition:background .4s}
+main,header{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:24px;display:flex;flex-wrap:wrap;gap:6px 30px;align-items:baseline}
+h1,h2{font:400 clamp(32px,4.4vw,50px)/1.05 "Rozha One",Georgia,serif;margin:0}
+h2{margin-bottom:8px}h3{font-size:19px;margin:20px 0 4px}
+header p{margin:0;color:var(--soft);max-width:64ch}
+button{font:700 16px/1.2 "Alegreya Sans",Candara,sans-serif;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#tabs{margin:18px 0}#tabs button{font-size:18px;flex:1 1 140px}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v w" "c w";grid-template-rows:auto 1fr;gap:22px 44px;align-items:start}
+#rig>:nth-child(1){grid-area:v}#rig>:nth-child(2){grid-area:w}#ctl{grid-area:c}
+.tube{background:#080605;border-radius:14px;padding:clamp(6px,1.2vw,16px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(5px,1vw,12px) var(--panel)}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:100%;aspect-ratio:4/3;touch-action:none;cursor:grab}
+#whole{height:min(94vh,900px);width:auto;touch-action:none;cursor:pointer}
+#try{background:var(--panel);border-radius:10px;padding:16px 18px 18px}
+#try b{font-size:19px}#try p{margin:2px 0 12px;max-width:62ch}
+.panel{margin-top:18px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.panel b{display:block;font-size:15px;color:var(--soft);margin-bottom:6px}
+#note{min-height:3em;margin:14px 0 0;color:var(--soft)}
+#pal{width:100%;height:44px;image-rendering:pixelated;display:block;border-radius:4px}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 44px;margin:44px 0 0}
+#text p{margin:0 0 12px;max-width:66ch}
+.big{font-size:22px;line-height:1.35}.wide{grid-column:1/-1}
+section.end{background:var(--panel);margin-top:48px;padding:38px 0 60px}section.end p{max-width:70ch}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}
+td,th{text-align:start;padding:9px 14px 9px 0;border-bottom:1px solid var(--key);vertical-align:top}tbody th{font-weight:700}
+@media(max-width:640px){#rig{grid-template-columns:minmax(0,1fr) 72px;grid-template-areas:"v w" "c c";gap:20px 20px}#whole{height:auto;width:100%}.tube+.tube{padding:4px;border-radius:8px}table{font-size:14px;min-width:600px}}
+@media(prefers-reduced-motion:reduce){body{transition:none}}
+</style></head><body data-t="anticlockwise">
+<header><h1>Four clockwork tables</h1><p>First-pass concepts for Floppy Flipper. Everything that moves, except the ball, the flippers and the displays' dots, is VGA palette animation: no pixel is redrawn.</p></header>
+<main>
+<div id="tabs" class="row" role="group" aria-label="Table"></div>
+<div id="rig"><div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game's view of the table. Drag, scroll or use the up and down keys to move the camera. Left and right keys work the flippers."></canvas></div>
+<div class="tube"><canvas id="whole" width="320" height="600" aria-label="The whole table. Click to move the camera."></canvas></div>
+<div id="ctl"><div id="try"><b id="tname"></b><p id="ttext"></p><div class="row" id="tbtn"></div></div>
+<p id="note" role="status"></p>
+<div class="panel">
+<div><b>State of the table</b><div class="row" id="scenes"></div></div>
+<div><b>Fire once</b><div class="row" id="events"></div></div>
+<div><b>View</b><div class="row"><button id="follow" aria-pressed="true">Follow the ball</button><button id="freeze" aria-pressed="false">Freeze</button></div></div>
+<div class="wide"><b>The 256 colours, live. The first quarter is the painted art; from three eighths on, everything that moves.</b><canvas id="pal" width="128" height="2"></canvas></div>
+</div></div></div>
+<div id="text"></div>
+</main>
+<section class="end"><main>
+<!--VERDICT-->
+</main></section>
+<script>
+{
+const DATA=/*DATA*/[];
+const TEXT=/*TEXT*/{};
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),mod=(a,n)=>((a%n)+n)%n;
+const inflate=async s=>new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T,scene,ev=null,cam=0,follow=true,frozen=still,clock=0,real=0,last=0,drag=null,held={},pose={},look=null,back=0,backFrom=null;
+const vc=$('view').getContext('2d'),wc=$('whole').getContext('2d'),pc=$('pal').getContext('2d');
+const lut=new Uint32Array(256),pal=new Float32Array(768);
+const ball=[];for(let j=0;j<14;j++)for(let i=0;i<16;i++){const x=i+.5-8,y=(j+.5-7)*1.2,q=Math.hypot(x,y);if(q>=8)continue;const nz=Math.sqrt(1-(q/8)**2);let l=Math.min(1,Math.max(0,.15+.85*(-x*.45-y*.6)/8+.35*nz));l=Math.max(l,1.2*Math.exp(-((x+2.6)**2+(y+3.2)**2)/3.2));ball.push([i-8,j-7,64+Math.min(15,Math.max(1,l*15|0))])}
+
+// ---- the music box: a barrel of 16 steps by 12 notes that the visitor pins
+const NOTE=[262,294,330,392,440,523,587,659,784,880,1047,1175];
+const TUNE=[[4,9],[],[7],[6],[5,2],[],[4],[],[3,7],[5],[4],[],[2,6],[],[3],[]];
+const box={pins:TUNE.map(r=>NOTE.map((_,i)=>r.includes(i))),step:0,at:0,flash:new Float32Array(12),audio:null,on:false};
+function pluck(i,when=0){if(!box.on||!box.audio)return;const a=box.audio,t=a.currentTime+when;
+for(const[m,v,d]of[[1,.16,1.5],[3.01,.05,.5],[6.2,.02,.16]]){const o=a.createOscillator(),g=a.createGain();o.frequency.value=NOTE[i]*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.0004,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d)}}
+function barrel(dt){const pace=({wound:.13,rundown:.42,lullaby:.3})[scene.id]||.2;box.at+=dt;for(let i=0;i<12;i++)box.flash[i]=Math.max(0,box.flash[i]-dt*4);
+while(box.at>=pace){box.at-=pace;const out=box.pins[mod(box.step-7,16)];out.forEach((p,i)=>{if(p){box.flash[i]=1;pluck(i)}});box.step++}}
+
+// a pin's off and on colours in a state of its own: the darkest and the brightest it is ever shown there
+function ends(p){if(p.off)return p;const n=p.frames[0].length,L=(f,i)=>f[i]*.3+f[i+1]*.59+f[i+2]*.11,off=p.frames[0].slice(),on=p.frames[0].slice();let far=0;
+for(let i=0;i<n;i+=3){for(const f of p.frames){if(L(f,i)<L(off,i))off.set(f.subarray(i,i+3),i);if(L(f,i)>L(on,i))on.set(f.subarray(i,i+3),i)}if(L(on,i)-L(off,i)>L(on,far)-L(off,far))far=i}
+for(let i=0;i<n;i+=3)if(L(on,i)-L(off,i)<20)on.set(on.subarray(far,far+3),i);p.on=on;p.off=off;return p}
+async function prep(d){if(d.ready)return d;d.px=await inflate(d.idx);d.base=b64(d.pal);const f=p=>p.frames=p.frames.map(b64);
+d.runs.forEach(r=>{f(r);if(r.on){r.on=b64(r.on);r.off=b64(r.off)}});
+for(const s of [...d.scenes,...d.events]){Object.values(s.runs).forEach(f);if(s.art)s.art=b64(s.art)}
+for(const l of d.leds)l.frames=await Promise.all(l.frames.map(inflate));for(const q of d.flippers)for(const p of q.poses)p.px=b64(p.px);d.ready=1;return d}
+function where(t){const p=T.path;if(!p||p.length<2)return null;t=mod(t,p[p.length-1][2]+1);for(let i=1;i<p.length;i++)if(t<=p[i][2]){const a=p[i-1],b=p[i],f=(t-a[2])/Math.max(1e-6,b[2]-a[2]);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}return null}
+function gaze(b){const g=T.extra.gaze,p=look||b;if(!p)return 2;const x=p[0]-g[0],y=(p[1]-g[1])*1.2;if(Math.hypot(x,y)<34||real%7<.3&&!look)return 2;return 3+mod(Math.round(Math.atan2(y,x)/(Math.PI/4)),8)}
+function colours(t,b){pal.set(T.base);if(scene.art)pal.set(scene.art);
+for(const r of T.runs){const own=scene.runs[r.name],p=own||r;let k=mod(Math.floor(t*1000/p.ms),p.frames.length);
+if(r.name=='gaze'&&p.frames.length==11)k=real%5.3<.09?1:real%5.3<.17?0:gaze(b);
+let f=p.frames[k];
+if(T.name=='opus'&&r.name=='pins'){f=new Float32Array(288);for(let i=0;i<96;i++){const on=box.pins[mod(box.step-(i/12|0),16)][i%12];const s=(own?ends(own):r)[on?'on':'off'];for(let c=0;c<3;c++)f[i*3+c]=s[i*3+c]}}
+if(T.name=='opus'&&r.name=='comb'){f=new Float32Array(36);for(let i=0;i<36;i++)f[i]=r.off[i]+(r.on[i]-r.off[i])*box.flash[i/3|0]}
+if(ev){const q=ev.e.runs[r.name],j=q?Math.floor((real-ev.t)*1000/q.ms):-1;if(j>=0&&j<q.frames.length)f=q.frames[j]}
+pal.set(f,r.start*3)}
+for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3]}
+function draw(now){requestAnimationFrame(draw);if(!T)return;if(now-last<26)return;const dt=Math.min(.1,(now-last)/1000);last=now;
+if(!frozen){real+=dt;clock+=scene.id=='back'?-dt:dt;if(T.name=='opus')barrel(dt)}
+if(back&&real>back){back=0;setScene(backFrom||T.scenes[0])}
+if(ev&&real-ev.t>=ev.len)ev=null;
+const b=where(clock);colours(clock,b);const w=T.w,h=T.h,buf=T.buf;buf.set(T.px);
+for(const l of T.leds){const f=l.frames[mod(Math.floor(clock*1000/l.ms),l.frames.length)];for(let y=0;y<48;y++)for(let x=0;x<128;x++)buf[(l.y+y)*w+l.x+x]=80+f[(y>>1)*64+(x>>1)]}
+const len=T.path?.length?T.path[T.path.length-1][2]+1:1,tp=mod(clock,len);
+T.flippers.forEach((q,i)=>{const side=q.key.replace('2',''),up=held[side]||T.flips.some(([s,k])=>k==q.key&&tp>s-.06&&tp<s+.16);pose[i]=Math.max(0,Math.min(4,(pose[i]||0)+(up?dt*62:-dt*34)));
+const p=q.poses[Math.round(pose[i])];for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){const c=p.px[y*p.w+x],Y=p.y+y,X=p.x+x;if(c&&Y>=0&&Y<h&&X>=0&&X<w)buf[Y*w+X]=c}});
+if(b){for(const[i,j,c]of ball){const x=Math.round(b[0])+i,y=Math.round(b[1])+j;if(x>=0&&x<w&&y>=0&&y<h)buf[y*w+x]=c}
+if(follow){const y=b[1]-cam,to=y<70?b[1]-70:y>130?b[1]-130:cam;cam+=(to-cam)*.35}}
+cam=Math.max(0,Math.min(h-200,cam));const top=Math.round(cam),o=T.out;for(let i=0;i<buf.length;i++)o[i]=lut[buf[i]];
+vc.putImageData(T.img,0,-top);wc.putImageData(T.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=2;wc.strokeRect(1,top+1,w-2,198);
+const pi=pc.createImageData(128,2);new Uint32Array(pi.data.buffer).set(lut);pc.putImageData(pi,0,0)}
+
+const press=(bx,b)=>bx.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+function btn(bx,label,fn,on){const b=document.createElement('button');b.type='button';b.textContent=label==label.toUpperCase()&&bx.id!='tabs'?label[0]+label.slice(1).toLowerCase():label;if(on!==undefined)b.setAttribute('aria-pressed',on);b.onclick=()=>fn(b);bx.append(b);return b}
+function setFollow(v){follow=v;$('follow').setAttribute('aria-pressed',v)}
+function unfreeze(){frozen=false;$('freeze').setAttribute('aria-pressed',false)}
+function setScene(s){scene=s;press($('scenes'),$('scenes').children[T.scenes.indexOf(s)]);$('note').textContent=s.note}
+function hold(b,side){const on=e=>{held[side]=1;unfreeze()},off=()=>held[side]=0;b.onpointerdown=on;b.onpointerup=b.onpointerleave=b.onpointercancel=off;b.onkeydown=e=>{if(e.key==' '||e.key=='Enter')on()};b.onkeyup=off}
+const TRY={
+anticlockwise(x){btn(x,'Turn back time',()=>{unfreeze();if(scene.id!='back')backFrom=scene;back=real+5;setScene(T.scenes.find(s=>s.id=='back'));setFollow(true)});hold(btn(x,'Left flipper',()=>{}),'left');hold(btn(x,'Right flipper',()=>{}),'right')},
+complications(x){btn(x,'Go to the dial',()=>{setFollow(false);cam=48});hold(btn(x,'Hour hand',()=>{}),'left');hold(btn(x,'Minute hand',()=>{}),'right')},
+minerva(x){btn(x,'Look her in the eye',()=>{setFollow(false);cam=0;look=null});btn(x,'Wake her',()=>{unfreeze();setScene(T.scenes.find(s=>s.id=='awake'))});btn(x,'Let dusk fall',()=>{unfreeze();setScene(T.scenes.find(s=>s.id=='dusk'))})},
+opus(x){btn(x,'Hear it',b=>{unfreeze();box.audio??=new AudioContext();box.audio.resume();box.on=!box.on;b.setAttribute('aria-pressed',box.on);b.textContent=box.on?'Mute':'Hear it'},box.on);btn(x,'Go to the barrel',()=>{setFollow(false);cam=196});btn(x,'Blank barrel',()=>box.pins.forEach(r=>r.fill(false)));btn(x,'Play its own tune',()=>box.pins.forEach((r,s)=>r.forEach((_,i)=>r[i]=TUNE[s].includes(i))))}};
+async function pick(d){await prep(d);d.buf??=new Uint8Array(d.w*d.h);if(!d.img){d.img=new ImageData(d.w,d.h);d.out=new Uint32Array(d.img.data.buffer)}
+if(d.name!='opus')box.on=false;document.body.dataset.t=d.name;$('whole').height=d.h;$('whole').style.aspectRatio=d.w+'/'+d.h*1.2;
+T=d;ev=null;back=0;look=null;pose={};clock=0;cam=0;setFollow(true);
+const S=$('scenes'),E=$('events');S.replaceChildren();E.replaceChildren();
+d.scenes.forEach(s=>btn(S,s.label,()=>{back=0;setScene(s)},false));setScene(d.scenes[0]);
+d.events.forEach(e=>btn(E,e.label,()=>{unfreeze();ev={e,t:real,len:Math.max(...Object.values(e.runs).map(q=>q.frames.length*q.ms))/1000};$('note').textContent=e.note}));
+const x=TEXT[d.name];$('tname').textContent=x.tryname;$('ttext').textContent=x.trytext;$('tbtn').replaceChildren();TRY[d.name]($('tbtn'));
+$('text').innerHTML=`<div class="wide"><h2>${d.title}</h2><p class="big">${x.big}</p></div>`+x.h.map(([a,b])=>`<div><h3>${a}</h3><p>${b}</p></div>`).join('')}
+const tabs=$('tabs'),go=(d,b)=>{press(tabs,b);pick(d)};
+DATA.forEach(d=>{const b=btn(tabs,d.title,b=>{history.replaceState(null,'','#'+d.name);go(d,b)},false);b.id='tab-'+d.name});
+const first=()=>{const d=DATA.find(d=>'#'+d.name==location.hash)||DATA[0];go(d,$('tab-'+d.name))};
+addEventListener('hashchange',first);
+$('follow').onclick=()=>setFollow(!follow);
+$('freeze').onclick=()=>{frozen=!frozen;$('freeze').setAttribute('aria-pressed',frozen)};$('freeze').setAttribute('aria-pressed',frozen);
+const v=$('view'),wh=$('whole');
+const at=(e,c)=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)/r.width*320,(e.clientY-r.top)/r.height*(c==v?200:T.h)+(c==v?cam:0)]};
+function pin(p){const B=T.extra.barrel,R=T.extra.rows,C=T.extra.cols;if(!B||p[0]<B[0]||p[0]>B[2]||p[1]<B[1]||p[1]>B[3])return false;
+const near=(a,q)=>a.reduce((m,z,i)=>Math.abs(z-q)<Math.abs(a[m]-q)?i:m,0),i=near(C,p[0]),r=box.pins[mod(box.step-near(R,p[1]),16)];r[i]=!r[i];if(r[i])pluck(i);return true}
+v.onpointerdown=e=>{if(T.name=='opus'&&pin(at(e,v)))return;drag=[e.clientY,cam];setFollow(false);v.setPointerCapture(e.pointerId)};
+v.onpointermove=e=>{if(T?.name=='minerva')look=at(e,v);if(drag)cam=drag[1]-(e.clientY-drag[0])*200/v.clientHeight};v.onpointerup=v.onpointercancel=()=>drag=null;v.onpointerleave=wh.onpointerleave=()=>look=null;
+v.addEventListener('wheel',e=>{e.preventDefault();setFollow(false);cam+=e.deltaY*.4},{passive:false});
+v.onkeydown=e=>{const k={ArrowUp:-24,ArrowDown:24}[e.key];if(k){e.preventDefault();setFollow(false);cam+=k}};
+const side=e=>({ArrowLeft:'left',ShiftLeft:'left',ArrowRight:'right',ShiftRight:'right'})[e.code];
+addEventListener('keydown',e=>{const s=side(e);if(s)held[s]=1});addEventListener('keyup',e=>{const s=side(e);if(s)held[s]=0});addEventListener('blur',()=>held={});
+const jump=e=>{const p=at(e,wh);if(e.type=='pointerdown'&&T.name=='opus'&&pin(p))return;if(e.buttons||e.type=='pointerdown'){setFollow(false);cam=p[1]-100}};wh.onpointerdown=jump;wh.onpointermove=e=>{if(T?.name=='minerva')look=at(e,wh);jump(e)};
+if(DATA.length){first();requestAnimationFrame(draw)}
+}
+</script></body></html>

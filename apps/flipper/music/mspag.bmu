@@ -1,0 +1,45 @@
+; FLOPPY FLIPPER - Event Horizon, the cut-in for SPAGHETTIFICATION
+; Frantic: scales in 16ths that never stop, over Gravity Well's own gallop.
+;
+; A MINOR (harmonic: every G is G+) at 164 BPM. The lead runs up and down
+; the scale without a rest, a bar on A minor, a bar higher, two on E; then D
+; minor, A minor, and two more on E - the last of them Gravity Well's own
+; tearing scale, so the loop (and the cut back) lands where that song's
+; chase does. The drums are kick and snare on alternate 8ths.
+; The loop is 8 bars, 640 sub-ticks, 11.7 s.
+; THE SPEAKER: the runs and nothing else; a kick's blip on 1 and 3.
+
+song mspag "Spaghettification"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g+
+
+lead L1 = o5 l16 a b >c d e d c <b a b >c d e f e d |
+lead L2 = o6 l16 c <b a g+ a b >c d e d c <b >c <b a g+ |
+lead L3 = o5 l16 e f g+ a b >c d e f e d c <b a g+ f |
+lead L4 = o5 l16 e g+ b >e d <b g+ b >e d <b g+ >f e d <b |
+lead L5 = o5 l16 d e f a >d <a f e d e f a >d e f d |
+lead L8 = o5 l16 e f g+ a b >c d e <e f g+ a b >c d e |
+bass GAm = o2 v11 q0 l16 a8 a a >a8 <a a a8 a a >a8 <a a |
+bass GE  = o2 v11 q0 l16 e8 e e >e8 <e e e8 e e >e8 <e e |
+bass GDm = o2 v11 q0 l16 d8 d d >d8 <d d d8 d d >d8 <d d |
+chord CA = o3 v10 r4 [a >c e]8 r8 r4 [a >c e]8 r8 |
+chord CE = o3 v10 r4 [g+ b >e]8 r8 r4 [g+ b >e]8 r8 |
+chord CD = o3 v10 r4 [a >d f]8 r8 r4 [a >d f]8 r8 |
+drum D = v14 k8 q3 v13 S8 q0 v14 K8 q3 v13 S8 q0 v14 k8 q3 v13 S8 q0 v14 K8 q3 v13 S8 |
+
+order L1 GAm CA D
+order L2 GAm CA D
+order L3 GE  CE D
+order L4 GE  CE D
+order L5 GDm CD D
+order L1 GAm CA D
+order L3 GE  CE D
+order L8 GE  CE D
+loop 0

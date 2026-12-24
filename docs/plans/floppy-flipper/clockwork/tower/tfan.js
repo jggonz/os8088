@@ -1,0 +1,9 @@
+// node tfan.js : where ESCAPEMENT's claw can send a ball, and which way balls are lost.
+const {Game, Auto, HZ, SWING} = require('./tengine.js'), T = require('./ttables.js'), A = 1.2;
+const pct = o => { const n = Object.values(o).reduce((a, b) => a + b, 0); return Object.entries(o).sort((a, b) => a[0] - b[0] || 0).map(([k, v]) => k + ':' + (100 * v / n).toFixed(0)).join(' ') };
+if (process.argv[2] === 'fan') for (const [py, rest] of [[394, 28], [394, 38], [394, 46], [360, 38], [360, 46]]) { const byY = {}, byX = {};
+  for (const sp of [10, 40, 80]) for (let d = 0; d < 80; d++) { const g = new Game(T.escapement, 5), f = g.T.flips.find(q => q.name === 'claw'); g.T.walls.length = g.T.circles.length = g.T.zones.length = 0; g.T.pend = null; g.saved = true; g.back = 0;
+    f.py = py * A; f.rest = Math.PI - rest * Math.PI / 180; const ca = Math.cos(f.rest), sa = Math.sin(f.rest); g.free(f.px + ca * 4, (f.py - 15.6) / A, ca * sp, sa * sp); let a = 0, b = 0;
+    for (let i = 0; i < 260; i++) { const x0 = g.b.x, y0 = g.b.y / A; g.step(i >= d && i < d + 30 ? 2 : 0); const x = g.b.x, y = g.b.y / A; if (i < d) continue; if (!a && x0 > 130 && x <= 130) { a = 1; const k = 20 * Math.round(y / 20); byY[k] = (byY[k] || 0) + 1 } if (!b && y0 > 240 && y <= 240) { b = 1; const k = 20 * Math.round(x / 20); byX[k] = (byX[k] || 0) + 1 } } }
+  console.log(`claw at line ${py}, rest ${rest}: crosses x 130 at line  ${pct(byY)}\n      rises past line 240 at x  ${pct(byX)}`) }
+else { const lost = {left: 0, middle: 0, right: 0}, from = {}; for (let s = 1; s <= 60; s++) { const g = new Game(T.escapement, s), a = new Auto(g, s); let touch = '', x = 0; for (let i = 0; i < HZ * 200 && !g.over; i++) { const px = g.b.x, y = g.b.y / A; if (y > 560 && y < 632) x = px; g.step(a.keys()); for (const e of g.ev) if (e[0] === 'drain') lost[x < 60 ? 'left' : x > 260 ? 'right' : 'middle']++ } } console.log('ways out', lost) }

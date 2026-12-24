@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESCAPEMENT: the music and the sounds</title>
+<style>
+:root{--bg:#14161d;--card:#1d212b;--line:#343a48;--ink:#ece6d6;--dim:#a49f92;--gold:#e0ad4f;--on:#2c2616}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:24px 16px 80px}h1{font:600 28px/1.2 Georgia,serif;margin:0 0 4px}h2{font:600 20px/1.2 Georgia,serif;margin:36px 0 10px}h3{font:600 17px/1.25 Georgia,serif;margin:0 0 4px}
+p{margin:0 0 8px;color:var(--dim)}.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin:14px 0;display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--gold)}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button.on,button[aria-pressed=true]{background:var(--on);border-color:var(--gold);color:var(--gold)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px}.card p{flex:1;margin:0}.card button{background:var(--bg)}.card button.on{background:var(--on)}
+.row{display:flex;gap:8px;flex-wrap:wrap}#now{flex:1;min-width:200px;color:var(--dim)}#now b{color:var(--ink);font-weight:600}label{display:flex;gap:8px;align-items:center;color:var(--dim)}
+.st button{display:block;width:100%}.st small{display:block;color:var(--dim)}.g{margin:0 0 18px}.g h3{margin:0 0 8px}
+</style>
+<main>
+<h1>ESCAPEMENT: the music and the sounds</h1>
+<p>Everything the table plays, as the game's own sequencer would send it 35 times a second. The AdLib is a model of its chip; the speaker is the exact square wave.</p>
+<div class="bar"><div class="seg" role="group" aria-label="Device"><button id="fm" aria-pressed="true">AdLib</button><button id="spk" aria-pressed="false">PC speaker</button></div>
+<button id="stop">Stop</button><label>Volume <input id="vol" type="range" min="0" max="100" value="80"></label><div id="now" aria-live="polite">Nothing is playing.</div></div>
+
+<h2>The three songs</h2>
+<p>Each has two dresses. Press the other one while a song plays and it changes at the next bar, as it does in the game when the song's 30 seconds are over.</p>
+<div class="cards" id="songs"></div>
+<h2>Midnight</h2>
+<p>45 seconds to strike twelve. It wears the tune of the song you chose last.</p>
+<div class="row" id="mid"></div>
+<h2>Played once, over whatever is playing</h2>
+<p>With a song playing, the song stops for it and goes on at its next bar.</p>
+<div class="cards st" id="stings"></div>
+<h2>The front of the machine</h2>
+<div class="row" id="att"></div>
+<h2>The effects</h2>
+<p>They play on top of the music on the AdLib. The speaker has one voice, so there an effect takes it and the tune goes on underneath, unheard.</p>
+<div id="fx"></div>
+</main>
+<script>
+/*DATA*/
+const $=i=>document.getElementById(i),buf={};let ac,out,duck,arm='fm',cur=null,job=0,fxn=null,pend=null;
+function ctx(){if(!ac){ac=new AudioContext();out=ac.createGain();out.connect(ac.destination);duck=ac.createGain();duck.connect(out);vol()}ac.resume();return ac}
+const vol=()=>{if(out)out.gain.value=($('vol').value/100)**2*1.4};
+async function get(key,a){const id=a+key;if(buf[id])return buf[id];const o=S[key];
+if(a==='fm'){const b=Uint8Array.from(atob(o.fm),c=>c.charCodeAt(0));return buf[id]=await ac.decodeAudioData(b.buffer)}
+const R=ac.sampleRate,b=ac.createBuffer(1,Math.ceil((o.t+.05)*R),R),d=b.getChannelData(0);let ph=0;
+for(const[t,l,h]of o.spk){const i0=Math.round(t*R),n=Math.round(l*R);for(let i=0;i<n;i++){ph+=h/R;d[i0+i]=ph%1<.5?.22:-.22}}
+let y=0;for(let i=0;i<d.length;i++){y+=.35*(d[i]-y);d[i]=y}return buf[id]=b}
+const dress={under:'the ordinary music',play:'its 30 seconds',clock:"Grandfather's Clock",king:'Mountain King',green:'Greensleeves'};
+function title(k){const[a,b]=k.split('-');if(WORDS[a])return WORDS[a][0]+', '+dress[b];if(a==='midnight')return'Midnight, '+dress[b];if(a==='eattract')return'The tower at night';const s=STING.find(q=>q[0]===k);return s?s[1]:k}
+function mark(){document.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',!!cur&&cur.key===b.dataset.k))}
+function say(h){const n=$('now');n.textContent='';if(!h){n.textContent='Nothing is playing.';return}const b=document.createElement('b');b.textContent=h;n.append(b)}
+function halt(at=0){if(cur){try{cur.src.stop(at)}catch{}cur.dead=1;cur=null}}
+// where a song is in its own time
+function place(c,at=ac.currentTime){let p=c.off+(at-c.at);const L=S[c.key].loop;if(L&&p>L[1])p=L[0]+(p-L[0])%(L[1]-L[0]);return p}
+async function start(key,off=0,at=0){const me=++job;ctx();const b=await get(key,arm);if(me!==job)return;const o=S[key],src=ac.createBufferSource();src.buffer=b;src.connect(duck);
+if(o.loop){src.loop=true;src.loopStart=o.loop[0];src.loopEnd=o.loop[1]}at=Math.max(at,ac.currentTime+.03);halt(at);const c=cur={key,src,off,at};src.start(at,off);
+src.onended=()=>{if(cur===c&&!c.dead){cur=null;mark();say()}};mark();say(title(key))}
+async function song(key){ctx();pend=null;const base=key.split('-')[0];if(cur&&cur.key!==key&&cur.key.split('-')[0]===base&&base!=='midnight'){await get(key,arm);if(!cur)return;const o=S[key],p=place(cur),q=(Math.floor(p/o.bar+.02)+1)*o.bar;start(key,q>=o.loop[1]?q-(o.loop[1]-o.loop[0]):q,ac.currentTime+q-p)}else start(key)}
+async function sting(key){ctx();let was=pend;if(cur&&S[cur.key].loop){const o=S[cur.key],p=place(cur);let q=(Math.floor(p/o.bar)+1)*o.bar;if(q>=o.loop[1])q-=o.loop[1]-o.loop[0];was={key:cur.key,q}}
+await start(key);const c=cur;pend=was;if(!was||!c||c.key!==key)return;await get(was.key,arm);if(cur===c){const w=(c.at+S[key].len-ac.currentTime)*1000-40;setTimeout(()=>{if(cur===c){pend=null;start(was.key,was.q,c.at+S[key].len)}},Math.max(0,w))}}
+async function effect(key){ctx();const b=await get(key,arm);if(fxn)try{fxn.stop()}catch{}const n=fxn=ac.createBufferSource();n.buffer=b;n.connect(out);n.start();
+if(arm==='spk'&&S[key].spk.length){const e=S[key].spk.at(-1);duck.gain.cancelScheduledValues(0);duck.gain.setValueAtTime(0,ac.currentTime);duck.gain.setValueAtTime(1,ac.currentTime+e[0]+e[1])}if(!cur)say('')}
+function button(p,k,t,f,small){const b=document.createElement('button');b.type='button';b.textContent=t;if(k)b.dataset.k=k;if(small){const s=document.createElement('small');s.textContent=small;b.append(s)}b.onclick=f;p.append(b);return b}
+for(const k in WORDS){const c=document.createElement('div');c.className='card';const h=document.createElement('h3'),p=document.createElement('p'),r=document.createElement('div');r.className='row';h.textContent=WORDS[k][0];p.textContent=WORDS[k][1];c.append(h,p,r);$('songs').append(c);button(r,k+'-play','Its 30 seconds',()=>song(k+'-play'));button(r,k+'-under','Afterwards',()=>song(k+'-under'))}
+for(const k of['clock','king','green'])button($('mid'),'midnight-'+k,dress[k],()=>song('midnight-'+k));
+for(const[k,t,s]of STING)button($('stings'),k,t,()=>{sting(k);if(k==='stilt')effect('tilt');if(k==='sjob')effect('cuckoo')},s);
+button($('att'),'eattract','The tower at night',()=>song('eattract'));
+for(const[t,l]of GROUPS){const g=document.createElement('div'),h=document.createElement('h3'),r=document.createElement('div');g.className='g';r.className='row';h.textContent=t;g.append(h,r);$('fx').append(g);for(const[k,n]of l)button(r,0,n,()=>effect(k)).dataset.fx=k}
+function device(a){if(a===arm)return;arm=a;for(const i of['fm','spk'])$(i).setAttribute('aria-pressed',i===a);if(duck){duck.gain.cancelScheduledValues(0);duck.gain.value=1}if(cur&&S[cur.key].loop)start(cur.key,place(cur));else if(cur){halt();mark();say()}}
+$('fm').onclick=()=>device('fm');$('spk').onclick=()=>device('spk');$('vol').oninput=vol;$('stop').onclick=()=>{job++;pend=null;if(ac)halt();if(fxn)try{fxn.stop()}catch{}mark();say()};
+</script></html>

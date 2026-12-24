@@ -1,0 +1,3 @@
+# The listening samples are emulator captures, about 6MB between them, and
+# tests/ffprobe/ffp4.py makes them again. They are sent, not tracked.
+*.mp3

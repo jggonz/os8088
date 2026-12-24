@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escapement: the mice's post</title>
+<style>
+:root{color-scheme:dark;--bg:#141a26;--panel:#212b3d;--ink:#f6ead2;--soft:#aeb9cc;--key:#2f3d57;--edge:#080b12;--on:#e3ab48;--onink:#1a1206}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Candara,"Segoe UI",system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:14px max(12px,2.5vw) 48px}
+h1{font:700 clamp(24px,3.4vw,34px)/1.1 Georgia,serif;margin:2px 0 12px}
+h2{font-size:15px;color:var(--soft);margin:16px 0 6px;font-weight:600}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:0 30px;align-items:start}
+.tube{background:#050505;border-radius:12px;padding:clamp(4px,1vw,12px);box-shadow:0 0 0 clamp(4px,.8vw,9px) var(--panel);margin:8px}
+canvas{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;background:#000}
+button{font:600 16px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:6px;min-height:44px;padding:8px 13px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#idea{margin:14px 8px 0;min-height:3em;max-width:62ch}#idea b{display:block;font-size:20px}
+input{width:100%;accent-color:var(--on);min-height:32px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px;margin-top:8px}
+#cards img{width:100%;image-rendering:pixelated;display:block;border-radius:4px}figure{margin:0}figcaption{color:var(--soft);margin-top:4px}
+@media(max-width:820px){#rig{grid-template-columns:minmax(0,1fr)}main{padding-top:8px}h1{margin-bottom:6px}.tube{margin:6px 4px}#rig>div:first-child{display:contents}#stick{position:sticky;top:0;background:var(--bg);z-index:1;padding-bottom:6px}#idea{min-height:4.4em}}
+</style></head><body><main>
+<h1>The mice's post</h1>
+<div id="rig"><div><div id="stick"><div class="tube"><canvas id="view" width="320" height="200" role="img" aria-label="Part of the table, moving"></canvas></div></div>
+<p id="idea" aria-live="polite"></p></div>
+<div>
+<h2>The post</h2><div class="row" id="opts"></div>
+<h2>Against the original</h2><div class="row"><button id="flip" type="button">Flip to the original</button></div>
+<h2>The mice</h2><div class="row" id="mice"></div>
+<h2>The look</h2><div class="row" id="looks"></div>
+<h2><label for="cam">Up and down the table</label></h2><input id="cam" type="range" min="0" max="200" value="100">
+<div class="row"><button id="ball" type="button" aria-pressed="true">Ball</button><button id="near" type="button" aria-pressed="false">Closer</button></div>
+</div></div>
+<h2>On a CGA and a Hercules: nobody home, then two mice of three</h2>
+<div id="cards"><figure><img id="cga" alt="The post on a CGA"><figcaption>CGA</figcaption></figure><figure><img id="herc" alt="The post on a Hercules"><figcaption>Hercules</figcaption></figure></div>
+</main><script>
+const D=/*DATA*/{},$=i=>document.getElementById(i),raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inflate=async s=>new Uint8Array(await new Response(new Blob([raw(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const S={opt:3,last:3,mice:'go',look:0,cam:100,ball:true,near:false},MICE=[['up','There'],['none','Away'],['go','Coming and going']];
+const ctx=$('view').getContext('2d'),img=new ImageData(320,200),out=new Uint32Array(img.data.buffer),lut=new Uint32Array(256),pal=new Uint8Array(768),buf=new Uint8Array(320*640);
+const frames=(f,n)=>{const o=[];for(let i=0;i<f.length;i+=n*3)o.push(f.subarray(i,i+n*3));return o};
+function buttons(id,list,key,on){$(id).append(...list.map(([v,name])=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>{S[key]=v;if(key==='opt'&&v)S.last=v;show()};b.dataset.v=v;return b}))}
+function show(){for(const[id,key]of[['opts','opt'],['mice','mice'],['looks','look']])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===String(S[key]));
+const o=D.opts[S.opt];$('idea').innerHTML='';const b=document.createElement('b');b.textContent=o.name;$('idea').append(b,o.idea);$('cga').src=o.cards.cga;$('herc').src=o.cards.herc;
+$('flip').textContent=S.opt?'Flip to the original':'Flip to: '+D.opts[S.last].name;$('ball').setAttribute('aria-pressed',S.ball);$('near').setAttribute('aria-pressed',S.near);
+const[x0,y0,x1,y1]=D.reg,w=x1-x0;for(let y=y0;y<y1;y++)buf.set(o.px.subarray((y-y0)*w,(y-y0+1)*w),y*320+x0)}
+// a mouse's pose at a time: 0 away, 1 look, 2 sniff, 3 leap, 4 stirring in his hole
+function pose(k,t){const n=D.opts[S.opt].poses;if(S.mice==='none')return 0;const up=(t*1.3+k*.37)%1<.25?2:1;if(S.mice==='up')return up;
+const q=(t+k*2.1)%6.3;const p=q<1.9?0:q<2.05?4:q<5.4?up:q<5.75?3:q<5.9?4:0;return p===4&&n<5?0:p}
+const PATH=[[214,120],[196,150],[172,178],[163,196],[176,214],[196,226],[214,214],[190,196],[166,176],[162,170],[186,150],[150,128],[139,150],[140,176],[138,204],[130,226],[118,206],[136,190],[139,168],[128,140],[160,118],[190,104]];
+function ballAt(t){const n=PATH.length,u=(t*3.2)%n,i=u|0,f=u-i,p=k=>PATH[(i+k+n)%n],c=j=>{const[a,b,d,e]=[p(-1)[j],p(0)[j],p(1)[j],p(2)[j]];return .5*(2*b+(d-a)*f+(2*a-5*b+4*d-e)*f*f+(3*b-a-3*d+e)*f**3)};return[Math.round(c(0)),Math.round(c(1))]}
+function draw(ms){requestAnimationFrame(draw);if(ms-(draw.was||-99)<26)return;draw.was=ms;const t=ms/1000,sc=D.scenes[S.look],o=D.opts[S.opt];
+pal.set(D.base);if(sc.art)pal.set(sc.art);
+for(const r of D.runs){let f;if(r.name.startsWith('mouse')){const k=+r.name[5],i=((S.look*3+k)*o.poses+pose(k,t))*15;f=o.m.subarray(i,i+15)}
+else{const q=sc.runs[r.name]||r;f=r.kind==='cycle'?q.fr[Math.floor(ms/q.ms)%q.fr.length]:r.kind==='lamp'&&r.off?r.off:q.fr[r.name==='owl'?3:0]}pal.set(f,r.start*3)}
+pal.set(D.bpal,64*3);for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3];
+const b=S.ball&&ballAt(t),cam=S.cam;for(let y=0;y<200;y++)for(let x=0;x<320;x++){const X=S.near?96+(x>>1):x,Y=S.near?Math.min(440,cam+44)+(y>>1):y+cam,i=Y*320+X;let c=buf[i];
+if(b){const u=X-b[0]+8,v=Y-b[1]+6;if(u>=0&&u<16&&v>=0&&v<13&&!(D.ov[i>>3]>>(7-(i&7))&1)){const q=D.bv[(Math.floor(t*14)%(D.bv.length/208))*208+v*16+u];if(q!==255)c=64+q}}out[y*320+x]=lut[c]}
+ctx.putImageData(img,0,0)}
+(async()=>{buf.set(await inflate(D.idx));D.base=raw(D.pal);D.ov=await inflate(D.over);D.bv=await inflate(D.ball.vga);D.bpal=new Uint8Array(48);D.ball.pal.forEach((c,i)=>D.bpal.set(c,i*3));
+for(const r of D.runs){r.fr=frames(await inflate(r.f),r.n);if(r.off)r.off=raw(r.off)}
+for(const s of D.scenes){if(s.art)s.art=raw(s.art);for(const n in s.runs)s.runs[n].fr=frames(await inflate(s.runs[n].f),D.runs.find(r=>r.name===n).n)}
+for(const q of D.flips){const p=raw(q.px);for(let y=0;y<q.h;y++)for(let x=0;x<q.w;x++)if(p[y*q.w+x])buf[(q.y+y)*320+q.x+x]=p[y*q.w+x]}
+for(const o of D.opts){o.px=await inflate(o.idx);o.m=raw(o.mice)}
+buttons('opts',D.opts.map((o,i)=>[i,o.name]),'opt');buttons('mice',MICE,'mice');buttons('looks',D.scenes.map((s,i)=>[i,s.label]),'look');
+$('flip').onclick=()=>{S.opt=S.opt?0:S.last;show()};$('ball').onclick=()=>{S.ball=!S.ball;show()};$('near').onclick=()=>{S.near=!S.near;show()};$('cam').oninput=e=>S.cam=+e.target.value;show();requestAnimationFrame(draw);window.ready=1})();
+</script></body></html>

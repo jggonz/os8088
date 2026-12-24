@@ -1,0 +1,194 @@
+{
+ "note": "Written by sim/ffcover.py (ehart.py runs it); do not edit. eh-cover-<card>.png is one bit a pixel of that card's plate, 1 = COVER: while the ball is on the floor (the model's level 0) a pixel of its frame on a cover bit is not drawn - the plate's pixel stays. On the ramp (level 1) the ball is drawn whole.",
+ "holds": "the ramp's two rails from 16 units past its mouth, the wire's hoops, the two wires to 16 units short of their end; a pixel is cover when at least 0.5 of it is one of those strokes",
+ "rect": "[x0, y0, x1, y1): x1 and y1 are one past the last. address_columns the same in byte addresses (pixels_a_byte_address pixels each). plate_md5 is of the plate's pixels, one byte each, row by row; bits_md5 of the layer packed 8 pixels a byte, the leftmost the top bit, row by row.",
+ "trim": "a cover pixel no roll or blur frame of a floor ball can lie on is left out (the level-0 map; ball/ffball.py's frames), with 1 pixel kept round what they reach",
+ "threshold": 0.5,
+ "ramp_lift": 16.0,
+ "ramp_land": 16.0,
+ "margin": 1,
+ "cards": {
+  "vga": {
+   "pixels": 2114,
+   "rect": [
+    26,
+    123,
+    271,
+    452
+   ],
+   "lines": 329,
+   "addresses": 1285,
+   "address_columns": [
+    6,
+    68
+   ],
+   "most_addresses_a_line": 34,
+   "spans": 1016,
+   "most_spans_a_line": 5,
+   "bytes_one_bit": 1130,
+   "file": "eh-cover-vga.png",
+   "plate": "eh-vga-plate.png",
+   "plate_md5": "592357b1c28523f41c52c6e262b2fcfd",
+   "size": [
+    320,
+    600
+   ],
+   "pixels_a_byte_address": 4,
+   "bits_md5": "2b7c97b78e21ff21087d641b66f205a9",
+   "untrimmed": {
+    "pixels": 2125,
+    "rect": [
+     26,
+     123,
+     271,
+     452
+    ]
+   },
+   "trimmed": 11,
+   "kept_by_the_margin": 10,
+   "check": {
+    "untrimmed": 2125,
+    "kept": 2114,
+    "trimmed": 11,
+    "kept_by_margin": 10,
+    "cover_not_written": 0,
+    "written_not_cover": 1172,
+    "written_not_cover_reachable": 1164,
+    "written_not_cover_most_share": 0.49947288632392883,
+    "least_share_in_cover": 0.5007281303405762,
+    "cover_on_other": 0,
+    "colours": {
+     "hull": 53,
+     "magenta": 1,
+     "space": 45,
+     "violet": 1952,
+     "wall": 63
+    },
+    "fringe_colours": {
+     "grey": 3,
+     "hull": 560,
+     "magenta": 36,
+     "space": 319,
+     "violet": 174,
+     "wall": 72
+    },
+    "trim_sample": [
+     59724,
+     6479
+    ]
+   }
+  },
+  "cga": {
+   "pixels": 2114,
+   "rect": [
+    26,
+    123,
+    271,
+    452
+   ],
+   "lines": 329,
+   "addresses": 1285,
+   "address_columns": [
+    6,
+    68
+   ],
+   "most_addresses_a_line": 34,
+   "spans": 1016,
+   "most_spans_a_line": 5,
+   "bytes_one_bit": 1130,
+   "file": "eh-cover-cga.png",
+   "plate": "eh-cga-plate.png",
+   "plate_md5": "ccf7116d23979fc8e54357246cb4b15a",
+   "size": [
+    320,
+    600
+   ],
+   "pixels_a_byte_address": 4,
+   "bits_md5": "2b7c97b78e21ff21087d641b66f205a9",
+   "untrimmed": {
+    "pixels": 2125,
+    "rect": [
+     26,
+     123,
+     271,
+     452
+    ]
+   },
+   "trimmed": 11,
+   "kept_by_the_margin": 10,
+   "check": {
+    "untrimmed": 2125,
+    "kept": 2114,
+    "trimmed": 11,
+    "kept_by_margin": 10,
+    "cover_not_written": 87,
+    "written_not_cover": 420,
+    "written_not_cover_reachable": 418,
+    "written_not_cover_most_share": 0.49947288632392883,
+    "least_share_in_cover": 0.5007281303405762,
+    "cover_on_other": 0,
+    "cover_lit": 2041,
+    "trim_sample": [
+     59738,
+     6354
+    ]
+   }
+  },
+  "herc": {
+   "pixels": 6295,
+   "rect": [
+    51,
+    192,
+    534,
+    705
+   ],
+   "lines": 513,
+   "addresses": 1891,
+   "address_columns": [
+    6,
+    67
+   ],
+   "most_addresses_a_line": 34,
+   "spans": 1434,
+   "most_spans_a_line": 5,
+   "bytes_one_bit": 1891,
+   "file": "eh-cover-herc.png",
+   "plate": "eh-herc-plate.png",
+   "plate_md5": "fd99c33aece65cb030f6174bc1f88ad2",
+   "size": [
+    640,
+    936
+   ],
+   "pixels_a_byte_address": 8,
+   "bits_md5": "ebadd537582e43fc5c0061f8bb58d8ae",
+   "untrimmed": {
+    "pixels": 6295,
+    "rect": [
+     51,
+     192,
+     534,
+     705
+    ]
+   },
+   "trimmed": 0,
+   "kept_by_the_margin": 0,
+   "check": {
+    "untrimmed": 6295,
+    "kept": 6295,
+    "trimmed": 0,
+    "kept_by_margin": 0,
+    "cover_not_written": 1354,
+    "written_not_cover": 291,
+    "written_not_cover_reachable": 291,
+    "written_not_cover_most_share": 0.4989589750766754,
+    "least_share_in_cover": 0.5,
+    "cover_on_other": 0,
+    "cover_lit": 5019,
+    "trim_sample": [
+     59720,
+     6631
+    ]
+   }
+  }
+ }
+}

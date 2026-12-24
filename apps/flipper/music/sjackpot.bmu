@@ -1,0 +1,23 @@
+; FLOPPY FLIPPER - a STING: JACKPOT. Two bars, 2.9 s, in C major (A minor's
+; relative): the chord thrown up three octaves in 16ths, then two held Cs.
+song sjackpot "Jackpot"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale c d e f g a b
+lead L1 = v13 o5 l16 c e g >c <e g >c e <g >c e g c e g >c |
+lead L2 = v13 o6 c4. <g8 >c2 |
+bass B1 = o2 v12 q0 l8 c c c c c c c c |
+bass B2 = o2 v12 c4. c8 c2 |
+chord C1 = o4 v11 [c e g]2 [c e g]2 |
+chord C2 = o4 v11 [e g >c]4. [e g >c]8 [e g >c]2 |
+drum D1 = v14 k4 K4 K4 K4 |
+drum D2 = v14 k4. K8 q0 v14 s2 |
+order L1 B1 C1 D1
+order L2 B2 C2 D2
+loop 0

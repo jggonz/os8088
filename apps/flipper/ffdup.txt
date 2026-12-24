@@ -1,0 +1,23 @@
+# apps/flipper/ffdup.txt - Floppy Flipper's duplication allowance
+# (FLIPPER-SPEC 5.9; tools/ffsize.py is the gate).
+#
+# One line a pair of files: <file> <file> <runs>. A run is 8 consecutive code
+# lines that appear in both. The number can only go DOWN: ffsize fails when
+# the files share more than it, and also when they share fewer, so a cleanup
+# is banked. Share source by %include (ff6845.inc) rather than raise a line.
+#
+# 640K's step is a step of its own (FLIPPER-SPEC 70): four idioms of eight
+# lines - a reflection's two products, the measure of |v|, a regions' cell,
+# the step's head - are the same lines in both. A call for each would cost
+# every step of both tables what the step was made cheap by.
+ffk640.inc ffphys.inc 2
+ffehf.inc ffk640v.inc 1
+ffehp.inc ffk640.inc 1
+ffehp.inc ffstep.inc 1
+#
+# ESCAPEMENT's step (FLIPPER-SPEC 113) has what it shares with 640K's in ffstep.inc.
+# Left: a reflection's products again, a leg of a carried path, a nudge's step, and the
+# usual step's four compares.
+ffesc.inc ffk640.inc 15
+ffesc.inc ffphys.inc 4
+ffk640c.inc ffk640v.inc 2

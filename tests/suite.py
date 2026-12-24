@@ -28200,7 +28200,473 @@ def _box86_ports(base):
                   "86Box")
 
 
-_PORTED_FROM = FAST + FULL + SOAK   # (a few soak-tier rows sit in the FAST list)
+# -----------------------------------------------------------------------------
+# FLOPPY FLIPPER, Event Horizon (docs/FLIPPER-SPEC.md 68.3): the checks under
+# tests/flipper/, a row a card. THE SECS were taken on MartyPC with three
+# lanes running in parallel (ffe6 and ffe13 alone), not at 1.25x.
+# FF_NOBUILD=1: the images are wants=, built before any row, and no script
+# makes its own. ffe2.py's and ffk2.py's --frames, --cost and --poses are measurements and judge
+# nothing.
+_FF_SHIPPED = ("build/event360.img", "build/os8088-360.img")
+_FF_TEST = ("build/fftest/event360.img", "build/os8088-360.img")
+_FF_K640 = ("build/fftest/640k-360.img", "build/os8088-360.img")
+_FF_K640_SHIPPED = ("build/640k-360.img", "build/os8088-360.img")
+_FF_BOTH = _FF_SHIPPED + ("build/640k-360.img",)
+_FF_ESC = ("build/escape-t720.img", "build/os8088-360.img", "build/os8088-720.img")
+_FF_ESC_TEST = ("build/fftest/escape-t720.img", "build/os8088-360.img", "build/os8088-720.img")
+
+
+def _ff(name, args, wants, why, secs, needs=()):
+    """flipper-<name>-<card> for every card `secs` has a figure for."""
+    return [Row("flipper-%s-%s" % (name, card), "soak",
+                ["env", "FF_NOBUILD=1"] + py(*(("tests/flipper/" + args[0], card) + args[1:])),
+                float(n), why, needs=("marty", "nasm", "numpy", "pil") + needs, wants=wants)
+            for card, n in secs]
+
+
+SOAK += (
+    _ff("frames-vs-picture", ("ffe1.py",), _FF_SHIPPED,
+        "Is every finished frame the table under the view with the ball where "
+        "the guest says it is, at both ball rates and with the fine scroll "
+        "(FLIPPER-SPEC 8, 65)? The SHIPPED engine's scripted path",
+        (("vga", 65), ("cga", 44), ("herc", 43)))
+    + _ff("trace", ("ffe2.py",), _FF_TEST,
+          "Is the guest's physics and rules the model's, every value after "
+          "every one of 60,000 steps (FLIPPER-SPEC 58.2)? A change to "
+          "ffphys.inc or ffrules.inc that differs from sim/ffsim.py by one "
+          "unit fails here",
+          (("vga", 80), ("cga", 39), ("herc", 38)))
+    + _ff("staged", ("ffstage.py",), _FF_TEST,
+          "The rules no game of the trace meets - three locks, every mode's "
+          "awards, six multipliers, a tilt, the last ball: 288 states put in "
+          "the guest and the model alike and played on, every word of the "
+          "model and every event after every step (FLIPPER-SPEC 97)",
+          (("vga", 48), ("cga", 38), ("herc", 36)))
+    + _ff("k640-staged", ("ffstage.py", "--table", "k640"), _FF_K640,
+          "The same for 640K, 294 states: fifteen cards, the programs and "
+          "BOOT, Turbo's heat, the tilt, memory full (FLIPPER-SPEC 97)",
+          (("vga", 65), ("cga", 50), ("herc", 46)))
+    + _ff("esc-trace", ("ffs2.py",), _FF_ESC_TEST,
+          "Is ESCAPEMENT's step its model's (FLIPPER-SPEC 113)? 60,000 steps "
+          "on the VGA, 20,000 at each other rate from a later night, 75 values "
+          "and the events after every step: the rail, time turned back, the "
+          "wheels, the pendulum, the mice, midnight",
+          (("vga", 91), ("cga", 33), ("herc", 30)))
+    + _ff("esc-picture", ("ffs1.py",), _FF_ESC,
+          "ESCAPEMENT, 640 lines tall (FLIPPER-SPEC 110): both refreshes of "
+          "every image against its picture, every colour of the VGA judged",
+          (("vga", 63), ("cga", 40), ("herc", 35)))
+    + _ff("esc-split", ("ffs1.py", "--cross"), _FF_ESC,
+          "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
+          "200 to 224 at every speed, turned back there, jumped: never one end "
+          "in the other's colours. Red with FF_SPLITBREAK=1",
+          (("vga", 555),))
+    + _ff("esc-props", ("ffsp.py", "--seed", "3", "--miss", ".05", "--images", "1500", "--glass", "5"), _FF_ESC_TEST,
+          "ESCAPEMENT's props, lamps, looks and runs in a replayed game: what "
+          "each shows against what the model's state says it should, every "
+          "image, and the glass against that, every colour on the VGA "
+          "(FLIPPER-SPEC 114.6). Red with --break hour",
+          (("vga", 150), ("cga", 110), ("herc", 110)))
+    + _ff("esc-plunger", ("ffs6.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's plunger: five pulls, a tap to one held past its "
+          "whole - in every image the pose, the ball that rides on it, the "
+          "view that stands for the jump, and the glass (FLIPPER-SPEC 114.8)",
+          (("vga", 60), ("cga", 45), ("herc", 40)))
+    + _ff("esc-march", ("ffs7.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's wheels go by Mountain King's beat: the song played "
+          "through, every image's frame of five runs against the bars "
+          "reckoned from its source; under a sting, and after (FLIPPER-SPEC "
+          "114.9)", (("vga", 75),))
+    + _ff("esc-march-silent", ("ffs7.py", "--silent"), _FF_ESC_TEST,
+          "...and with the music off, by the song's own seconds",
+          (("vga", 75),))
+    + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
+           "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
+           "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "
+           "114.5). Without the test of a zone's width 50,000 are not. Host only",
+           needs=("numpy", "pil"))]
+    + [Row("flipper-esc-rule", "soak", py("tests/flipper/ffs3.py", "--page"), 6,
+           "What ESCAPEMENT says, plays and is heard to do, as esc/eshow.py has "
+           "it, against the web page's own code in node: one game, 7,351 images, "
+           "dot for dot; and its pages and clips as packed against their "
+           "drawings (FLIPPER-SPEC 115)? Host only",
+           needs=("node", "numpy", "pil"))]
+    + _ff("esc-show", ("ffs3.py",), _FF_ESC_TEST,
+          "That game on the guest, key for key: at every image the displays' "
+          "words and clips, the glass, and at every frame the effect, sting, "
+          "song and fitting asked of the sound are the rule's (FLIPPER-SPEC "
+          "115.1, 115.2)",
+          (("vga", 140), ("cga", 127), ("herc", 115)))
+    + _ff("esc-music", ("ffs5.py",), ("build/os8088-360.img",),
+          "Does ffsnd.inc play ESCAPEMENT's songs as esc/music/emusic.py's "
+          "model does: both dresses, midnight in three cut in at once, the "
+          "backwards stings, every effect, and the third order table that keeps "
+          "a fitting inside its song (FLIPPER-SPEC 115.2)?",
+          (("fm", 55), ("spk", 55)))
+    + _ff("esc-attract", ("ffs4.py",), _FF_ESC,
+          "ESCAPEMENT's attract against esc/ATTRACT.md, image by image: the "
+          "pan over 640 lines and both ends' colours, an hour a leg, the lamps, "
+          "the words, the quiet song, a pause, a game begun and ended "
+          "(FLIPPER-SPEC 115.4)",
+          (("vga", 61), ("cga", 40), ("herc", 38)))
+    + _ff("esc-help", ("ffs4.py", "--pages"), _FF_ESC_TEST,
+          "ESCAPEMENT's eight help pages, which lie over its own last lines on "
+          "the VGA: each against sim/ffhelp.py's drawing in its end's colours, "
+          "and all as it was when they shut (FLIPPER-SPEC 116)",
+          (("vga", 49), ("cga", 36), ("herc", 34)))
+    + _ff("esc-first-key", ("ffs4.py", "--first"), _FF_ESC,
+          "The same as first-key for ESCAPEMENT",
+          (("cga", 25),))
+    + _ff("esc-scores", ("ffhs.py", "--esc"), _FF_ESC,
+          "The best scores' letters, attract's page of the three and the file, "
+          "over ESCAPEMENT's displays (FLIPPER-SPEC 95.3, 115.3)",
+          (("cga", 50),), needs=("mtools",))
+    + _ff("esc-whole-game", ("ffe18.py", "--esc"), _FF_ESC,
+          "A game of ESCAPEMENT's by keys alone to its own end, and its score "
+          "kept (FLIPPER-SPEC 97.5, 115.3)",
+          (("vga", 85), ("cga", 59), ("herc", 60)), needs=("mtools",))
+    + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
+          "A game by keys alone to its own end: attract after it by itself, "
+          "the window with its score, FLIPPER.CFG with the best, the window "
+          "opened again (FLIPPER-SPEC 97.5)",
+          (("vga", 75), ("cga", 50), ("herc", 55)), needs=("mtools",))
+    + _ff("scores", ("ffhs.py",), _FF_SHIPPED,
+          "The bonus counted out as a ball ends, a best score's letters given "
+          "with the flippers and typed (F, H and P too), attract's page of the "
+          "three, FLIPPER.CFG from 680 bytes to 1,020 and another boot from it "
+          "(FLIPPER-SPEC 95.2 to 95.4)",
+          (("vga", 78), ("cga", 56), ("herc", 59)), needs=("mtools",))
+    + _ff("window-scores", ("ffhs.py", "--window"), _FF_BOTH,
+          "what the window says after each of four games, from the disk that "
+          "ships: the best, and under it the player's own with its letters; "
+          "\"Reload tables\" is not left grey by a game (FLIPPER-SPEC 95.3)",
+          (("vga", 90), ("cga", 80)))
+    + _ff("k640-window-scores", ("ffhs.py", "--window", "--k640"), _FF_BOTH,
+          "...and 640K, which has no best score of its own",
+          (("cga", 90),))
+    + _ff("options", ("ffhs.py", "--options"), _FF_SHIPPED,
+          "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
+          "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
+          (("cga", 56),), needs=("mtools",))
+    + _ff("window", ("ffwin.py",), _FF_SHIPPED,
+          "Are the window's pixels, put back by the kernel after a drag or a "
+          "raise, the ones it would draw (FLIPPER-SPEC 57.9)? The apron's "
+          "pattern counted from the window, the raise cache promised, and "
+          "withdrawn for a launch",
+          (("vga", 25), ("cga", 25), ("herc", 25)))
+    + [Row("flipper-window-ega", "soak",
+           ["env", "FF_NOBUILD=1"] + py("tests/flipper/ffwin.py", "vga", "--ega"), 150.0,
+           "The same on a 350-line colour desktop, a VIDEO=ega kernel in a tree "
+           "of its own: the picture thinned and centred in its card",
+           needs=("marty", "nasm", "numpy", "pil"), wants=("build/event360.img",))]
+    + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
+          "Every ticked box of the options taken off and put on again, with the "
+          "mouse and by its key. Red where ffw_oload leaves a box's state as its "
+          "bit in the record and not 1",
+          (("cga", 30),))
+    + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
+          "The same letters, page and file over 640K's own displays "
+          "(FLIPPER-SPEC 95.3)",
+          (("cga", 43),), needs=("mtools",))
+    + _ff("k640-whole-game", ("ffe18.py", "--k640"), _FF_K640_SHIPPED,
+          "...of 640K. Red where ffka_begin (ffk640t.inc) does not keep "
+          "ffs_score over its reset: once attract has begun, LAST 0",
+          (("vga", 75), ("cga", 58), ("herc", 55)), needs=("mtools",))
+    + _ff("refuse", ("ffe7.py", "--only", "refuse"), _FF_TEST,
+          "Too little memory (a 256KB machine): Enter says so with both "
+          "figures before the disk is touched, holds nothing, says it again, "
+          "and the window closes (FLIPPER-SPEC 23, 31)",
+          (("cga", 20),))
+    + [Row("flipper-unpack", "soak", py("tests/flipper/ffunz86.py"), 20,
+           "The game's own unpacker (FLIPPER-SPEC 117) under Unicorn: every "
+           "packed stream of the three tables and the package byte for byte the "
+           "packer's, over itself and apart; 1,200 damaged ones that write and "
+           "read nothing outside their place and end; the packer's choices the "
+           "same on this host. Red with --break offset, end or source",
+           needs=("unicorn", "nasm", "numpy", "pil"),
+           wants=_FF_BOTH + ("build/escap360.img",))]
+    + [Row("flipper-motor", "soak", py("tests/flipper/ffmotor.py", "k640", "vga"), 40,
+           "Does the disk's motor turn through a whole launch, though the "
+           "unpacking between two reads is longer than the BIOS's two seconds, "
+           "and is its count put back (FLIPPER-SPEC 117.8)? Red without "
+           "ff_unz's hold: an XT's BIOS of 1986 then waits a second a time",
+           needs=("marty", "nasm", "numpy", "pil"), wants=_FF_K640_SHIPPED)]
+    + _ff("hurt", ("ffhurt.py",), ("build/escap360.img", "build/os8088-360.img"),
+          "A wrong byte in each kind of ESCAPEMENT's chunks and no press of "
+          "Reload tables, so no sum is asked: the launch ends in \"Table "
+          "damaged\" with nothing held (FLIPPER-SPEC 117.4)",
+          (("vga", 105), ("cga", 80), ("herc", 95)), needs=("unicorn",))
+    + [Row("flipper-page", "soak", py("docs/plans/floppy-flipper/web/mkpage.py", "--check"), 25,
+           "Is the checked-in browser page (docs/flipper-page/) what this tree "
+           "builds, byte for byte, or did a table move without `make "
+           "flipperpage` (FLIPPER-SPEC 96)? Red with one byte of any of its "
+           "files changed, a file missing or one too many. Host only",
+           needs=("numpy", "pil"))]
+    + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
+           "Is every line that says it is in the middle there by its dots, on "
+           "every flipper table, and has a page with a score the one frame "
+           "(FLIPPER-SPEC 107)? Red with ffdmd.py's middle() going by fours "
+           "again. Host only",
+           needs=("numpy", "pil"))]
+    + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
+           "Do the traces' and the staged scripts between them meet every "
+           "event, award and state of both flipper tables, and every condition "
+           "in the models both ways, on every card - or is there a reason "
+           "written down (FLIPPER-SPEC 97.1)? Host only")]
+    + _ff("played", ("ffe2.py", "--played"), _FF_TEST,
+          "The game played with real keys, every finished frame against the "
+          "picture: flippers, props, plunger poses, the ball under the rails "
+          "(FLIPPER-SPEC 44, 58.3, 60)",
+          (("vga", 63), ("cga", 72), ("herc", 80)))
+    + _ff("roll", ("ffroll.py",), _FF_TEST,
+          "The ball's animation against its travel, image by image: its speed "
+          "whichever way it goes, the blur frame's switch and direction, the "
+          "pole's turn (FLIPPER-SPEC 92.2). A travel to the left was once the "
+          "top speed: a ball barely moving showed the blur",
+          (("vga", 25), ("cga", 25), ("herc", 25)))
+    + _ff("camera", ("ffe2.py", "--camera"), _FF_TEST,
+          "Is the view's line the dead-zone rule's on every one of 6,144 "
+          "images (FLIPPER-SPEC 49)? tests/flipper/ffcam.py is the rule",
+          (("vga", 105), ("cga", 84), ("herc", 87)))
+    + _ff("pause-keys", ("ffe6.py",), _FF_TEST,
+          "P stops the model and the sound, Esc leaves from a pause and from "
+          "a clip with the sound closed, a typed flipper key is never lost "
+          "and the wheel commits a pose (FLIPPER-SPEC 19, 21, 22)",
+          (("cga", 99),))
+    + _ff("states", ("ffe7.py",), _FF_TEST,
+          "Which song plays in each state of the game, what the clips and the "
+          "display's words do (FLIPPER-SPEC 28, 43, 48)",
+          (("vga", 144), ("cga", 113), ("herc", 115)))
+    + _ff("finale", ("fffin.py",), _FF_TEST,
+          "The Singularity from the third lock to the serve, played through the "
+          "real frame and stopped in each of its stages: the probes left, the "
+          "disk, the lamps, the mood, the words, the song, the glass "
+          "(FLIPPER-SPEC 94). The rule itself is ffstg_fin.py's, step for step",
+          (("vga", 75), ("cga", 58), ("herc", 45)))
+    + _ff("clocks", ("ffe8.py",), _FF_TEST,
+          "What runs on a clock never stops: palette cycles, lamps, blinks and "
+          "the sound's frame through a replay and a cradled ball "
+          "(FLIPPER-SPEC 54)",
+          (("vga", 47), ("cga", 52), ("herc", 58)))
+    + _ff("displays", ("ffe9.py",), _FF_TEST,
+          "Do both displays show what the game wants, image by image "
+          "(FLIPPER-SPEC 55)? Red on the Hercules until 105.5: nothing of the "
+          "display in view was written while the view travelled",
+          (("vga", 141), ("cga", 100), ("herc", 101)))
+    + _ff("lines-arrive", ("ffe9.py", "--half"), _FF_TEST,
+          "Does a line of words ever come into view half made (FLIPPER-SPEC "
+          "105.5)? A pause ends as the view sets off for the other display, twenty "
+          "times, with time for a row, a few or a line of it on the way. Red where "
+          "fd_write2 begins a line that it has not the time to finish. And is a "
+          "row that was owed as the view left it right when it is back (105.7)?",
+          (("cga", 60), ("herc", 60)))
+    + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
+          "A ball on the floor is drawn under the ramp's rails and a ball on "
+          "the ramp is whole (FLIPPER-SPEC 60); and one that moves six addresses "
+          "is whole where its old box and its new meet (105.4)",
+          (("vga", 48), ("cga", 37), ("herc", 43)))
+    + _ff("attract", ("ffe10.py",), _FF_SHIPPED,
+          "Attract mode against sim/ATTRACT.md, image by image: the pan, the "
+          "lamps, the words, the attract song from the launch, a game begun "
+          "and ended (FLIPPER-SPEC 64, 68.1)",
+          (("vga", 66), ("cga", 54), ("herc", 53)))
+    + _ff("lamp-pairs", ("ffe13.py",), _FF_SHIPPED,
+          "Two neighbouring lamps are each shown in their own state, all four "
+          "combinations: a lamp's lit pose painted the other lit where their "
+          "boxes met (FLIPPER-SPEC 68.2)",
+          (("cga", 57), ("herc", 56)))
+    + _ff("k640-trace", ("ffk2.py", "--steps", "60000"), _FF_K640,
+          "640K's physics and rules against k640/ksim.py: 28 values and the "
+          "events after every one of 60,000 steps (FLIPPER-SPEC 73). Its code "
+          "is in its table file, linked at the launch (85)",
+          (("vga", 76), ("cga", 51), ("herc", 50)))
+    + _ff("k640-played", ("ffk2.py", "--played", "1200", "--hand", "8"), _FF_K640_SHIPPED,
+          "640K played with real keys, every finished frame against the "
+          "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
+          (("vga", 55), ("cga", 38), ("herc", 50)))
+    + _ff("k640-door", ("ffk2.py", "--door"), _FF_K640_SHIPPED,
+          "A disk read with the drive's door shut, then open: every image of "
+          "the read and of four seconds after, the view still, gone and back "
+          "(FLIPPER-SPEC 106). 201 of 299 were wrong on the VGA. Red: the "
+          "disk's picture cut at x 44 again (k640/kprops.py disk())",
+          (("vga", 60), ("cga", 50), ("herc", 45)))
+    + _ff("k640-chips", ("ffk2.py", "--chips"), _FF_K640_SHIPPED,
+          "The 24 chips of 640K's memory knocked out one an image and all "
+          "back, each image against the picture",
+          (("vga", 25), ("cga", 20), ("herc", 20)))
+    + _ff("k640-captive", ("ffk2.py", "--captive"), _FF_K640_SHIPPED,
+          "640K's captive ball sent up its shaft at fifteen speeds, every frame "
+          "against the picture: do its steps light beside it and leave no "
+          "row of it behind (FLIPPER-SPEC 81)? Red: kart.py's OPX 263, whose "
+          "lamps' boxes begin a byte into the ball's",
+          (("vga", 46), ("cga", 27), ("herc", 35)))
+    + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
+          "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
+          "one its page has (FLIPPER-SPEC 82)? And in SCREEN SAVER, off the "
+          "VGA's own palette: dark at rest, a cap struck lights, and goes out "
+          "again (104). Red: ffk_event's `call ffk_lite` taken out",
+          (("vga", 25), ("cga", 20), ("herc", 17)))
+    + _ff("k640-displays", ("ffk2.py", "--displays"), _FF_K640,
+          "One game of 640K's played by the owner's own page (k640.html, in "
+          "node) and by the guest, key for key: at every image each dot of the "
+          "displays is the page's of now or a moment ago, the nine clips frame "
+          "for frame, the glass is what the module holds, and a pause and "
+          "help's refusal come over a page and go (FLIPPER-SPEC 86, 87)",
+          (("vga", 125), ("cga", 90), ("herc", 95)), needs=("node",))
+    + _ff("k640-corner", ("ffk2.py", "--corner"), _FF_K640,
+          "A display's rows that change while the bug lies over them are the "
+          "display's when it has gone on (FLIPPER-SPEC 105.8): the VGA puts back "
+          "the ground it kept. Red without ffv_lstale",
+          (("vga", 60),))
+    + _ff("k640-sound", ("ffk2.py", "--sound"), _FF_K640,
+          "The same game: at every frame the effect, the sting, the song, the "
+          "sound card's fitting and HLT's stuck note the engine asks for are "
+          "the ones the owner's page asks for (FLIPPER-SPEC 88)",
+          (("vga", 105), ("cga", 75), ("herc", 75)), needs=("node",))
+    + _ff("k640-music", ("ffk3.py",), ("build/os8088-360.img",),
+          "Does ffsnd.inc play 640K's tune as k640/music/kmusic.py's model does "
+          "- four fittings changed at the bar, a held cut-in, stings, the tune "
+          "stuck on a note - voice for voice, on the AdLib and the speaker "
+          "(FLIPPER-SPEC 88)?",
+          (("fm", 75), ("spk", 65)))
+    + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
+          "640K's five help pages against sim/ffhelp.py's own render of its "
+          "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",
+          (("vga", 40), ("cga", 40), ("herc", 45)))
+    + _ff("k640-half-steps", ("ffk2.py", "--halves"), _FF_K640,
+          "The scroll in half-steps over 640K's game, with its loose things "
+          "(FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45)))
+    + _ff("first-key", ("ffe10.py", "--first"), _FF_SHIPPED,
+          "A launch, nothing touched, ONE press: a game begins. And the first "
+          "press after GAME OVER, a pause and help (FLIPPER-SPEC 98.1). A frame "
+          "whose key map is the last one's looks at none (92.4), and the first "
+          "press of all was lost to it",
+          (("vga", 30), ("cga", 30), ("herc", 30)))
+    + _ff("k640-first-key", ("ffe17.py", "--first"), _FF_K640_SHIPPED,
+          "The same for 640K",
+          (("vga", 30), ("cga", 30), ("herc", 30)))
+    + _ff("k640-attract", ("ffe17.py",), _FF_K640_SHIPPED,
+          "640K's attract against k640/ATTRACT.md, image by image: the pan, a "
+          "look a leg, the lamps' groups, the words, a pause, help, a game "
+          "begun and ended (FLIPPER-SPEC 64.7)",
+          (("vga", 71), ("cga", 45), ("herc", 42)))
+    + _ff("k640-attract-games", ("ffe17.py", "--games"), _FF_K640,
+          "A game of 640K's begun at each leg of attract is step for step the "
+          "model's from a new game, and its first images show nothing of the "
+          "show (FLIPPER-SPEC 64.7)",
+          (("vga", 35), ("cga", 20), ("herc", 21)))
+    + _ff("feel", ("fffeel.py", "--table", "eh"), _FF_SHIPPED,
+          "A flipper struck under the ball, twelve ways: is the flip on time, "
+          "does the game keep its clock through it, and does the flipper answer "
+          "in the next image (FLIPPER-SPEC 99)? A replay's late frames say "
+          "little: they fall on the flip, a few in 768. The VGA's are floors "
+          "here; box-flipper-feel-vga is 86Box's",
+          (("vga", 45), ("cga", 45), ("herc", 45)))
+    + _ff("k640-feel", ("fffeel.py", "--table", "k640"), _FF_K640_SHIPPED,
+          "The same on 640K's four flippers, sixteen flips",
+          (("vga", 60), ("cga", 60), ("herc", 60)))
+    + _ff("k640-feel-turbo", ("fffeel.py", "--table", "k640", "--turbo"), _FF_K640_SHIPPED,
+          "...in Turbo, every card fitted: five steps a frame",
+          (("vga", 60),))
+    + _ff("shift-tap", ("fftap.py", "--table", "eh"), _FF_SHIPPED,
+          "A Shift tapped for 5 to 25 ms at 40 places of a frame, the ball on "
+          "its flipper, both Shifts and both sets of keys: every one a flip, "
+          "and a hold not a frame longer (FLIPPER-SPEC 100). 39 of 160 were "
+          "lost on 640K's VGA before. Red: ff_hook9's `call` taken out",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
+    + _ff("k640-shift-tap", ("fftap.py", "--table", "k640"), _FF_K640_SHIPPED,
+          "The same on 640K",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
+    + _ff("rise", ("ffe16.py",), _FF_SHIPPED,
+          "Is the blank a VGA frame waits for the one it takes, the wait begun "
+          "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
+          "One in 5,000 was waited out: the view changed alone, a refresh early",
+          (("vga", 20),))
+    + _ff("reload-tight", ("ffe15.py", "--only", "tight"), _FF_BOTH,
+          "\"Reload tables\" with memory for a launch and for nothing else "
+          "(FLIPPER-SPEC 85.6): a launch 20KB and 3KB to spare takes back what "
+          "the button keeps, the engine and the module slide, it plays; the "
+          "window comes back or waits for the game's disk",
+          (("vga", 190), ("cga", 120), ("herc", 120)))
+    + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
+          "\"Reload tables\": the game's disk changed for one with no "
+          "FLIPPER.O88, which is listed, played twice, changed for another and "
+          "for the game's own - whose FLIPPER.CFG alone is written "
+          "(FLIPPER-SPEC 85.5)",
+          (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-swapped", ("ffe15.py", "--only", "swapped"), _FF_BOTH,
+          "...the disk changed BEFORE the first press: any disk with the same "
+          "FLIPPER.O88 is listed and played by that one press, one without or of "
+          "another build is refused; the score goes to the game's own",
+          (("vga", 90), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
+          "...what the window says of the wrong disk, one that cannot be read, "
+          "one with no table, damaged and foreign ones, a table whose disk is "
+          "out, no memory; and that no claim grows or outlives the window",
+          (("vga", 40), ("cga", 35), ("herc", 35)))
+    + _ff("reload-damage", ("ffe15.py", "--only", "damage"), _FF_BOTH,
+          "...a byte wrong in a table's head, its code or any kind of chunk, and "
+          "the disk changed under a load: refused before it is used, and the "
+          "right disk plays after it",
+          (("vga", 110), ("cga", 75), ("herc", 85)))
+    + _ff("scores-nowrite", ("ffe15.py", "--only", "nowrite"), _FF_SHIPPED,
+          "A high score on a disk with no room for it: the window says it is "
+          "not saved, keeps it while it is up and closes at one press; with "
+          "room made the next one is in the file (FLIPPER-SPEC 85.5). Red "
+          "with ff_cfgflush taking a refused write for a write",
+          (("cga", 60),), needs=("mtools",))
+    + _ff("reload-scores", ("ffe15.py", "--only", "scores"), _FF_BOTH,
+          "...a close that would lose a score is refused once, a copy of the "
+          "game's disk is not written, eight records are read and twenty "
+          "written, a scored one the last to be reused",
+          (("vga", 85), ("cga", 75)), needs=("mtools",))
+    + _ff("reload-ready", ("ffe15.py", "--only", "ready"), _FF_BOTH,
+          "...what the window reads by itself (FLIPPER-SPEC 93.4) with the disk "
+          "changed, no key pressed, under each of those reads, or one byte "
+          "wrong: nothing of it kept, said or written, and a table made ready "
+          "is never used for another disk's",
+          (("vga", 185), ("cga", 160), ("herc", 175)))
+    + _ff("reload-fixed", ("ffe15.py", "--only", "fixed"),
+          _FF_BOTH + ("build/kernel.sys", "build/boothd.bin", "build/mbr.bin", "build/hdd.drv"),
+          "...off a hard disk one press reads the folder again and keeps nothing",
+          (("cga", 45),))
+    + _ff("turns", ("ffe14.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
+          "Event Horizon, 640K and both again on ONE engine, each held to its "
+          "model: does a table find anything the last one left in the engine "
+          "(FLIPPER-SPEC 85.3)? ffp_sg0 was",
+          (("herc", 55),))
+    + _ff("help", ("ffe11.py",), _FF_SHIPPED,
+          "The ten help pages pixel for pixel against sim/ffhelp.py's own "
+          "render, opened from attract, a ball in flight and a pause, and the "
+          "game's memory the same bytes when help shuts (FLIPPER-SPEC 66)",
+          (("vga", 65), ("cga", 70), ("herc", 75)))
+    + _ff("auto-rate", ("ffauto.py",), _FF_SHIPPED,
+          "\"Ball every refresh\" chosen by the machine: the window's test, the box "
+          "for a count either side of the card's line and for a 286, a click and a "
+          "click back, a record from before, and the rate the game begins at "
+          "(FLIPPER-SPEC 101.3)",
+          (("vga", 91), ("cga", 61), ("herc", 65)), needs=("mtools",))
+    + _ff("every-refresh", ("ffe12.py", "--every"), _FF_TEST,
+          "The view by LINES at every refresh with the fine scroll: every finished "
+          "frame against the table, every line against the camera's rule, the pan "
+          "of attract, and a whole row again at half refresh (FLIPPER-SPEC 101.4)",
+          (("cga", 26), ("herc", 28)))
+    + _ff("k640-every-refresh", ("ffk2.py", "--halves-every"), _FF_K640,
+          "...over 640K's game, with its loose things",
+          (("cga", 30), ("herc", 30)))
+    + _ff("chase-halved", ("ffe12.py", "--quick"), _FF_TEST,
+          "The Hercules's chase in half-steps too, as a machine with time to "
+          "spare has it (FLIPPER-SPEC 101.5): no torn frame",
+          (("herc", 32),))
+    + _ff("half-steps", ("ffe12.py",), _FF_TEST,
+          "The scroll in half-steps, read at every refresh: the half line with "
+          "the ball halfway, then the whole line, no torn frame, and none "
+          "halved with the fine scroll off (FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45))))
+
+
+_PORTED_FROM = FAST + FULL + SOAK   # (Floppy Flipper's rows with them; a few soak-tier rows sit in the FAST list)
 SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
 
 

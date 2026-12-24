@@ -1,0 +1,24 @@
+; FLOPPY FLIPPER - a STING: a mode starts. Two bars, 2.9 s: the scale run up
+; two octaves over a drummed E, and three notes that land on A minor.
+; (A sting is played ONCE by fs_sting; the music it interrupted, or the
+; mode's cut-in named after it, follows on the bar.)
+song sstart "Mode start"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+lead L1 = o3 l16 a b >c d e f g+ a b >c d e f g+ a b |
+lead L2 = o6 c4. r8 <e4 a4 |
+bass B1 = o2 v12 q0 l8 e e e e e e e e |
+bass B2 = o2 v12 a2 r2 |
+chord C2 = o3 v11 [a >c e]4. r8 [a >c e]4 [a >c e]4 |
+drum D1 = l16 q1 v9 S S S S v10 S S S S v11 S S S S v12 S S S S |
+drum D2 = v14 k4. r8 k4 k4 |
+order L1 B1 -  D1
+order L2 B2 C2 D2
+loop 0

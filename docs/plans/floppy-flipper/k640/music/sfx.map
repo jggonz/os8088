@@ -1,0 +1,73 @@
+; 640K: which sound an event makes. apps/flipper/music/sfx.map's format, with
+; ONE THING NEW: an effect written NAME+ is a FAMILY - the effect played is
+; NAME's number plus the event's ARGUMENT (the slot, the chip, the capacitor,
+; the step); NAME+7 takes the argument's low three bits only (a SLOT's bit 3
+; says "from below"). Packed: bits 7 and 6 of the priority byte (a priority is
+; 0 - 7).
+;
+; EVENT, NO   DESIGN.md section 6's names and ../ksim.py's numbers (`EV`), which
+;             kmusic.py --selfcheck holds this to
+; MUSIC       sting=NAME fs_sting   cut=NAME fs_cut at the bar   back   mode
+;             fit   the SOUND card: [fs_fit] = the card's level (KMUSIC.md)
+;             hang  fs_hang for the clip's length (until it is built: sting=shalt)
+;
+; EVENT            NO  EFFECT    PRIO  MUSIC
+LAUNCH             19  launch    0     -
+ONBUS              40  onbus     0     -
+OFFBUS             41  offbus    0     -
+SLOT               42  slot0+7   0     -
+CARD               43  card      0     sting=scard,fit
+CARDFULL           44  cardfull  0     sting=sfull,fit
+CAP                 2  cap0+     0     -
+FAN                62  fan       0     -
+CHIP                5  chip0+    0     -
+BANK               45  bank      0     -
+MEMFULL            46  memfull   0     sting=s640
+PCHIT              47  pchit     0     -
+PC                 48  pc0+      0     -
+HALT               49  halt      0     hang
+SPEAKER            50  thump     0     -
+DRIVESHUT          63  driveshut 0     -
+DISK               51  disk      0     sting=sdisk
+PROGRAM            52  program   0     cut=mode
+PROGEND            53  progend   0     back
+BOOT               54  boot      0     cut=kboot
+BUG                55  bug       0     -
+SWITCH             17  switch    0     -
+SWITCHLIT          56  switchlit 0     -
+SLING               3  sling     0     -
+INLANE             15  inlane    0     -
+OUTLANE            16  outlane   0     -
+SLIDE              57  slide     0     -
+TURBOON            58  turboon   0     -
+TURBOOFF           59  turbooff  0     -
+HOT                60  hot       0     -
+NUDGE              23  nudge     0     -
+TILTWARN           65  tiltwarn  0     -
+TILT               34  tilt      0     sting=sparity
+SAVED              33  saved     0     -
+EXTRA              61  extra     0     sting=sextra
+DRAIN              18  drain     0     sting=sdrain
+BALLEND            38  -         0     -
+GAMEOVER           32  -         0     sting=sover,cut=kattract
+SERVE              25  serve     0     -
+FLIP               21  -         0     -
+ROOF               64  roof      0     -
+RECALC             66  total     0     -
+PANEL               4  -         0     -
+NEEDPARTS          68  needparts 0     -
+PART               67  part      0     -
+; --- the engine's own, no event of the model's ----------------------------------
+KEY_LEFT            -  keyl      0     -
+KEY_RIGHT           -  keyr      0     -
+KEY_UP              -  keyup     0     -
+FIRST_LAUNCH        -  post      0     -
+BUS_STEP            -  busstep   0     -
+BUG_STEP            -  bugstep   0     -
+HEAD_STEP           -  headstep  0     -
+DISK_SPIN           -  diskspin  0     -
+BONUS_TICK          -  bonus     0     -
+; A SOUND card asks for no sting: `sting=scard,fit` is for the other four, and
+; for SOUND the change of fitting at the bar IS the music's answer.
+; PART comes on the same step as the BUG, BANK, PC or DISK that earned it: the engine keeps it
+; and plays it when the effect slot is next idle, or nobody would hear one of the two.

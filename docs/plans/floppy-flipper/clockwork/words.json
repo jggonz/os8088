@@ -1,0 +1,97 @@
+{
+ "tables": {
+  "anticlockwise": {
+   "big": "You are in the loft behind a great station clock. The last train goes at midnight, and you will need more time than there is.",
+   "tryname": "Turn back time",
+   "trytext": "The ball retraces its own path and every wheel runs the other way. In play it costs seconds of mainspring, which you wind by making shots. Try it just after the ball drains.",
+   "h": [
+    [
+     "The hook",
+     "A drain is a question, not an ending: TURN BACK? Press both flippers and time runs in reverse for as many seconds as you have wound. The ball comes up out of the drain, off the flipper and back through the shot, and then it is yours again."
+    ],
+    [
+     "Why you would spend it when you are not in trouble",
+     "What you did stays done. Turn back after a good shot, make it a second time, and it scores TWICE. The same spring saves a ball or gambles for more."
+    ],
+    [
+     "The echo",
+     "What you undid still happened. A pale copy of your ball plays out the path you left. Meet it with your own ball and that is a paradox."
+    ],
+    [
+     "The machinery",
+     "The great wheel in the wall is the lift: its pockets carry the ball up to a flipper that shoots across the glass dial. The pendulum is solid, and it is in your way half the time."
+    ]
+   ]
+  },
+  "complications": {
+   "big": "A gold pocket watch lies open on velvet, dial above, movement below. In a watch, everything beyond the time is called a complication.",
+   "tryname": "Work the hands",
+   "trytext": "The two hands are the flippers, on one arbor in the middle of a round table. Hold the buttons, or use the left and right arrow keys.",
+   "h": [
+    [
+     "The hook",
+     "A circle has no bottom. The ball rolls round the rim, the hands sweep it back up, and every numeral is something to hit. The hour hand is short and strong, the minute hand long and quick."
+    ],
+    [
+     "Miss, and you are in the works",
+     "The ball drops through the gate at VI into the movement, where ordinary flippers try to send it back up the neck. The second chance is built into the table's shape."
+    ],
+    [
+     "Gravity turns",
+     "A tourbillon turns a watch's escapement over so that gravity pulls it every way in turn. Start that mode and gravity goes round, on a round table, with your ball in it."
+    ],
+    [
+     "Tell the time",
+     "The table asks for one: half past ten. The Repeater mode chimes a time in the dark, and you hit the numerals it told you."
+    ]
+   ]
+  },
+  "minerva": {
+   "big": "She is a clockwork owl as tall as the table. She is the table. Wake her, and she watches your ball.",
+   "tryname": "Be watched",
+   "trytext": "Her eyes follow the ball. Move a pointer over the table and they follow that instead. Then let dusk fall.",
+   "h": [
+    [
+     "The hook",
+     "No arrow on this table says what to shoot. She looks at what she wants, and then at you. Her mood is the state of the game, and you can read it in two eyes at a glance."
+    ],
+    [
+     "Dusk",
+     "Once she is fully awake the light goes, and she hunts. Her gaze is a beam sweeping the floor. Shots made in the dark behind it score five times. Be caught in it, and the talons close."
+    ],
+    [
+     "Winding and feeding",
+     "Eight turns of the key wake her a part at a time. She swallows balls, and you see the gizzard's wheels grind."
+    ],
+    [
+     "The ending",
+     "She flies. Both wings go out, the walls move with them, and the bench falls away below the table."
+    ]
+   ]
+  },
+  "opus": {
+   "big": "A grand music box with a blank barrel. Play it, and it plays.",
+   "tryname": "Pin the barrel",
+   "trytext": "Press Hear it, then click anywhere on the barrel to set a pin or pull one. In the game your shots set them.",
+   "h": [
+    [
+     "The hook",
+     "Every shot sets a pin, on the note you hit, at the moment you hit it. When the barrel comes round again the comb plucks it. A ball that lives a minute leaves a tune, and at the end the box plays the piece your game wrote."
+    ],
+    [
+     "You cannot play a wrong note",
+     "The twelve notes are a pentatonic scale, so anything the ball does sounds like music."
+    ],
+    [
+     "Tempo is the multiplier",
+     "Fresh wound, it plays fast and pays double. As the spring runs down the tune slows, and so does the table, until it stops in the middle of a note."
+    ],
+    [
+     "The floor moves",
+     "The barrel is most of a screen of playfield, and it draws the ball down to the comb. Only a good hard shot crosses it going up."
+    ]
+   ]
+  }
+ },
+ "verdict": "<h2>Which one</h2>\n<p class=\"big\">I would build Anticlockwise. Complications is a close second, and the most clockwork of the four.</p>\n<div class=\"scroll\"><table><thead><tr><th></th><th>Anticlockwise</th><th>Complications</th><th>Minerva</th><th>Opus 8088</th></tr></thead><tbody>\n<tr><th>New in the play</th><td>Time runs back; a drain is a choice</td><td>Hands for flippers; gravity turns</td><td>Her eyes say what to shoot, then she hunts</td><td>You write the tune; the floor moves</td></tr>\n<tr><th>New on the screen</th><td>A whole day's light behind glass, and everything in reverse</td><td>A light table that glows when the lights go</td><td>A face</td><td>Your shots are the picture</td></tr>\n<tr><th>Shape</th><td>A tall tower, lopsided</td><td>A figure of eight</td><td>Two loops round her eyes, wings for walls</td><td>A roller across the middle</td></tr>\n<tr><th>Asked of the engine</th><td>A recording of the ball's path, and a solid pendulum</td><td>Long flippers on one pivot, and gravity with a direction</td><td>Poses picked by a rule; moving walls can wait</td><td>A song the rules can write to</td></tr>\n<tr><th>On CGA and Hercules</th><td>Good. Turning back is not a palette trick, so it works on every card</td><td>Good. Black on white is what they do best</td><td>Middling. The eyes become drawn poses and the beam is lost</td><td>Good. Pins are small squares to draw</td></tr>\n</tbody></table></div>\n<p>Turning back time changes how every ball is played: each drain becomes a decision, and there is always a reason to spend the spring when you are not in trouble. No table we have does anything like it, only a clock would think of it, and it asks for little beyond a short recording of where the ball has been. It is also the best picture here.</p>\n<p>Complications has the boldest single part, and that part could move: Anticlockwise's dial already has hands, and they could be its flippers. Minerva has the most character. Opus 8088 is the riskiest and the most original. Its idea stands or falls on whether the tune a real ball writes is worth hearing, which a quick test would settle.</p>\n<p>These are computed pictures. The ball follows a drawn path: no layout here has been played, and no gap, shot or slope has been proved.</p>"
+}

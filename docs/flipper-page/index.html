@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floppy Flipper</title>
+<meta name="claude:search" content="Playable pinball tables in pixel art, as the Floppy Flipper game draws them for a 1980s PC. Pick a table from the pictures at the top: one is set round a black hole, one inside a PC, one in a clock tower that has stopped. Play with the keyboard or by touch, with AdLib or PC speaker music, or watch a script play. The whole table is shown beside the scrolling view, with the shot to make next in words.">
+<meta name="description" content="Pinball tables for an old PC, playable here. Pick one, play it, or watch it play.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d3cab2,#2b2822);--panel:light-dark(#c2b89d,#38342c);--ink:light-dark(#1c1a15,#efe8d6);--soft:light-dark(#4c473a,#bdb49d);--key:light-dark(#ece5d2,#4a453a);--edge:light-dark(#8f866d,#14120f);--on:#c8321e;--onedge:#7d1b0f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Arial,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:14px max(16px,3vw) 48px}
+h1{font:800 clamp(28px,3.6vw,40px)/1.05 Archivo,Arial;font-stretch:115%;margin:0}
+h2{font:800 clamp(22px,2.6vw,28px)/1.1 Archivo,Arial;font-stretch:110%;margin:0 0 8px}
+p{margin:0 0 10px;max-width:68ch}#about+h2{margin-top:22px}
+button,select{font:600 15px/1.2 Archivo,Arial;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:5px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:#fff;border-bottom-color:var(--onedge)}
+:is(button,select,summary,input,canvas,a):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+header{display:flex;align-items:center;gap:10px 28px;margin:0 0 12px}h1{flex:none}
+#tables{display:flex;gap:8px;margin-left:auto}
+#tables a{flex:none;display:grid;grid-template-columns:44px auto;grid-template-rows:auto auto;column-gap:10px;align-content:center;padding:4px 14px 4px 4px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.3;border-bottom:4px solid transparent}
+#tables a:hover{background:var(--panel)}#tables a[aria-current]{background:var(--key);border-bottom-color:var(--on)}
+#tables img{grid-row:1/3;width:44px;height:44px;border-radius:4px;display:block}#tables b{align-self:end;font-weight:700;white-space:nowrap}#tables span{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+header:has(a:nth-child(5)){display:block}header:has(a:nth-child(5)) #tables{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 8px;margin-top:8px}header:has(a:nth-child(5)) b{overflow:hidden;text-overflow:ellipsis}
+#rig{--room:104px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v w" "c w";grid-template-rows:auto 1fr;gap:20px 44px;align-items:start}
+header:has(a:nth-child(5))+#rig{--room:216px}
+#rig>:nth-child(1){grid-area:v}#rig>:nth-child(2){grid-area:w}#ctl{grid-area:c}
+.tube{position:relative;background:#0b0b0b;border-radius:16px;padding:clamp(6px,1.4vw,18px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(6px,1.2vw,14px) var(--panel);user-select:none;-webkit-user-select:none;margin:clamp(6px,1.2vw,14px) 0}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:min(100%,calc((100vh - var(--room))*4/3));margin:auto;aspect-ratio:4/3;touch-action:none}#whole{height:min(88vh,820px);width:auto;aspect-ratio:320/720}
+#note{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#efe8d6;font-weight:600;font-size:19px;text-align:center;padding:24px}
+#goal{font-size:19px;line-height:1.35;margin:0 0 4px;min-height:1.35em;font-weight:600}#who{margin:0 0 12px;color:var(--soft)}
+dl{display:flex;flex-wrap:wrap;gap:2px 26px;margin:0 0 14px}dl div{display:flex;gap:8px;align-items:baseline}dt{color:var(--soft)}dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+#touch+h2{margin-top:22px}.opt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-bottom:12px}.opt .row{margin:0}.opt span{min-width:7em}
+kbd{font:600 14px Archivo,Arial;background:var(--key);border-bottom:3px solid var(--edge);border-radius:4px;padding:1px 7px;white-space:nowrap;display:inline-block;margin:0 4px 3px 0}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 44px;margin:36px 0 0}
+ol{margin:0;padding-left:1.4em;max-width:68ch}li{margin:0 0 8px}li::marker{font-weight:700}
+table{border-collapse:collapse;margin-bottom:12px}td{padding:4px 0;vertical-align:top}td:first-child{padding-right:14px}
+details{border-top:2px solid var(--panel);margin-top:18px;padding-top:10px}details+details{margin-top:8px}summary{cursor:pointer;font-weight:700;min-height:32px}details[open] summary{margin-bottom:10px}
+.balls button{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px}.balls canvas{width:32px;height:31px;image-rendering:pixelated}
+.t label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}.t h3{font-size:15px;margin:12px 0 6px}input[type=range]{width:min(100%,260px);accent-color:var(--on)}
+#pads{display:none}@media(pointer:coarse){#pads{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin:0 0 14px}#pads button{min-height:112px;touch-action:none;user-select:none;-webkit-user-select:none}#act{display:none}}
+@media(max-width:760px){
+main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bottom:10px}h1{font-size:24px}
+#tables,header:has(a:nth-child(5)) #tables{display:flex;gap:6px;margin:6px -16px 0;padding:3px 16px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:16px;scrollbar-width:none}#tables a{scroll-snap-align:start}
+#rig{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"v w" "c c";gap:14px 16px}#whole{height:auto;width:100%}.tube+.tube{padding:3px;border-radius:8px}#goal{font-size:17px;min-height:2.7em}
+}
+</style></head><body><main>
+<header><h1 id="name">Floppy Flipper</h1><nav id="tables" aria-label="Tables">
+<a href="#event-horizon"><img src="data:image/png;base64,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" alt="" width="44" height="44"><b>Event Horizon</b><span></span></a>
+<a href="#640k"><img src="data:image/png;base64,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" alt="" width="44" height="44"><b>640K</b><span></span></a>
+<a href="#escapement"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABwCAMAAADxPgR5AAAAwFBMVEX+89D56cX72aHm1770z531ypTuyZfHxsHmtYDNrIDdj2q6j2iYq8SHl6ueg2hziKLRa3W2aXKsV4afUoaKaU2IVluNSouGSnxiYWFjUjxuSElXRzNuPotnQFZcPzZLPzZfOWZQOD1QMUFHMFFCMHlALzE6KFI9JRYsLU8tJ1QvIksuIhkmGzksGw4iFiMhERMXFysUEiURESIMECERDioUDA0KDh8GDSAMCRgICBUIBhwOBwkGBQcBBBYEBAQBAQKDb2AXAAAbTUlEQVR42oV6C3uyPLAtoiIYBS8gUGpLi4iFIKjgXfn//2qvCWD7fns/58RaFTErM7PmFpAOx30UnQ4YpyTani6XwwEHxJHj8frpulvxpRjHC8btlr7G7UZHjq8TTlvX/bwe6cAJk+zFm22UYIrzpYxUNTpKhxzfFPgCx/Mdvqe32/0+P14Tz03y7eGY49D+cD6XaZpllelFXmQyxlLPM90njqXZ+XyuV7Tf5qHnAWCf77Zb/PCUH/Y7kuRwPJcfQ5ZKh30S7Q770y6KjqfD6RSdsKzTaX/aeq6X7E/4uDtcLvfyVgLI03XV9TyPqaobeS5g8eJB0ltJujkcT6cc6/S2jx3e7o+YDpMeIOxpf3ncXZlJUNwW00ONB7xEiReRPMdD6Lnh9nE87PdHrC1zTd3NIJLa7wsJ1eENEjImm5HruabJorI8H8Xpj23ieuHxtD8cD5GXRJhWIB4uj5LJEmlZ4OEfzOhFBHg91XB7/Ohxv6cRdNhXCclz9U/PdXVNczFM04wIvt9nMEx6ux+uRwEZut7pionwLRmQ9Lc/HS+PCBLuyWhJAvlx7olWcjokiRc+jjuoZH9PoDLXi9jQNEPT/TINYzwe0WM0HhuG+wWauKYakaCe9ywvsAEgEw9TCm0K+kGUZHu4Xh4eSEP0TE75bn/IIWMOc3KsD+93u/MlhfZUGC1iLHSM0aArSYPRYDAeAHIgxmhsLBMG2aFg4KYXodnjw3O3OeiQAw1z5gIEvIMNSV5Sp2AvTLoHnGD6+ZEBj2nqMPJCZyRhcmNsaK4zrgfw3RX9py8AqKsqqJtmD0HZI8yyrz0EdgQto2h3vJRS64c4SuTFea5LOoDx4AZQEySM3gZd0iCBGAE39LE+ZngOnWxVY5PQTgg84EaAPIopXFdQfhsJWU7kmBcAgia0DrxCOixruyNJT+XNVT0QMwoGg646Go0MWM9gTGf6UBvqutZnTNMZw0GyKo1xAOa6JnNv2YOm2G2hrL2Y+dAiSIQLRcPZ9vtidw1d2BofL2XqETEz18BMkrkxTENjXV3vKeqHv/wKA0uzYkvtW46maToWw0ycOQ5hbPhoWZJXnk6JG572woaIKQXZTqIoAHaeDrsTWRYnAPy6J+sNVfZJFiIymprp9BVZ0+SeGhbrYr30h7yw+j1NU2X1DZhmthqNBmPdM/sMermdQZ3DCQI8dgeiyOm4oygnReQQe5AWdr3CY0md58sNxoCbOQY4idU7piprliIrsqz01O/C54HuW8VSlZW+DJnniqqaDuQc4XRHh49EXnYnxsBEyRVwcDzAgCiSIMzWI1y8eHTS8Z65EawROgMBZ4xVS8W0AKMBCX0IF3A+hbhqT9YURdF6+nBIpBoPRs4nBT8Taj2CHZ5HkSyJvK0gjgRp64COcIYQCDUcz5HXB9+cWpsGU+WeTkjAU5QGMI+t4ltRmkMKHrplqZohIMef8CbVTc+USB5b7yBk24r4DseHrnMoOL96wsCHi7C7GQ4k8gJNt0gwDbNqQqAGMC+4LataK6Om6AXXmKUJHxmFrgpvShHQL8CCX+c7PCFTLh1qnzjur5/EF0FPChpvg8HQNNhQ0/m6VmU7hA3zPI8Dtff7jcpzP/Z7Q00Dm52Ro6uURkQKOYWf130NAwnh94Szv4af5KWXskRUjKJxd2QEnxaDdXih/6Ipisw4AVacWZYGGSE9iW3nseZr2tqydBbx8YBCjxdlyFrnw+kzfOxFUt4fpTrQkNyUe4/lzUR8SaEV0E3TmCL3rJyrDVhPlvsqi4uY53s+99cWPAXExXEc1GVbD09cZ0PHQSAwUqQRk0oC5FnkjH0daijjJ4f8tPO2V8q0T1M1zWRM7EQs6anEiPhkyYpAU5n+9raEPi85p0f89qaDU7Lafyu+VD3m18DUVKaMyEGc1NQ0MwMiWPm5AyuTaL8DoAD3PnFgd755KuubBrFTNxkwgCdbnGNSaE9/C3hRFJxzAsRfUVyL4E3XmM65bvEitrS+ouBEHTF95LhqXyWlXnaPT4+qiGSfU7ZATKeIJgiD3K07ElKOrjKtdTw/f8MsVkxgPz/xzw+HSnPxLibUbyvO47crQPukERl1iGDrSmdI0CVZESEMREFlI4lAnZgk5vlGsdpc1XjQYMsUxnPrjUMyghCDSEOv8Vp8KkDa4tsOVAQA+Ampg3LIYEMMTB+X815AEE8lwZ7EA28Pj1QwSxrA/7R/PGGNCfnPiiYXCD8xvOLnzyA30VjQLlHpaUORtjaY0IMZz/urqDUOeynKKbIhdudHECZK80F/aIy1pdr7/bFOBvsH4L+APz84g68ZAoCm0tAtNhgPx0bqQq0l1a4nim3HSNqCKy4E3B9uSLVqOh4w90PraS+Xlhm8jv87OwD5fwCh12Jty0oTAOG/2ph5KyMaqnqWPS6Hq+fuUHLChiiXoc/j+YZ8BIKO9A/W673s19e/i6KZc1UP0m1+/y8gEShmSChkQxWZRdGM0BkHiMsl+QbkgognCYkKBSEcA3WmO/ykmujNbmMW/EKHm9fWe8FhxPk5bhfxB7FY630gCUBZtXSqETxUVlEJ4py2IWKZdNiF7jU/UopA5YUMCofXGwNimTqca1XP+4uHBZCSV/98gQ+rn4LriE2ARMhQdXVMpaSLkFNSiLvCNRDacryglruhZvU2gqDKr0L1IgcvV7/jpwZcEWnFCN7rsapFzRF4ZcopmIUp6gAiElOj2wOIoQuVHrdgzPFwRnVNIRRUZm8WLVHwhec/q38Am7HOd+vV6n2xePcX8xqOANckOmuWq8a6AgkpqJoiwqEM3sIPRVVBLqF6Dgmo+3m+1smIshYK+/1vPMxbrVdzjPfV+x/pyUmLUKsRtcC3dBTMI4fpqvkUgO5e2nuHmqJq3xtJqAM1vo4L7jNZ1r5Bz/V69X8C5r/H338xBeI3hRpZDZjmDzX0BI6HfH47k4zeTjq6JOANKZeNiaIMmTtAzcIt9nathfsD+V4/3v8Cvv8CimMoP8LgOwjzMOTLIaoOw+wj51EQf7gXyaNS43KLXDekkmvQ096KIg78dfGd85YOzYw+Pi0w3t/9nK/f/7eA9eDH4vG4Fpzm6ZOIhkeeAcDz9lOqBaQg+jlSkCs0GVmI8yDgJ+7bmHwxE6ygP3xczCezGaiSX/wa6N8lNYi5zmJU6AwZXB9omhOip2tElFzRu4OjkT4wU1TvVHvqX1hdHojZFjOgTsCPxQxY88W8lpAA31cvl/gr5ntQ6NqSagFZZmzAoi+Hujmy4cWVPkmjVDdBo85Gk2VRSag2rNha6H3hT6eT+Ww6hWw1wppU+hpC/D+ACL4FwzyiStCMjeFELvMqAvyUqJG4u31V1ag/Ul4hZln81BPRgDSQ7P0PBEjzB29VA9aEoiOcN76h9MiKhsPU2hVP1HIf7+Ct64AyrM0RsrbmjXgN4L8j+Av4f5wUr7U2WkESY7SBSN6dEKkuvZBTuPoIRe8LUS/W/uqvzv4z4PiQul6S/b5oTrLtFvxVWioWJh6tzL6bZi9A4qiLwo6pDZ6sBEXwX4wF+UTz9BHaxPxEpumMYo79B+/9nQdKo1NVRYAzPsHT8hfQdSNUTob2KmMY/JoMJ1Dm9ZvFu2AoPeYIfz7YC87OZ2DTjAbekpPOpwS4jllrHbkLcmxSl+rwGvAMn8jGEiWmljRmEfgAFE4ABJoZj9m8eQNAbk8mwllEKCCg2cyucYVOudXOpZERA0gYnWtAFE+u+4nifPwyobLkIqrg98CzpvXy581YLGZ2fvYn08mCAKFJMeZzn/4Ley5svmzn0vWBMXJIi42E15I2dgzIralKneqVmKKav1jY+Pl8QrJMJ7Xe8JxOhzN+tycLsYSF3Y75uw+1CDvai3XcGlHTFGPsmMOhoCkA71FfA3cHBkM3K3KvrF1j+i1RnSZdTIbzyXBIwPg3xJjnfDZp5LXpYdsLYU/8xK9jxal1DFlGUkA31fduAhCcYbqpD1SXUaUt4RRJJxPaUKfg34T+FrPhUBV/EHdBpGkUTGonMWfNZ9sX4TAo2KuT07rDQB+qv4AoAZyBc9Nfxb3F7dZg04kYC3/yO2arjGe7r1kNR2PR4i3eG1Pb3GoEVJGFo802jVK0xDWg8IrxyjE1EXBlzReAmAcu9r8BpxtTRfr0uFGzEmf6C3vaILaC8rWPREx1mIUcbHCUUg3gOU3TTJfQYFnxlxjfnABnmBpINYi/nAgr0p/YniXEb3BoQu5o+/YUDyo5Ws3OY3QbDjpWK9Boy4z8Im1VappUzuh9qgk5PYqYTNfoj0Amti/IQsNEIKQCQWWRRd/DwLbtz+Em05n9cp9ZzJfoq1Dy6/0BbVKhkooalnr9vo7QjQYtiIM1Hqh9Z63xCJB48gsYQkBziI/MC0nB0yn5BDhG76GUmXCX2TrWlwWyuI4sjOJsg+60AXxEmmo6cE7N4vuiOKILzNez2ctkBDKx7RZQjdBUTyYfH0MzSkjpkF64IVlZrNInBs2CeKlb+hdHx0qA6B375Ii1W5iuMzJ03Y55PfJg9sKa0b+pP5uoQ2qLhmTC4fAt+mBmGv4FtCGePZkOp4E9QXAI8hg8Bf+KbxgREjIWvWwYRSRhl6F2gsOv11BpC9g4OvxQtGF9Kw69YV81P0zmpW+TP3hQwlQEWF+Y3wcgjYDrFL2/6LLD+a8fjhiRRvSyOUgzm9S0JL8AoL+w1D48pqNzZwsRYUYv3YKaw4llt5BQ6UwsAHLPYpqKRrFUQNOAUC5//JBitwUD09DXtYTDoQWB576q+gt/BrQOAS4CNNKmG5WpObeo2PF9iku2D7XPEZ58ATjha0sXw7I0TB7+ugX8MLpBwpFuKXJHkmSpu+TzBnBFi1dVWr8sKGPF/iKI0GKWu9vXbGZZ0+XSsnxaGUrIhQ/cBrBuovs9zSIb7iIWvVSqmxRLHV3rdgCIPzMXSrKgHt8OfAKcz+QJBTI/Xs/t5XJp5sdHvvCtKdDmFkAp+AKQBllywU25qR60wYAFLjiTvYJ3X9XGZqnLUj067ATy4I/yjb32GUOmAiDy4MKPY9sPFvP+elftg3cQheDwtGA7Ui+N+dT2C+035Y+jG+uzqA3ez0ilTeTNuNfr1IhKwW0f9f5yiR8HdiBsJE8RwwCI0ICv1HXAq61tD5kNsDmUOvXXk3eBF9AjV9t8qHaNFXeHv+mpRGxzDTRWGmsAOz4n74gtssg6Xq8h7USek9Z8+oTPwzhYoHRfDiGV1TwCGyshwHXst1WUrFgMnHFu5jD6W7VFBgKsrrY6pYSImQNkgXU9/KlsQTi7AVxjPX58OVffk6W1hAoCINJxIAZ0Sv6qaRiRdBPV2akFhF8AUGsElCTtypt5/QZwbanB+t/h88v5cr4BjAapcV1DApBfX5VwH36P7ORGL0BUbWm5hHOOWjypSzs/MYH6LYw9jf8DGMT38/nyOMe/hnt9x6n0VmrO9FBhwNWj30K4jBA40MaNxsKI5BsI9HEMhPj/ARjvL2eMyzluzvlFjHMe2ipBKkzkChcpUFxOlfYARDPTR74Yj3RNEn7Y00P0wf9fwOosxp2vm6+C9mQ0mDz/0qkq01DqA1A1RVl6pt1EamY0k5oZTehTRhOMlIHUQbwRFMDTBwXFEtavZy4kPF/4+p/DOCtH2x5Q2w5IMuHRlL2b6Eil7aHO+aZD1wS7EHBgxsV3wEXcJb3mzRNzcciCZTSH1mRDAtw3H8nsPBY5LkYz5H8XXFe7iGurDP2h0OhWco/HC4zoeSmKGvBUY1gZGJ7zvI32RVH8vvv7toCSCHAnjsa/Z2KGNTIvUhO6KAgIpyhFy40O2D1CQtr38pyRao40TpsYPlmwBaxT8uvdP28vBHnJ64PrP1/Dj4FG3tQbsNUn/O4PIF4zqhrHZrLq6CA5fgsLYM306wAJaLIgHymsjqwOLXHNgvIBknq+g4iVP/Nh8TygDIOvefGFzJrDhXOu9QZOdPLMeheDNhWyLIM1syhCmTF2jEHHggEIM/BpubywqbGf21Dxt8j+U9K26JNmdgEheLXfT2c4d+2Lg9BOwWhXMIdeLVkaGBuXsnX5oK2oTKqqCmVpSdsM3BiPx1KvABuRPX2R/lGhosqdTabX3cPtqFRzxKfiJOrhifXYXYNpVFXWjJ+KfDqfIqlYJ86XuorCDIvo94QToiS5tRtDq8Aps+ye0WVxZzw2BtoXTgx8/H9747RVg5oT/ZrvLy112FYBtoUEKZLRamb75+WMYs3snVq570J3rhzZ3rbib62LKXkkvL4sy0tSSmw0qC73B20NRaFB18u1EBbk1y9d6VkF1ORTBTUT6lRVUanOZtR5z21RdyMrL+26x6DmB5aWteUOiNZS1yhRBFlaltm5pHErJXXgAPDyhGe4aUABFa3FmuAopL4V/vwdeRAlLsHJfdTFdRMxheRoYahrWtQNBg6hrSreeh00tNcvre/0KIwaeSo2vkq6f6IspcG4KmnLJqVrCAkENHqdmDs9kaUk+e1Kmwuidn/1TmLbst0pEVs49cCH4PRFWULWvopYQyQlH7xFcAF4/bMiHGlUeVF1r1JotDRVhy5Yazpr86KkLPN4IfqMoaiDgTd99StoYmglzZYD3gYoCVHZdTo9dUl1MF1szxOwI6vuz8vzUl0q6Rg1gJGX3plHNwUMetLvkG0EqV8hG7jfzaB6O6jeSMi5/Xs9MQgY1GdsEsRpMJRIWj2gUiJLBQsSXpXdMuCpoz+AqKjiPBAiUqFPTU4rIYSCHV87Ygi/gQr55I6ioIJVEEUZ4fVZmYr9y2eF/xLpsqoyErC6VWm0GeuuI3XBmTb9d7RlHli0t4d+bFqTpoFZvL+2x/yY9kd1sUVAVzX1vjTQPzal57pJJbZHy6rCi3QIw2S/IyLdnsKSSytcjQas2wLiRQmOxU+zmWE1cIt6v6vWqE+5qOBv12W/Ry00ME1kCYvfqN4mQSCQAIykTT04L09lSZcubo5hjEedzh+tagH/CNeWySbC8eavKwf1loW/4rx407/5G8/1Tpdagq5MIcbIS7oHJxOStBK2eHhm0ScQ73vashn1Okq3VSkH+ZgDEX58sS20eP+7H4v8F8YInwzxuojpaoAKj5DAvgAlrydISRrMnney4aYS457zZMt5FD2fVUkxdaDodf6XGGak+lHVgy2SAkrFlif+6odTNaGrcyqa/NxfF7bc7TC9Q/v1q/uzehIpnyWidZaIiCM921HtNjzP7hXeJoa4YaXGU3nhBy1hLZ9SlqhgRNrLY99icD26tq/0kHcLTrs9A9Lnprxj1ptHubfM6O4wBJdU8l6I92fGtyktKtrWiB1FlVlYWMx/eWW3q5loX+iiPeoHBt0JR5CXhRXIVhH74E1f3Ea0Ogt13VMCg4RipKnkVr8yPvMNaRVK4MKOHab1v6/LDmN//RLDzv2uXoToRfodahplyS58zdeCwrfeNInwNplQZgYkqLOEPHcS6i65UYt4v1VhyJOQrk0lbDUeD/Wx0td1RQv+UJYCl+QXPjiylEUYI8QO4xytQPBmqcqgO3SMzbmiq7E3AqTbuKp7LVMlua2Id2RiJOGceyl0bnorw0yMwaDHNLbW/hWwty6CHisCCd2W3OkBr9cPC6a8WaYC8XSP8wuCCSyGhEQ3Eble1qpRcr3qTtLeK6zEdT9DjsADx2Gp8+MYo1GXKjmt2xTkQiBJQ8GqAFCYrwPFdpROXFh95HfaPzCKXQTjVXdESmRAuv3MTBoRCbAUbgE6mXRvXMjP9DkxPW9T3+vU7UidIQHKNSD6fDTIjBU+AYkj3W7H5jpOFPeFbfLITRE5E6qXLpjYRdF2ayWEVOf9Gd4QEZwHbeTIlHRF/yPd+nR/zGg00DRAKVLTkMtBoasWuwZSjdfpMYQXdGUCztkk5O0eypYyu1WkOsz7ElF6uivHcbjA81xIyxNx8R0xEHmMO81NZJBCF6LI5HRXpRdAQgQxcUSx0Hz2B+I2tM3dpfskKcDA/2pygBtuSxvp7iCyARJ4yRNyVyihWjwUP+lGhJ0h6DOAz6Gq60jznCv62i8CRaLbIGSlP5AGA5kRXH7z1L5LQTOB/10af4M0L8CNI/Cc7a0ETwlwUwNS/KPXkoOvXojyatDtdNGCyZquIeZoTKN7MRWVLIdFmVGwASepUkF+uEUUye4N/xMhYg3o1GN1JObQajabXASFS0mlowspGdzToUAwptsRu4M+ueUAJBqQZANxW+TYCB933TWpgr9hoipN0vTe+gJ442bkDXB8AResNvtn45qbza4O5w8ECKTlYV91w8/NisodYm1X0wYj8QC8ZtQ3YTobHmZ0GRmAWUK8p+D5CpqCqTcxrQAMkJteq4GE4pvnnZqALDWxbmjJdLgjbjnTP5xRfb8n8L2A7noL8vATKZauoAHmnkTiBuLs9humUVK4UYL4HUnexlltNsG2dUxIuIFCs+xxp5t/6Q7kiG5aHeqIsJ9O4MTHjdGOuMqxvu0tYkMXAcq8JdntQb0fVvhHoxRDt1H08YHaF70FJ5pG7bd3oAvSPEoqXC+PG5kS6TNSTayyjHiatEk7T8I0w9cp+EMICGQozRLx8/Iv4L3KQ7FyNxL5sMpcxPB7K6BwogeZEbxFLQn6pAIU3kyX5aKU7HGH51CrTg4kVEi3P+B5R0EmnDD7FbBCrqc5vI+POgHDNV0RCu6V03oFDVG60uOMho7Sp0sXyMH8uwD0gMhcChB1t4k+M6OCFz+EMcvqd2QfURSuPhC+fgHJNe/VJthQZEshIYxPpdazejweFfXWt4yCFmAJ8PkU1QrVm1l5qfHOF7qRhb6rMniF92fgPLAzjLwGELHapbhGYYBWVFKypl9klShfI7Q7jyyqyjuEIFFTUayUlFjQe2XihrnLA2/udzJGRQWF+xomAX44QdQCPktxE/Mzh4d8JgLwVUw+aWrkMCRoGAJGulGFQi0svkRkjm73ewl2Ai6EtA8cgdaT+n5fyoWI0WkWfXjRF4VL6d7EVxOICQT8hGWyShTmBIj4QOUrSp1KFETnDCLSIJ/CD6FeID5Qkl2i0KS7yx9py9JaOup0yYie4F0iNfk+o6UEDUW9pv4XDcGzJAGrjKx5S+9wT6SdTNQptyc1DQidoGZ297wQzUr5yEQIThsJo6qmu7hdOcoe0rnxlMSlAJBXRGnh6ShxbjTxkz4CFYKc99lut8222+a5S7xPPJL9foePh8fjUqYQV/hQQl5Qg9UFRQLNIT1KTiVUyime8g11jVEkismESjtRu9IeAFHysHKCwHEouTTP1YbiMJ7iIwdx0HmCpSKWelH1J9RUkUl8eP4PljsD02u5hzcAAAAASUVORK5CYII=" alt="" width="44" height="44"><b>Escapement</b><span></span></a>
+</nav></header>
+<div id="rig">
+<div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game. On a touch screen, press the left or right half for the flippers."></canvas><div id="note" role="status"></div></div>
+<div class="tube"><canvas id="whole" width="320" height="600" aria-label="The whole table"></canvas></div>
+<div id="ctl">
+<div id="pads"><button type="button" data-hold="1">Left</button><button type="button" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="2">Right</button></div>
+<p id="goal" role="status"></p><p id="who"></p>
+<dl id="stats"></dl>
+<dl id="three" aria-label="The three best scores"></dl>
+<div class="row"><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="auto" aria-pressed="false">Watch it play</button><button type="button" id="attract" aria-pressed="false" hidden>Attract</button><button type="button" id="act" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="8">Nudge left</button><button type="button" data-hold="16">Nudge right</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="help" aria-pressed="false" hidden>Help</button></div>
+<div class="row"><button type="button" id="mute">Sound starts with the first key</button><button type="button" id="fm">AdLib</button><button type="button" id="spk">PC speaker</button></div>
+</div></div>
+<div id="text">
+<div><h2>What it is</h2><div id="about"></div>
+<h2>How to play</h2><ol id="howto"></ol></div>
+<div><h2>Keys</h2>
+<div class="row" role="group" aria-label="What the arrow keys do"><button type="button" data-set="flip">Arrows flip</button><button type="button" data-set="nudge">Arrows nudge</button></div>
+<table id="keys"></table>
+<p id="touch"></p>
+<h2>Options</h2>
+<div class="opt"><span id="ballsof">Balls a game</span><div class="row" role="group" aria-labelledby="ballsof"><button type="button" data-opt="balls" data-to="3">3</button><button type="button" data-opt="balls" data-to="5">5</button></div></div>
+<div class="opt"><span id="tiltof">Tilt</span><div class="row" role="group" aria-labelledby="tiltof"><button type="button" data-opt="tilt" data-to="strict">Strict</button><button type="button" data-opt="tilt" data-to="normal">Normal</button><button type="button" data-opt="tilt" data-to="loose">Loose</button></div></div>
+<p id="optsay"></p>
+<div id="more"></div></div></div>
+</main>
+<script>/* Floppy Flipper: the physics model, in JavaScript.
+ *
+ * ffsim.py IS THE REFERENCE. This file is a line-for-line port of it, kept in
+ * the same order and under the same names, and it is CHECKED, not trusted:
+ *
+ *     python3 make_trace.py && node trace_check.js
+ *
+ * replays a recorded input script and compares every step with the trace
+ * ffsim.py wrote. Change the model in ffsim.py first, then here, then run that.
+ *
+ * Everything is integer arithmetic on values that fit 32 bits signed, so plain
+ * JavaScript numbers are exact; `>>` is an arithmetic shift here as in Python.
+ * The one product that passes 2^31 is the line lookup, done with Math.floor.
+ * No table is computed here: SIN and ATAN come from ffsim.py with the data, so
+ * no float of this machine's is ever in the model.
+ */
+(function (root) {
+  "use strict";
+
+  var K_LEFT = 1, K_RIGHT = 2, K_PLUNGE = 4, K_NL = 8, K_NR = 16, K_NU = 32;
+  var ST_PLAY = 0, ST_HOLE = 1, ST_WORM = 2, ST_DRAINED = 3, ST_OVER = 4;
+  var MAT_WALL = 1, MAT_RUBBER = 2, MAT_KICK = 3;
+  var EV_NAMES = ["", "WALL", "BUMPER", "SLING", "STANDUP", "DROP", "TOPLANE", "SPIN", "ORBIT", "ARCH", "HOLE",
+    "WORM", "RAMP_IN", "RAMP_DONE", "RAMP_BACK", "INLANE", "OUTLANE", "KICKBACK", "DRAIN",
+    "LAUNCH", "MOON", "FLIP", "FEED", "NUDGE", "EJECT", "SERVE", "LOCK", "MODE", "SINGULARITY",
+    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END", "JACKPOT",
+    "FINALE"];
+  var EV = {};
+  for (var _i = 1; _i < EV_NAMES.length; _i++) EV[EV_NAMES[_i]] = _i;
+  var MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"];
+  var MODE_GOALS = ["", "ALL SHOTS X2", "SHOOT THE HOLE 10000", "RAMP AND ORBITS X5", "BUMPERS 500 AND UP", "TARGETS 2500 EACH"];
+
+  function r14(v) { return (v + 8192) >> 14; }
+  function r16(v) { return (v + 32768) >> 16; }
+  function r8(v) { return (v + 128) >> 8; }
+  function tdiv(a, b) { return a >= 0 ? Math.floor(a / b) : -Math.floor(-a / b); }
+  function shr(v, n) { return v >= 0 ? v >> n : -((-v) >> n); }
+  /* lines with 6 fraction bits from a true y: floor((y >> 2) * 54613 / 65536) */
+  function l6(y) { return Math.floor(((y >> 2) * 54613) / 65536); }
+
+  /* table: the compiled table's JSON, with table.data[name] a Uint8Array.
+   * K: ffsim.build_constants(rate). TAB: {SIN: [...1024], ATAN: [...1024]}. */
+  function Sim(table, K, TAB) {
+    var t = table, D = t.data, i;
+    this.T = t;
+    this.K = K;
+    this.SIN = TAB.SIN;
+    this.ATAN = TAB.ATAN;
+    this.COS = new Array(1024);
+    for (i = 0; i < 1024; i++) this.COS[i] = this.SIN[(i + 256) & 1023];
+    this.COLS = t.cols; this.ROWS = t.rows;
+    this.CSH = t.cell[0] === 2 ? 9 : 10;
+    this.RSH = t.cell[1] === 2 ? 7 : 8;
+    this.MAP0 = D.map0; this.MAP1 = D.map1; this.REGS = D.regions;
+    this.NORMX = []; this.NORMY = [];
+    for (i = 0; i < 64; i++) { this.NORMX.push(t.normals[i][0]); this.NORMY.push(t.normals[i][1]); }
+    this.R = t.regions;
+    this.GATE = null;
+    this.DROPS = [];
+    for (i = 0; i < t.patches.length; i++) {
+      var p = t.patches[i];
+      var rec = [p.cx0, p.cy0, p.cw, p.ch, D[p.blob]];
+      if (p.kind === "gate") this.GATE = rec; else this.DROPS.push(rec);
+    }
+    var b = [1e9, 1e9, -1, -1];
+    for (i = 0; i < this.DROPS.length; i++) {
+      var q = this.DROPS[i];
+      b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]);
+      b[2] = Math.max(b[2], q[0] + q[2]); b[3] = Math.max(b[3], q[1] + q[3]);
+    }
+    this.BANK = b;
+    this.FL = [];
+    for (i = 0; i < t.flippers.length; i++) {
+      var f = t.flippers[i];
+      this.FL.push({px: f.px, py: f.py, len: f.len, rest: f.rest, dir: f.dir, rb: f.rb, rt: f.rt,
+        taper: f.taper, tsin: f.tsin, tcos: f.tcos, key: f.key === "L" ? K_LEFT : K_RIGHT, swing: K.SWING[i]});
+    }
+    for (i = 0; i < this.FL.length; i++) {         // FBOX_FIT's box: the swept flipper, plus FBOX_PAD
+      var Fb = this.FL[i], xs = [0], ys = [0], pp, aa;
+      for (pp = 0; ; pp += 4) {
+        if (pp > Fb.swing) pp = Fb.swing;
+        aa = (Fb.rest + Fb.dir * pp) & 1023;
+        xs.push(r14(Fb.len * this.COS[aa]));
+        ys.push(r14(Fb.len * this.SIN[aa]));
+        if (pp === Fb.swing) break;
+      }
+      Fb.bx0 = Math.min.apply(null, xs) - K.FBOX_PAD; Fb.bx1 = Math.max.apply(null, xs) + K.FBOX_PAD;
+      Fb.by0 = Math.min.apply(null, ys) - K.FBOX_PAD; Fb.by1 = Math.max.apply(null, ys) + K.FBOX_PAD;
+    }
+    this.reset();
+  }
+
+  var P = Sim.prototype;
+
+  // ------------------------------------------------------------ state ---
+  P.reset = function () {
+    this.t = 0;
+    this.x = this.y = this.vx = this.vy = 0;
+    this.level = 0;
+    this.state = ST_DRAINED;
+    this.timer = 1;
+    this.gate = 1;
+    this.drops = 0x7F;
+    this.drop_t = 0;
+    this.fp = [0, 0, 0];
+    this.fw = [0, 0, 0];
+    this.fd = [0, 0, 0];
+    this.fcap = [0, 0, 0];
+    this.fside = [0, 0, 0];
+    this.keys = 0;
+    this.lastkeys = 0;
+    this.charge = 0;
+    this.reg = 0;
+    this.cool_hole = 0;
+    this.cool_worm = 0;
+    this.worm_to = 0;
+    this.hole_serve = 0;
+    this.ejects = 0;
+    this.spin_v = [0, 0];
+    this.spin_a = [0, 0];
+    this.moon = 3;
+    this.nudge_cool = 0;
+    this.hitdrop = -1;
+    this.reverts = 0;
+    this.ev = [];
+    // the rules' state
+    this.score = 0;
+    this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
+    this.mult = 1;
+    this.lanes = 0;
+    this.lock_lit = 0;
+    this.locks = 0;
+    this.hole_lit = 0;
+    this.mode = 0;
+    this.mode_t = 0;
+    this.next_mode = 1;
+    this.kickback = 1;
+    this.save_t = 0;
+    this.saved = 0;                                // 1: this ball was served by a ball save, and gets none
+    this.tilt_m = 0;
+    this.tilted = 0;
+    this.orb_side = 0;
+    this.orb_t = 0;
+    this.last_orbit = -1;
+    this.bonus = 0;
+    this.last_bonus = 0;
+    this.bonus_hold = 0;
+    this.skill_t = 0;
+    this.skill_lane = 0;
+    this.hawk = 1;
+    this.fin = 0;                          // the Singularity: 0 none; 1..3 the probe in play or next; 4 its total
+    this.fin_v = 0;                        // what the open hole pays now; at 4, the total
+    this.fin_s0 = 0;                       // the score as the third lock found it
+  };
+
+  // ----------------------------------------------------------- lookups --
+  P.line = function (y) { return l6(y) >> 6; };
+
+  P.cell = function (level, x, y) {
+    var cx = x >> this.CSH;
+    var row = l6(y) >> this.RSH;
+    var c, g, i, b;
+    if (cx < 0 || cx >= this.COLS || row < 0) return 0x40 | 16;
+    if (row >= this.ROWS) row = this.ROWS - 1;
+    if (level) return this.MAP1[row * this.COLS + cx];
+    c = this.MAP0[row * this.COLS + cx];
+    if (c) return c;
+    if (this.gate === 0) {
+      g = this.GATE;
+      if (cx >= g[0] && row >= g[1] && cx < g[0] + g[2] && row < g[1] + g[3]) {
+        c = g[4][(row - g[1]) * g[2] + (cx - g[0])];
+        if (c) return c;
+      }
+    }
+    if (this.drops) {
+      b = this.BANK;
+      if (cx >= b[0] && row >= b[1] && cx < b[2] && row < b[3]) {
+        for (i = 0; i < 7; i++) {
+          if (this.drops & (1 << i)) {
+            g = this.DROPS[i];
+            if (cx >= g[0] && row >= g[1] && cx < g[0] + g[2] && row < g[1] + g[3]) {
+              c = g[4][(row - g[1]) * g[2] + (cx - g[0])];
+              if (c) { this.hitdrop = i; return c; }
+            }
+          }
+        }
+      }
+    }
+    return 0;
+  };
+
+  P.region = function (x, y) {
+    var ln = l6(y) >> 6;
+    var i = (ln >> 2) * 80 + (x >> 10);
+    if (i < 0 || i >= 12000) return 0;
+    return this.REGS[i];
+  };
+
+  P.dir64 = function (dx, dy) {
+    var ax = dx >= 0 ? dx : -dx;
+    var ay = dy >= 0 ? dy : -dy;
+    while (ax > 31 || ay > 31) { ax >>= 1; ay >>= 1; }
+    var q = this.ATAN[(ay << 5) | ax];
+    if (dx < 0) q = 32 - q;
+    if (dy < 0) q = 64 - q;
+    return q & 63;
+  };
+
+  P.emit = function (code, arg) { this.ev.push((code << 8) | (arg || 0)); };
+
+  // ---------------------------------------------------------- flippers --
+  P.flippers_move = function (keys) {
+    var K = this.K, i, F, w, p0, p, wl;
+    for (i = 0; i < 3; i++) {
+      F = this.FL[i];
+      w = this.fw[i];
+      if ((keys & F.key) && !this.tilted) {
+        w += w < K.W_SOFT ? K.ACC_UP : K.ACC_UP2;
+        if (w > K.W_UP) w = K.W_UP;
+        if (this.fcap[i] && K.WCAP_K) {            // a capped stroke is a slow stroke
+          wl = (this.fcap[i] * K.WCAP_K) >> 10;
+          if (wl < K.WCAP_MIN) wl = K.WCAP_MIN;
+          if (w > wl) w = wl;
+        }
+      } else {
+        if (w > 0) w = 0;                          // let go: the drive is gone at once, it starts back down
+        w -= K.ACC_DN;
+        if (w < -K.W_DN) w = -K.W_DN;
+      }
+      p0 = this.fp[i];
+      p = p0 + w;
+      if (p >= F.swing) { p = F.swing; w = 0; }
+      if (p <= 0) { p = 0; w = 0; }
+      this.fp[i] = p;
+      this.fw[i] = w;
+      this.fd[i] = p - p0;
+      if (p <= p0) this.fcap[i] = 0;               // the stroke is over
+    }
+  };
+
+  P.flipper_hit = function (i) {
+    var K = this.K, F = this.FL[i];
+    var rx = this.x - F.px, ry = this.y - F.py, box = K.FBOX;
+    if (K.FBOX_FIT ? (rx < F.bx0 || rx > F.bx1 || ry < F.by0 || ry > F.by1)
+                   : (rx < -box || rx > box || ry < -box || ry > box)) { this.fside[i] = 0; return; }
+    var a = (F.rest + F.dir * this.fp[i]) & 1023;
+    var c = this.COS[a], s = this.SIN[a];
+    var u = r14(rx * c + ry * s);
+    var wv = r14(ry * c - rx * s);
+    var aw = wv >= 0 ? wv : -wv;
+    var ln = F.len, side, uu, cap, cax, cay, cm;
+    if (this.fd[i] > 0 && this.fcap[i] === 0 && K.CAP0) {      // a stroke begins: where the ball is sets its cap
+      uu = u > 0 ? u : 0;
+      if (uu <= K.CAP_U1) this.fcap[i] = K.CAP0 + ((uu * K.CAP_K1) >> 8);
+      else this.fcap[i] = K.CAP0 + ((K.CAP_U1 * K.CAP_K1) >> 8) + (((uu - K.CAP_U1) * K.CAP_K2) >> 8);
+    }
+    side = this.fside[i];
+    var hit = 0, nx = 0, ny = 0, depth = 0, r, sn, du, ad, dxw, dyw, n;
+    if (u >= 0 && u <= ln) {
+      r = F.rb - r16(u * F.taper);
+      sn = wv >= 0 ? 1 : -1;
+      if (side !== 0 && sn !== side) {
+        sn = side;
+        depth = r + aw;
+        hit = 1;
+      } else if (aw < r + K.SKIN) {
+        depth = aw < r ? r - aw : 0;
+        hit = 1;
+      }
+      if (sn > 0) {
+        nx = r14(c * F.tsin - s * F.tcos);
+        ny = r14(s * F.tsin + c * F.tcos);
+      } else {
+        nx = r14(c * F.tsin + s * F.tcos);
+        ny = r14(s * F.tsin - c * F.tcos);
+      }
+      this.fside[i] = sn;
+    } else {
+      this.fside[i] = 0;
+      du = u;
+      r = F.rb;
+      if (u > 0) { du = u - ln; r = F.rt; }
+      ad = du >= 0 ? du : -du;
+      if (ad < r && aw < r && (du * du + wv * wv) < r * r) {
+        dxw = r14(du * c - wv * s);
+        dyw = r14(du * s + wv * c);
+        n = this.dir64(dxw, dyw);
+        nx = this.NORMX[n];
+        ny = this.NORMY[n];
+        depth = r - r14(dxw * nx + dyw * ny);
+        if (depth < 0) depth = 0;
+        hit = 1;
+      }
+    }
+    if (!hit) return;
+    var wk = F.dir * this.fd[i] * K.K_W;
+    if (K.HUB_K) {                                 // less of it near the hub
+      var pw = (u * K.HUB_K) >> 8;
+      if (pw < K.HUB_MIN) pw = K.HUB_MIN;
+      if (pw < 256) wk = r8(wk * pw);
+    }
+    var vsx = r16(-ry * wk);
+    var vsy = r16(rx * wk);
+    var rvx = this.vx - vsx, rvy = this.vy - vsy;
+    var vn = r14(rvx * nx + rvy * ny);
+    if (vn < 0) {
+      var vn0 = vn, j;
+      if (this.fd[i] === 0 && vn > -K.FLIP_REST) j = vn;
+      else j = r8(vn * (256 + K.E_FLIP));
+      this.vx -= r14(j * nx);
+      this.vy -= r14(j * ny);
+      rvx = this.vx - vsx;
+      rvy = this.vy - vsy;
+      vn = r14(rvx * nx + rvy * ny);
+      var tx = rvx - r14(vn * nx);
+      var ty = rvy - r14(vn * ny);
+      this.vx -= shr(tx * K.FRIC_N, 7);
+      this.vy -= shr(ty * K.FRIC_N, 7);
+      cap = this.fcap[i];
+      if (this.fd[i] > 0 && cap) {
+        while (cap < K.VMAX) {
+          cax = this.vx >= 0 ? this.vx : -this.vx;
+          cay = this.vy >= 0 ? this.vy : -this.vy;
+          cm = cax > cay ? cax + ((cay * 3) >> 3) : cay + ((cax * 3) >> 3);
+          if (cm <= cap) break;
+          if (K.CAP_SCALE) {                       // one scale for the loop (a switch, off)
+            this.vx = tdiv(this.vx * cap, cm);
+            this.vy = tdiv(this.vy * cap, cm);
+            break;
+          }
+          this.vx -= shr(this.vx, 3);
+          this.vy -= shr(this.vy, 3);
+        }
+      }
+      if (this.fd[i] > 0) {
+        this.emit(EV.FLIP, i);
+      } else if (this.fd[i] === 0 && vn0 > -K.REST_V && this.vx > -K.CREEP_V && this.vx < K.CREEP_V) {
+        if (nx > 0) this.vx += 2;
+        else if (nx < 0) this.vx -= 2;
+        else if (c >= 0) this.vx += 2;
+        else this.vx -= 2;
+      }
+    }
+    this.x += r14(depth * nx);
+    this.y += r14(depth * ny);
+  };
+
+  // ------------------------------------------------------------ the map --
+  P.bounce = function (n, e, kick) {
+    var nx = this.NORMX[n], ny = this.NORMY[n];
+    var vn = r14(this.vx * nx + this.vy * ny);
+    if (vn >= 0) return 0;
+    var j = r8(vn * (256 + e));
+    this.vx -= r14(j * nx);
+    this.vy -= r14(j * ny);
+    if (kick) {
+      var v2 = r14(this.vx * nx + this.vy * ny);
+      if (v2 < kick) {
+        this.vx += r14((kick - v2) * nx);
+        this.vy += r14((kick - v2) * ny);
+      }
+    }
+    return -vn;
+  };
+
+  P.move = function (dx, dy, half) {
+    var K = this.K, R = this.R;
+    var x1 = this.x + dx, y1 = this.y + dy;
+    this.hitdrop = -1;
+    var c = this.cell(this.level, x1, y1);
+    if (c === 0) { this.x = x1; this.y = y1; return; }
+    var n = c & 63, mat = c >> 6, hd = this.hitdrop;
+    var nx = this.NORMX[n], ny = this.NORMY[n];
+    var vn = r14(this.vx * nx + this.vy * ny);
+    var r, b;
+    if (vn < 0) {
+      if (mat === MAT_KICK && -vn >= K.KICK_MIN) {
+        r = this.region(x1, y1);
+        if (r === R.SLING_L || r === R.SLING_R) {
+          if (-vn >= K.SLING_MIN) {
+            this.bounce(n, K.E_KICK, K.SLING_V);
+            this.emit(EV.SLING, r - R.SLING_L);
+          } else {
+            this.bounce(n, K.E_WALL, 0);
+          }
+        } else {
+          this.bounce(n, K.E_KICK, K.BUMP_V);
+          b = r - R.BUMPER1;
+          this.emit(EV.BUMPER, (b >= 0 && b <= 2) ? b : 0);
+        }
+      } else if (-vn < K.REST_V) {
+        this.bounce(n, 0, 0);
+        if (this.vx > -K.CREEP_V && this.vx < K.CREEP_V) {
+          if (nx > 0) this.vx += 2;
+          else if (nx < 0) this.vx -= 2;
+        }
+      } else if (mat === MAT_WALL) {
+        this.bounce(n, K.E_WALL, 0);
+      } else {
+        this.bounce(n, K.E_RUBBER, 0);
+        if (hd >= 0) {
+          this.drops &= ~(1 << hd);
+          this.emit(EV.DROP, hd);
+        } else {
+          r = this.region(x1, y1);
+          if (r >= R.STANDUP1 && r <= R.STANDUP4 && -vn >= K.KICK_MIN) this.emit(EV.STANDUP, r - R.STANDUP1);
+        }
+      }
+    }
+    var x2 = this.x + (this.vx >> half), y2 = this.y + (this.vy >> half);
+    if (this.cell(this.level, x2, y2) === 0) { this.x = x2; this.y = y2; return; }
+    var px = nx >> K.PUSH_SH, py = ny >> K.PUSH_SH, i = 0;
+    while (i < K.PUSH_MAX) {
+      x1 += px;
+      y1 += py;
+      if (this.cell(this.level, x1, y1) === 0) { this.x = x1; this.y = y1; return; }
+      i += 1;
+    }
+    // still inside something: the ball stays where the step began, and it is a HEAD-ON HIT - back
+    // the way it came at half its speed, and a drop target it was against falls (see ffsim.py)
+    this.vx = -shr(this.vx, 1);
+    this.vy = -shr(this.vy, 1);
+    if (hd >= 0 && (this.drops & (1 << hd))) {
+      this.drops &= ~(1 << hd);
+      this.emit(EV.DROP, hd);
+    }
+  };
+
+  P.clamp = function () {
+    var vmax = this.K.VMAX, ax, ay, m;
+    for (;;) {
+      ax = this.vx >= 0 ? this.vx : -this.vx;
+      ay = this.vy >= 0 ? this.vy : -this.vy;
+      m = ax > ay ? ax + ((ay * 3) >> 3) : ay + ((ax * 3) >> 3);
+      if (m <= vmax) return m;
+      this.vx -= shr(this.vx, 3);
+      this.vy -= shr(this.vy, 3);
+    }
+  };
+
+  // ---------------------------------------------------------- the ball --
+  P.serve = function () {
+    var PL = this.T.plunger;
+    this.x = PL.x;
+    this.y = PL.rest_y - 512;
+    this.vx = this.vy = 0;
+    this.level = 0;
+    this.state = ST_PLAY;
+    this.gate = 1;
+    this.charge = 0;
+    this.reg = 0;
+    this.fside = [0, 0, 0];
+    this.bonus_hold = 0;
+    this.emit(EV.SERVE, 0);
+  };
+
+  /* the Singularity: the next locked probe is let go from where it is drawn, the right-hand one first */
+  P.free_probe = function () {
+    var K = this.K, H = this.T.hole, i = 3 - this.fin;
+    this.x = H.x + 5120 * i - 5120;
+    this.y = H.y + 6144;
+    this.vx = i === 1 ? -K.FREE_VX : 0;
+    this.vy = K.FREE_VY;
+    this.level = 0;
+    this.state = ST_PLAY;
+    this.reg = 0;
+    this.fside = [0, 0, 0];
+    this.cool_hole = K.HOLE_COOL;
+    this.locks = i;
+    this.emit(EV.EJECT, 0);
+    this.emit(EV.FINALE, this.fin);
+  };
+
+  P.held = function () {
+    var K = this.K, w;
+    this.timer -= 1;
+    if ((this.bonus_hold || (this.fin === 4 && this.state !== ST_HOLE)) && this.timer < K.BONUS_T - K.BONUS_MIN &&
+        (this.keys & ~this.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE))) this.timer = 0;
+    if (this.timer > 0) return;
+    if (this.state === ST_HOLE) {
+      if (this.fin) {                      // the Singularity: a beat, or the total
+        this.state = ST_DRAINED;
+        this.timer = K.FIN_T;
+        if (this.fin === 4) { this.timer = K.FIN_TOT; this.emit(EV.FINALE, 0); }
+        return;
+      }
+      if (this.hole_serve) { this.hole_serve = 0; this.serve(); return; }
+      this.ejects += 1;
+      this.vx = (this.ejects & 1) ? K.EJECT_VX : -K.EJECT_VX;
+      this.vy = K.EJECT_VY;
+      this.cool_hole = K.HOLE_COOL;
+      this.state = ST_PLAY;
+      this.emit(EV.EJECT, 0);
+    } else if (this.state === ST_WORM) {
+      w = this.T.worms[this.worm_to];
+      this.x = w.x;
+      this.y = w.y;
+      this.vx = r14(w.ox * K.WORM_V);
+      this.vy = r14(w.oy * K.WORM_V);
+      this.cool_worm = K.WORM_COOL;
+      this.state = ST_PLAY;
+      this.emit(EV.EJECT, 1 + this.worm_to);
+    } else if (this.state === ST_DRAINED) {
+      if (this.fin && this.fin < 4) { this.free_probe(); return; }
+      this.fin = 0;
+      this.serve();
+    }
+  };
+
+  P.ball_step = function (keys) {
+    var K = this.K, R = this.R, T = this.T;
+    var x0 = this.x, y0 = this.y;
+    var H, dx, dy, n, adx, ady, g, m, r, d, k, w, cr, v, c, cx, row;
+    // 2. forces
+    if (this.level) {
+      this.vy += K.G_RAMP;
+      if (this.y < T.ramp.cross_y) this.vx -= K.RAMP_AX;
+    } else if (this.reg === R.ORBIT_L || this.reg === R.ORBIT_R) {
+      this.vy += this.vy < 0 ? K.G_LANE : K.G;
+    } else {
+      this.vy += K.G;
+      if (this.reg === R.WELL && this.cool_hole === 0) {
+        H = T.hole;
+        dx = H.x - this.x;
+        dy = H.y - this.y;
+        n = this.dir64(dx, dy);
+        adx = dx >= 0 ? dx : -dx;
+        ady = dy >= 0 ? dy : -dy;
+        g = (adx < K.DISK_R && ady < K.DISK_R) ? K.WELL_G_IN : K.WELL_G;
+        if (this.mode === 2) g += g + g;
+        this.vx += r14(this.NORMX[n] * g);
+        this.vy += r14(this.NORMY[n] * g);
+      }
+    }
+    this.vx -= shr(this.vx, K.DRAG_SH);
+    this.vy -= shr(this.vy, K.DRAG_SH);
+    m = this.clamp();
+    if ((this.reg === R.FOOT_L || this.reg === R.FOOT_R) && this.vy > 0 && m > K.FOOT_V && this.level === 0) {
+      this.vx -= shr(this.vx, 2);
+      this.vy -= shr(this.vy, 2);
+    }
+    // 3. move
+    if (m > K.SUB_V) {
+      this.move(this.vx >> 1, this.vy >> 1, 1);
+      this.move(this.vx - (this.vx >> 1), this.vy - (this.vy >> 1), 1);
+    } else {
+      this.move(this.vx, this.vy, 0);
+    }
+    // 4. flippers, 5. the moon
+    if (this.level === 0) {
+      this.flipper_hit(0);
+      this.flipper_hit(1);
+      this.flipper_hit(2);
+      var M = T.moon, mp = M.pos[this.moon];
+      dx = this.x - mp[0];
+      dy = this.y - mp[1];
+      r = M.r;
+      if (dx > -r && dx < r && dy > -r && dy < r && (dx * dx + dy * dy) < r * r) {
+        n = this.dir64(dx, dy);
+        this.bounce(n, K.E_KICK, K.MOON_V);
+        d = r - r14(dx * this.NORMX[n] + dy * this.NORMY[n]);
+        if (d > 0) {
+          this.x += r14(d * this.NORMX[n]);
+          this.y += r14(d * this.NORMY[n]);
+        }
+        this.emit(EV.MOON, 0);
+      }
+    }
+    this.clamp();
+    if (this.cell(this.level, this.x, this.y)) {
+      this.x = x0;
+      this.y = y0;
+      this.reverts += 1;
+    }
+    // 5. what the ball is over
+    r = this.region(this.x, this.y);
+    var was = this.reg;
+    this.reg = r;
+    if (this.level) {
+      if (r === R.RAMP_IN && (this.vx * T.ramp.dx + this.vy * T.ramp.dy) < 0) {
+        if (this.cell(0, this.x, this.y) === 0) {
+          this.level = 0;
+          this.emit(EV.RAMP_BACK, 0);
+        }
+      } else if (this.y > T.ramp.end_y && this.x < 80 * 256) {
+        if (this.cell(0, this.x, this.y) === 0) {
+          this.level = 0;
+          this.vx = shr(this.vx, 1);
+          this.vy = shr(this.vy, 1);
+          this.emit(EV.RAMP_DONE, 0);
+        }
+      }
+      return;
+    }
+    if (r === R.WELL) {
+      if (this.cool_hole === 0) {
+        H = T.hole;
+        dx = this.x - H.x;
+        dy = this.y - H.y;
+        cr = K.CAP_R;
+        if (dx > -cr && dx < cr && dy > -cr && dy < cr && (dx * dx + dy * dy) < cr * cr && m < K.CAP_V) {
+          this.x = H.x;
+          this.y = H.y;
+          this.vx = this.vy = 0;
+          this.state = ST_HOLE;
+          this.timer = K.HOLE_HOLD;
+          this.emit(EV.HOLE, 0);
+          return;
+        }
+      }
+    } else if (r === R.WORM_A || r === R.WORM_B) {
+      if (this.cool_worm === 0) {
+        k = r - R.WORM_A;
+        w = T.worms[k];
+        dx = this.x - w.x;
+        dy = this.y - w.y;
+        cr = K.WORM_R;
+        if (dx > -cr && dx < cr && dy > -cr && dy < cr && (dx * dx + dy * dy) < cr * cr) {
+          this.x = w.x;
+          this.y = w.y;
+          this.vx = this.vy = 0;
+          this.state = ST_WORM;
+          this.worm_to = 1 - k;
+          this.timer = K.WORM_HOLD;
+          this.emit(EV.WORM, k);
+          return;
+        }
+      }
+    } else if (r === R.RAMP_IN) {
+      if (r14(this.vx * T.ramp.dx + this.vy * T.ramp.dy) > K.RAMP_VMIN && this.cell(1, this.x, this.y) === 0) {
+        this.level = 1;
+        this.emit(EV.RAMP_IN, 0);
+      }
+    } else if (r === R.DRAIN) {
+      this.state = ST_DRAINED;
+      this.timer = K.SERVE_T;
+      this.emit(EV.DRAIN, 0);
+      return;
+    } else if (r === R.KICKBACK) {
+      if (this.kickback && this.vy > 0) {
+        this.kickback = 0;
+        this.vy = -K.KB_VY;
+        this.vx = K.KB_VX;
+        this.emit(EV.KICKBACK, 0);
+      }
+    } else if (r === R.PLUNGER) {
+      var PL = T.plunger;
+      if (this.y > PL.rest_y - K.PL_REST && this.vy > -64 && this.vy < 64) {
+        if (keys & K_PLUNGE) {
+          if (this.charge < K.PL_MAX) this.charge += 1;
+        } else if (this.charge) {
+          // the place the pull reached (0..15: four to a notch) picks the speed, and the launch starts
+          // where a serve puts the ball
+          this.x = PL.x;
+          this.y = PL.rest_y - 512;
+          this.vx = 0;
+          this.vy = -K.PL_V[Math.floor((this.charge - 1) / K.PL_SUB)];
+          this.charge = 0;
+          this.emit(EV.PLUNGE, 0);
+        }
+      }
+    }
+    if (r !== was) {
+      if (r >= R.TOPLANE1 && r <= R.TOPLANE3) {
+        this.emit(EV.TOPLANE, r - R.TOPLANE1);
+      } else if (r === R.SPIN_L || r === R.SPIN_R) {
+        k = r - R.SPIN_L;
+        v = this.vy >= 0 ? this.vy : -this.vy;
+        if (v > this.spin_v[k]) this.spin_v[k] = v;
+      } else if ((r === R.ORBIT_L || r === R.ORBIT_R) && this.vy < 0 && (was === R.SPIN_L || was === R.SPIN_R)) {
+        this.emit(EV.ORBIT, r - R.ORBIT_L);
+      } else if (r === R.ARCH_TOP) {
+        this.emit(EV.ARCH, this.vx > 0 ? 1 : 0);
+      } else if (r === R.INLANE_L || r === R.INLANE_R) {
+        this.emit(EV.INLANE, r - R.INLANE_L);
+      } else if (r === R.OUTLANE_L || r === R.OUTLANE_R) {
+        this.emit(EV.OUTLANE, r - R.OUTLANE_L);
+      } else if (r === R.FEED && this.vy > 0) {
+        this.emit(EV.FEED, 0);
+      }
+    }
+    // the plunger gate shuts behind the ball
+    if (this.gate && r !== R.PLUNGER) {
+      g = this.GATE;
+      cx = this.x >> this.CSH;
+      row = l6(this.y) >> this.RSH;
+      c = 0;
+      if (cx >= g[0] && row >= g[1] && cx < g[0] + g[2] && row < g[1] + g[3]) {
+        c = g[4][(row - g[1]) * g[2] + (cx - g[0])];
+      }
+      if (c === 0) {
+        this.gate = 0;
+        this.emit(EV.LAUNCH, 0);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------ a step --
+  P.step = function (keys) {
+    var K = this.K, k, v, b, cx, row, press, slow, z;
+    this.t += 1;
+    this.ev = [];
+    this.keys = keys;
+    this.flippers_move(keys);
+    if (this.state === ST_OVER) { this.lastkeys = keys; return; }
+    if (this.cool_hole) this.cool_hole -= 1;
+    if (this.cool_worm) this.cool_worm -= 1;
+    if (this.nudge_cool) this.nudge_cool -= 1;
+    for (k = 0; k < 2; k++) {
+      v = this.spin_v[k];
+      if (v) {
+        this.spin_a[k] += v;
+        if (this.spin_a[k] >= K.SPIN_UNIT) {
+          this.spin_a[k] -= K.SPIN_UNIT;
+          this.emit(EV.SPIN, k);
+        }
+        v -= (v >> K.SPIN_DECAY) + 1;
+        this.spin_v[k] = v > 0 ? v : 0;
+      }
+    }
+    if (this.drop_t) {
+      this.drop_t -= 1;
+      if (this.drop_t === 0) {
+        b = this.BANK;
+        cx = this.x >> this.CSH;
+        row = l6(this.y) >> this.RSH;
+        if (cx >= b[0] - 2 && row >= b[1] - 2 && cx < b[2] + 2 && row < b[3] + 2) this.drop_t = 1;
+        else this.drops = 0x7F;
+      }
+    }
+    if (this.state !== ST_PLAY) {
+      this.held();
+    } else {
+      press = keys & ~this.lastkeys;
+      if ((press & (K_NL | K_NR | K_NU)) && this.nudge_cool === 0 && this.level === 0) {
+        this.nudge_cool = K.NUDGE_COOL;
+        if (press & K_NL) this.vx -= K.NUDGE;
+        if (press & K_NR) this.vx += K.NUDGE;
+        if (press & K_NU) this.vy -= K.NUDGE;
+        this.emit(EV.NUDGE, 0);
+      }
+      slow = 0;
+      if (this.mode === 1 && (this.t & 1) && this.level === 0) {
+        z = this.T.slow_zone;
+        if (this.x >= z[0] && this.y >= z[1] && this.x < z[2] && this.y < z[3]) slow = 1;
+      }
+      if (!slow) this.ball_step(keys);
+    }
+    rules(this, keys);
+    this.lastkeys = keys;
+  };
+
+  P.snapshot = function () {
+    return [this.x, this.y, this.vx, this.vy, this.level, this.state, this.fp[0], this.fp[1], this.fp[2],
+      this.score, this.drops, this.gate, this.ball, this.mode, this.locks, this.mult, this.fin, this.fin_v];
+  };
+
+  // ================================================================== rules ==
+  /* a lit shot made with a freed probe: 10,000, and the hole is worth as much more, to 60,000 */
+  function fin_jackpot(S, which) {
+    if (S.fin_v < 60000) S.fin_v += 10000;
+    S.emit(EV.FINALE, 4 + which);
+    S.emit(EV.JACKPOT, 3);
+    return 10000;
+  }
+
+  function rules(S, keys) {
+    var K = S.K;
+    var mul = S.mode === 1 ? 2 : 1;
+    var add = 0, v;
+    var held = S.state === ST_HOLE || S.state === ST_WORM;   // the play clocks stop while the table holds the ball
+    if (S.mode_t && !held) {
+      S.mode_t -= 1;
+      if (S.mode_t === 0) {
+        S.emit(EV.MODE_END, S.mode);
+        S.mode = 0;
+      }
+    }
+    if (S.save_t && !held) S.save_t -= 1;
+    if (S.skill_t && !held) S.skill_t -= 1;
+    if (S.tilt_m) S.tilt_m -= 1;
+    var press = keys & ~S.lastkeys;
+    if (press & K_LEFT) S.lanes = ((S.lanes << 1) | (S.lanes >> 2)) & 7;
+    if (press & K_RIGHT) S.lanes = ((S.lanes >> 1) | (S.lanes << 2)) & 7;
+    var i = 0, e, code, arg;
+    while (i < S.ev.length) {
+      e = S.ev[i];
+      i += 1;
+      code = e >> 8;
+      arg = e & 255;
+      if (code === EV.BUMPER) {
+        if (S.mode === 4) {
+          add += 500 * S.hawk;
+          if (S.hawk < 10) S.hawk += 1;
+        } else {
+          add += 100;
+        }
+        S.bonus += 1;
+      } else if (code === EV.SLING) {
+        add += 10;
+      } else if (code === EV.STANDUP) {
+        add += S.mode === 5 ? 2500 : 500;
+        if (arg >= 2) S.kickback = 1;
+        else S.moon = (S.moon + 1) & 7;
+      } else if (code === EV.DROP) {
+        add += S.mode === 5 || S.fin ? 2500 : 500;
+        S.bonus += 2;
+        if (S.drops === 0) {
+          S.drop_t = K.DROP_RESET;
+          if (S.fin) {
+            add += fin_jackpot(S, 3);
+          } else {
+            add += 5000;
+            S.lock_lit = 1;
+            S.emit(EV.HORIZON, 0);
+          }
+        }
+      } else if (code === EV.TOPLANE) {
+        add += 500;
+        if (S.skill_t) {                                  // THE FIRST top lane after a launch settles the skill
+          S.skill_t = 0;                                  // shot: the wanted one makes it, another ends the offer
+          if (arg === S.skill_lane) {
+            add += 5000;
+            S.emit(EV.SKILL, 0);
+          }
+        }
+        S.lanes |= 1 << arg;
+        if (S.lanes === 7) {
+          S.lanes = 0;
+          if (S.mult < 6) S.mult += 1;
+          add += 2000;
+          S.emit(EV.LANES, 0);
+        }
+      } else if (code === EV.SPIN) {
+        add += 100;
+      } else if (code === EV.ORBIT) {
+        S.orb_side = arg;
+        S.orb_t = S.t;
+      } else if (code === EV.ARCH) {
+        if (S.orb_t && S.t - S.orb_t < K.ORBIT_WIN && arg !== S.orb_side) {
+          v = (S.last_orbit >= 0 && S.last_orbit !== S.orb_side) ? 2000 : 1000;
+          S.last_orbit = S.orb_side;
+          S.bonus += 3;
+          S.emit(EV.ORBIT_DONE, S.orb_side);
+          if (S.fin) add += fin_jackpot(S, 1 + S.orb_side);
+          else add += S.mode === 3 ? v * 5 : v;
+        }
+        S.orb_t = 0;
+      } else if (code === EV.RAMP_DONE) {
+        S.bonus += 5;
+        if (S.fin) {
+          add += fin_jackpot(S, 0);
+        } else {
+          add += S.mode === 3 ? 12500 : 2500;
+          S.hole_lit = 1;
+        }
+      } else if (code === EV.HOLE) {
+        if (S.fin) {                               // THE OPEN HOLE takes the probe, and pays for it
+          if (S.tilted) S.fin_v = 0;
+          add += S.fin_v;
+          S.emit(EV.FINALE, 8);
+          S.emit(EV.JACKPOT, 4);
+          S.fin += 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+        } else if (S.lock_lit) {
+          S.lock_lit = 0;
+          S.locks += 1;
+          add += 5000;
+          S.hole_serve = 1;
+          S.saved = 0;                             // the ball served after a lock is a new one: it has its save
+          S.emit(EV.LOCK, S.locks);
+          if (S.locks === 3) {
+            add += 100000;
+            S.emit(EV.SINGULARITY, 0);
+            S.emit(EV.JACKPOT, 2);                 // the Singularity's 100,000
+            S.hole_serve = 0;                      // ...and it begins: no mode, no save, no skill shot in it
+            S.fin = 1;
+            S.fin_v = 0;
+            S.fin_s0 = S.score;
+            S.mode = 0;
+            S.mode_t = 0;
+            S.save_t = 0;
+            S.skill_t = 0;
+          }
+        } else if (S.hole_lit) {
+          S.hole_lit = 0;
+          S.mode = S.next_mode;
+          S.next_mode = S.next_mode < 5 ? S.next_mode + 1 : 1;
+          S.mode_t = K.MODE_T;
+          S.hawk = 1;
+          add += 2000;
+          S.emit(EV.MODE, S.mode);
+        } else if (S.mode === 2) {
+          add += 10000;
+          S.emit(EV.JACKPOT, 1);
+        } else {
+          add += 1000;
+        }
+      } else if (code === EV.WORM) {
+        add += 1500;
+      } else if (code === EV.INLANE) {
+        add += 100;
+      } else if (code === EV.OUTLANE) {
+        add += 1000;
+      } else if (code === EV.MOON) {
+        add += 250;
+      } else if (code === EV.SERVE) {
+        S.skill_lane = S.skill_lane < 2 ? S.skill_lane + 1 : 0;
+      } else if (code === EV.LAUNCH) {
+        S.save_t = S.saved ? 0 : K.SAVE_T;         // ONE save a ball: a ball a save served has none
+        S.skill_t = K.SKILL_T;
+      } else if (code === EV.NUDGE) {
+        S.tilt_m += K.TILT_ADD;
+        if (S.tilt_m > K.TILT_MAX && !S.tilted) {
+          S.tilted = 1;
+          S.emit(EV.TILT, 0);
+        }
+      } else if (code === EV.FINALE) {
+        if (arg && arg < 4) {                      // a probe is let go
+          S.fin_v = 20000;
+          S.kickback = 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+        }
+      } else if (code === EV.DRAIN) {
+        if (S.fin) {                               // a probe is lost, not a ball: the next, or the total
+          S.fin += 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+          S.timer = K.FIN_T;
+          if (S.fin === 4) { S.timer = K.FIN_TOT; S.emit(EV.FINALE, 0); }
+        } else if (S.save_t && !S.tilted) {
+          S.save_t = 0;                            // ball save: the same ball again, ONCE - the ball
+          S.saved = 1;                             // it serves is launched with no save (EV.LAUNCH)
+          S.emit(EV.SAVED, 0);
+        } else {
+          S.saved = 0;
+          S.last_bonus = S.tilted ? 0 : S.bonus * 100 * S.mult;
+          S.score += S.last_bonus;
+          S.bonus = 0;
+          S.tilted = 0;
+          S.tilt_m = 0;
+          S.mode = 0;
+          S.mode_t = 0;
+          S.kickback = 1;
+          S.timer = K.BONUS_T;
+          S.bonus_hold = 1;
+          S.emit(EV.BALL_END, S.ball);
+          S.ball += 1;
+          if (S.ball > S.balls) {
+            S.ball = S.balls;
+            S.state = ST_OVER;
+            S.emit(EV.OVER, 0);
+          }
+        }
+      }
+    }
+    if (!S.tilted) S.score += add * mul;
+    if (S.fin === 4 && S.state === ST_DRAINED) S.fin_v = S.score - S.fin_s0;
+  }
+
+  root.FFSim = {Sim: Sim, rules: rules, EV: EV, EV_NAMES: EV_NAMES, MODE_NAMES: MODE_NAMES, MODE_GOALS: MODE_GOALS,
+    K_LEFT: K_LEFT, K_RIGHT: K_RIGHT, K_PLUNGE: K_PLUNGE, K_NL: K_NL, K_NR: K_NR, K_NU: K_NU,
+    ST_PLAY: ST_PLAY, ST_HOLE: ST_HOLE, ST_WORM: ST_WORM, ST_DRAINED: ST_DRAINED, ST_OVER: ST_OVER};
+})(typeof module !== "undefined" && module.exports ? module.exports : this);
+</script>
+<script>/* THE SOUND of every table: the game's own sequencer over a table's own bank and songs, an OPL2 and a square wave.
+ *
+ *   Seq    tools/ffmusic.py's Seq, ported; a song with an order table a fitting (ESCAPEMENT's, 640K's); and with a bank
+ *          of version 3 (640K's) kmusic.py's KSeq: the fittings' instruments and the hang. `webcheck.js sound` plays the same calls through both and compares every register and every tone.
+ *   Chip   what the AdLib is sent: what changed, eight registers a frame.
+ *   Opl2   the chip: nine two-operator voices from its log-sine and exponent tables, its envelope rates and its
+ *          49,716 Hz. No vibrato, tremolo or rhythm mode: no bank uses one.
+ *   Engine one frame of the sequencer every refresh of the VGA (70 a second), its output put to the chip or the
+ *          speaker, and the samples.
+ *
+ * It is ../../k640/page/ksound.js, made to take any table's bank. All of it is inside ONE function with no names from
+ * outside, because the page hands its text to an AudioWorklet.
+ */
+function FlipSoundLib() {
+  "use strict";
+  const PIT = 1193182, SUB = 21845, PERIOD = 17025, MAXT = 8, CAP = 8;
+  const HTOP = [], FTOP = [];
+  for (let k = 0; k < 12; k++) {
+    HTOP.push(Math.floor(440 * Math.pow(2, (96 + k - 69) / 12) + 0.5));
+    FTOP.push(Math.floor(440 * Math.pow(2, (60 + k - 69) / 12) * 65536 / 49716 + 0.5));
+  }
+  const clampP = p => Math.max(12 * 256, Math.min(127 * 256 - 1, p));
+  function pitchHz(p) {
+    const n = p >> 8, fr = p & 255, o = Math.floor(n / 12), k = n % 12;
+    let h = HTOP[k];
+    if (fr) h += (((k < 11 ? HTOP[k + 1] : HTOP[0] * 2) - h) * fr) >> 8;
+    h = o < 8 ? ((h >> (7 - o)) + 1) >> 1 : h << (o - 8);
+    return Math.max(19, Math.min(20000, h));
+  }
+  function pitchOpl(p) {
+    const n = p >> 8, fr = p & 255, o = Math.floor(n / 12), k = n % 12;
+    let f = FTOP[k], b = o - 1;
+    if (fr) f += (((k < 11 ? FTOP[k + 1] : FTOP[0] * 2) - f) * fr) >> 8;
+    if (b < 0) { f >>= 1; b = 0; } else if (b > 7) { f = Math.min(1023, f << (b - 7)); b = 7; }
+    return [f & 255, (b << 2) | (f >> 8)];
+  }
+  const s8 = v => v & 0x80 ? v - 256 : v, u16 = (p, o) => p[o] | (p[o + 1] << 8);
+  const VOICES = [[0], [1], [2, 3, 4], [5]];
+  const newVoice = irec => ({on: 0, keyed: 0, retrig: 0, note: 0, gate: 0, inst: 0, vol: 12, mpos: 0, age: 0, keys: 0, pitch: 0, irec: irec || 0});
+
+  class Seq {
+    constructor(snd, arm) {
+      this.p = snd; this.s = null; this.arm = arm; this.spk = arm === "spk";
+      this.v = []; for (let i = 0; i < 6; i++) this.v.push(newVoice());
+      this.fx = {ptr: 0, left: 0, pitch: 0, slide: 0, vol: 0, decay: 0, jit: 0, trans: 0, boost: 0, prio: 0, inst: 0, retrig: 0, out: 0, segn: 0, rest: false, svol: 0};
+      this.lfsr = 0xACE1; this.spkPit = 0; this.spkTok = 0; this.dirty = 0xFF; this.acc = 0; this.t = 0; this.live = false; this.ord = 0;
+      this.stg = 0; this.cseg = null; this.cord = 0; this.hseg = null; this.hord = 0; this.pend = null; this.paused = false;
+      this.fits = snd[2] >= 3; this.fit = this.fitn = 0; this.hung = 0; this.forced = false; this.flags = 0;
+    }
+    restart(o) {
+      const s = this.s;
+      for (let i = 0; i < 6; i++) this.v[i] = newVoice(this.v[i].irec);
+      this.dirty |= 0x3F; this.live = false;
+      if (!s) return;
+      this.live = true; this.t = 0; this.glen = s[3]; this.groove = [s[4], s[5], s[6], s[7]]; this.rows = s[8];
+      this.olen = s[9]; this.loop = s[10]; this.flags = s[11]; this.ooff = u16(s, 12); this.poff = u16(s, 14); this.soff = u16(s, 16);
+      this.ord = o < this.olen ? o : 0; this.row = 0; this.gi = 0; this.rtick = 0;
+      this.cptr = [0, 0, 0, 0]; this.cwait = [0, 0, 0, 0]; this.cinst = [s[18], s[19], s[20], s[21]]; this.cvol = [12, 12, 12, 12];
+      this.cshape = [0, 0, 0, 0]; this.cslur = [0, 0, 0, 0]; this.started = false;
+    }
+    song(sp) { this.s = sp; this.stg = 0; this.pend = null; this.restart(0); }
+    nextOrd() { if (!this.live) return 0; const n = this.ord + 1; return n >= this.olen ? this.loop : n; }
+    cut(sp, fl) {                                  // 1 at the bar, 2 hold the song being left
+      if (this.stg) {
+        if (fl & 2) { this.hseg = this.cseg; this.hord = this.cord; }
+        this.cseg = sp; this.cord = 0;
+        if (!(fl & 1)) { this.stg = 0; this.s = this.cseg; this.restart(this.cord); }
+        return;
+      }
+      if (fl & 1 && this.live) { this.pend = [sp, 0, fl]; return; }
+      if (fl & 2) { this.hseg = this.s; this.hord = this.nextOrd(); }
+      this.s = sp; this.pend = null; this.restart(0);
+    }
+    back(fl) {
+      const o = fl & 4 ? 0 : this.hord;
+      if (this.stg) {
+        this.cseg = this.hseg; this.cord = o;
+        if (!(fl & 1)) { this.stg = 0; this.s = this.cseg; this.restart(this.cord); }
+        return;
+      }
+      if (fl & 1 && this.live) { this.pend = [this.hseg, o, 0]; return; }
+      this.s = this.hseg; this.pend = null; this.restart(o);
+    }
+    sting(sp) {
+      if (!this.stg) {
+        if (this.pend) {
+          const [sp2, o2, fl] = this.pend;
+          if (fl & 2) { this.hseg = this.s; this.hord = this.nextOrd(); }
+          this.cseg = sp2; this.cord = o2; this.pend = null;
+        } else { this.cseg = this.s; this.cord = this.nextOrd(); }
+      }
+      this.stg = 1; this.s = sp; this.restart(0);
+    }
+    hang(sub) {                                    // HLT: the clock stands, the lead stuck on its note
+      if (this.stg || !this.live) return;
+      this.hung = sub;
+      const l = this.v[0];
+      if (!l.on && l.note) { l.on = 1; l.retrig = 1; this.forced = true; l.pitch = l.note << 8; this.dirty |= 1; }
+    }
+    loadPattern() {
+      const s = this.s, f = this.fitn = this.fit, fitted = this.flags & 4;       // which dress is read here, at a bar line (640K: which SOUND card)
+      const o = this.ooff + 4 * this.ord + (fitted ? 4 * f * this.olen : 0), mask = this.fits ? this.p[16 + 4 * f + 3] : 15;
+      for (let c = 0; c < 4; c++) {
+        const ph = s[o + c];
+        this.cptr[c] = ph === 0xFF ? 0 : u16(s, this.poff + 2 * ph);
+        this.cwait[c] = 0; this.cinst[c] = s[18 + c]; this.cvol[c] = 12; this.cshape[c] = 0; this.cslur[c] = 0;
+        if (!fitted && !(mask >> c & 1)) this.cptr[c] = 0;
+      }
+    }
+    read(c) {
+      const s = this.s;
+      for (;;) {
+        const p = this.cptr[c];
+        if (!p) { this.cwait[c] = 255; return; }
+        const b = s[p];
+        if (b === 0xFF) { this.cwait[c] = 255; return; }
+        if (b === 0) { this.cwait[c] = s[p + 1]; this.cptr[c] = p + 2; return; }
+        if (b < 0x80) { this.cwait[c] = s[p + 1]; this.key(c, b, s[p + 2]); this.cptr[c] = p + 3; return; }
+        this.cptr[c] = p + 1;
+        const hi = b & 0xE0;
+        if (hi === 0x80) this.cinst[c] = b & 0x1F;
+        else if (hi === 0xA0) this.cshape[c] = b & 0x1F;
+        else if ((b & 0xF0) === 0xC0) this.cvol[c] = b & 15;
+        else if (b === 0xD0) this.cslur[c] = 1;
+      }
+    }
+    key(c, note, gate) {
+      if (c === 3 || !this.fits) return this.key0(c, note, gate);
+      const i = this.cinst[c];
+      let x = this.p[16 + 4 * this.fitn + c];
+      if (c === 0) x = x & 0x80 ? x & 0x7F : i < 9 ? i + x : i;
+      this.cinst[c] = x; this.key0(c, note, gate); this.cinst[c] = i;
+    }
+    key0(c, note, gate) {
+      if (c === 2 && this.spk) { this.cslur[c] = 0; return; }
+      const notes = [note];
+      if (c === 2) { const sh = this.soff + 2 * this.cshape[c]; for (let k = 0; k < 2; k++) { const iv = this.s[sh + k]; notes.push(iv ? note + iv : 0); } }
+      const slur = this.cslur[c]; this.cslur[c] = 0;
+      VOICES[c].forEach((vi, k) => {
+        if (k >= notes.length) return;
+        const vo = this.v[vi], n = notes[k];
+        if (!n) { if (vo.on) this.dirty |= 1 << vi; vo.on = 0; vo.keyed = 0; return; }
+        this.dirty |= 1 << vi;
+        vo.keys = (vo.keys + 1) & 255; vo.inst = this.cinst[c]; vo.irec = this.irec(vo.inst); vo.vol = this.cvol[c]; vo.note = n; vo.gate = gate; vo.keyed = 1;
+        if (slur && vo.on) return;
+        vo.on = 1; vo.retrig = 1; vo.mpos = 0; vo.age = 0;
+      });
+    }
+    swapped(o) { this.restart(o); if (this.live) { this.t = 1; this.musicTick(); } }
+    irec(i) { return u16(this.p, 8) + 16 * i; }
+    musicTick() {
+      if (!this.started) { this.started = true; this.loadPattern(); }
+      if (this.rtick === 0) {
+        if (this.row === this.rows) {
+          let nxt = this.ord + 1;
+          if (nxt >= this.olen) {
+            if (this.stg) { this.stg = 0; this.s = this.cseg; return this.swapped(this.cord); }
+            nxt = this.loop;
+          }
+          if (this.pend) {
+            const [sp, o, fl] = this.pend;
+            if (fl & 2) { this.hseg = this.s; this.hord = nxt; }
+            this.s = sp; this.pend = null;
+            return this.swapped(o);
+          }
+          this.row = 0; this.ord = nxt; this.loadPattern();
+        }
+        for (let c = 0; c < 4; c++) { if (this.cwait[c] === 0) this.read(c); if (this.cwait[c] !== 255) this.cwait[c]--; }
+        this.rtick = this.groove[this.gi];
+        if (++this.gi === this.glen) this.gi = 0;
+        this.row++;
+      }
+      this.rtick--;
+      for (let vi = 0; vi < 6; vi++) {
+        const vo = this.v[vi];
+        if (!vo.on) { if (vo.age < 255) vo.age++; continue; }
+        if (vo.keyed) vo.keyed = 0;
+        else if (--vo.gate === 0) { vo.on = 0; vo.age = 0; this.dirty |= 1 << vi; continue; }
+        const r = vo.irec;
+        let p = vo.note << 8, mac = this.p[r + 11];
+        if (mac !== 0xFF && !(this.p[r + 14] & 0x20 && !this.spk)) {
+          mac += u16(this.p, 14);
+          const ln = this.p[mac], lp = this.p[mac + 1];
+          p += s8(this.p[mac + 2 + vo.mpos]) * 256;
+          if (++vo.mpos === ln) vo.mpos = lp < ln ? lp : ln - 1;
+        }
+        if (vo.age < 255) vo.age++;
+        p = clampP(p);
+        if (p !== vo.pitch) this.dirty |= 1 << vi;
+        vo.pitch = p;
+      }
+    }
+    rand() { const b = this.lfsr & 1; this.lfsr >>= 1; if (b) this.lfsr ^= 0xB400; return this.lfsr & 255; }
+    trigger(n, strength = 0) {
+      const p = this.p;
+      n = p[u16(p, 12) + 2 * n + (this.spk ? 1 : 0)];
+      if (this.paused || n === 0xFF) return false;
+      const rec = u16(p, u16(p, 10) + 2 * n), f = this.fx, p0 = p[rec + 1], sens = p[rec + 2], tr = sens >= 16 ? 0 : Math.min(7, strength >> sens);
+      if (f.ptr && f.prio > p0) return false;
+      f.ptr = rec + 3; f.left = 0; f.prio = p0; f.inst = p[rec]; f.trans = tr; f.boost = tr >> 1; f.out = 0;
+      return true;
+    }
+    fxTick() {
+      const f = this.fx, p = this.p;
+      if (!f.ptr) return;
+      this.dirty |= 0x40;
+      if (f.left === 0) {
+        const t = p[f.ptr];
+        if (t === 0) { f.ptr = 0; f.out = 0; return; }
+        const note = p[f.ptr + 1];
+        f.left = t;
+        if (note & 0x7F) { f.pitch = (note & 0x7F) + f.trans << 8; if (!(note & 0x80)) f.retrig = 1; }
+        f.slide = s8(p[f.ptr + 2]) * 16; f.svol = Math.min(15, p[f.ptr + 3] + f.boost); f.vol = f.svol << 4; f.decay = p[f.ptr + 4]; f.jit = p[f.ptr + 5];
+        f.rest = !(note & 0x7F); f.segn = (f.segn + 1) & 255; f.ptr += 6;
+      }
+      if (f.rest || f.vol < 16) f.out = 0;
+      else { let q = f.pitch; if (f.jit) q += ((this.rand() & f.jit) - (f.jit >> 1)) * 16; f.out = clampP(q); }
+      f.pitch = clampP(f.pitch + f.slide); f.vol = Math.max(0, f.vol - f.decay); f.left--;
+    }
+    step() {
+      if (this.hung) {
+        this.fxTick();
+        if (--this.hung === 0 && this.forced) { this.forced = false; this.v[0].on = 0; this.v[0].age = 0; this.dirty |= 1; }
+        return;
+      }
+      if (this.live) { this.t++; this.musicTick(); }
+      this.fxTick();
+    }
+    frame(pit) {
+      if (this.paused) return;
+      let a = this.acc + pit, n = 0;
+      while (a >= SUB) { a -= SUB; if (++n === MAXT) { a = 0; break; } }
+      this.acc = a;
+      while (n--) this.step();
+    }
+    choice() {
+      const f = this.fx, l = this.v[0], d = this.v[5], b = this.v[1];
+      if (this.hung && !f.ptr) return [l.pitch, this.hung, 0x500];
+      if (f.ptr) return f.out ? [f.out, f.left + 1, 0x100 | f.segn] : [0, 0, 0];
+      if (!this.live) return [0, 0, 0];
+      if (d.on) {
+        const spk = this.p[d.irec + 15] & 0x7F;
+        if (spk && d.age <= spk && !(this.flags & 2 && l.on && d.age < l.age && this.p[l.irec + 14] & 0x10)) return [d.pitch, spk - d.age + 1, 0x200 | d.keys];
+      }
+      if (l.on) return [l.pitch, l.gate, 0x300 | l.keys];
+      if (this.flags & 1 && b.on && l.age >= 2) return [b.pitch, b.gate, 0x400 | b.keys];
+      return [0, 0, 0];
+    }
+    spkOut() {                                     // null: nothing sent; else [Hz, system ticks]
+      const [p, left, tok] = this.choice();
+      if (p === this.spkPit && (p === 0 || tok === this.spkTok)) return null;
+      this.spkPit = p; this.spkTok = tok;
+      const hz = p ? pitchHz(p) : 0;
+      return [hz, hz ? Math.floor((left + 2) / 3) + 1 : 0];
+    }
+  }
+
+  const SLOT = [0, 1, 2, 8, 9, 10, 16, 17, 18], OPREG = [0x20, 0x40, 0x60, 0x80, 0xE0];
+  const ORDER = [[6, 0x40], [0, 1], [5, 0x20], [1, 2], [2, 4], [3, 8], [4, 0x10]];
+  class Chip {                                     // the guest's AdLib arm: what changed, eight registers a frame
+    constructor(q) { this.q = q; this.have = []; for (let i = 0; i < 8; i++) this.have.push({pitch: 0xFFFF, tl: 0xFF, a0: 0xFF, b0: 0, inst: 0xFF, ppid: 0xFF, ppos: 0}); }
+    patch(c, ir) {
+      const p = this.q.p, s = SLOT[c], out = [];
+      for (let k = 0; k < 5; k++) out.push([OPREG[k] + s, p[ir + k]]);
+      for (let k = 0; k < 5; k++) out.push([OPREG[k] + s + 3, p[ir + 5 + k] | (k === 0 && p[ir + 14] & 15 ? 0x40 : 0)]);
+      out.push([0xC0 + c, p[ir + 10]]);
+      return out;
+    }
+    voice(v, batch) {
+      const q = this.q;
+      let src, on, pitch, ir, vol, c;
+      if (v >= 6) { src = q.fx; on = src.ptr && src.out ? 1 : 0; pitch = src.out; ir = q.irec(src.inst); vol = src.svol; c = 7; }
+      else { src = q.v[v]; on = src.on; pitch = src.pitch; ir = src.irec; c = v; vol = src.vol; if (c === 5 && ir && q.p[ir + 15] & 0x80) c = 6; }
+      const h = this.have[c];
+      if (on) {
+        const pid = q.p[ir + 12];
+        if (pid !== h.inst) {
+          if (pid !== h.ppid) { h.ppid = pid; h.ppos = 0; }
+          const n = Math.min(CAP - batch.length, 11 - h.ppos), pp = this.patch(c, ir);
+          for (let k = 0; k < n; k++) batch.push(pp[h.ppos + k]);
+          h.ppos += n;
+          if (h.ppos < 11) return true;
+          h.inst = h.ppid; h.tl = 0xFF; h.ppid = 0xFF;
+        }
+      }
+      if (batch.length > CAP - 4) return true;
+      if (!on) { if (h.b0 & 0x20) { h.b0 &= 0xDF; batch.push([0xB0 + c, h.b0]); } return false; }
+      const car = q.p[ir + 6], tl = Math.min(63, (car & 0x3F) + (15 - vol) * 2) | (car & 0xC0);
+      if (src.retrig && h.b0 & 0x20) { h.b0 &= 0xDF; batch.push([0xB0 + c, h.b0]); }
+      let a0 = h.a0, b0 = h.b0 | 0x20;
+      if (pitch !== h.pitch) { h.pitch = pitch; [a0, b0] = pitchOpl(pitch); b0 |= 0x20; if (a0 !== h.a0) { h.a0 = a0; batch.push([0xA0 + c, a0]); } }
+      if (tl !== h.tl) { h.tl = tl; batch.push([0x43 + SLOT[c], tl]); }
+      if (b0 !== h.b0) { h.b0 = b0; batch.push([0xB0 + c, b0]); }
+      src.retrig = 0;
+      return false;
+    }
+    frame() {
+      const q = this.q, batch = [];
+      if (q.dirty & 0x7F) for (const [v, bit] of ORDER) { if (!(q.dirty & bit)) continue; if (this.voice(v, batch)) break; q.dirty &= ~bit; }
+      return batch;
+    }
+  }
+
+  // ---- the chip --------------------------------------------------------------------------------------------------
+  const LOGSIN = new Uint16Array(256), EXP = new Uint16Array(256);
+  for (let i = 0; i < 256; i++) { LOGSIN[i] = Math.round(-Math.log2(Math.sin((i + 0.5) * Math.PI / 512)) * 256); EXP[i] = Math.round((Math.pow(2, (255 - i) / 256) - 1) * 1024) + 1024; }
+  const MUL = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 20, 24, 24, 30, 30], INC = [[0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 1, 0], [1, 1, 1, 0]];
+  const KSL = [0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64];
+  class Opl2 {
+    constructor() {
+      this.op = []; for (let i = 0; i < 18; i++) this.op.push({mul: 2, ksr: 0, egt: 0, tl: 0, ksl: 0, ar: 0, dr: 0, sl: 0, rr: 0, ws: 0, ph: 0, eg: 511, st: 3, key: 0, out: 0, prev: 0, kslv: 0});
+      this.ch = []; for (let i = 0; i < 9; i++) this.ch.push({f: 0, b: 0, fb: 0, con: 0, on: 0});
+      this.timer = 0; this.sub = 0; this.quiet = 0;
+      this.map = {}; SLOT.forEach((s, c) => { this.map[s] = c * 2; this.map[s + 3] = c * 2 + 1; });
+    }
+    write(r, v) {
+      const g = r & 0xF0;
+      this.quiet = 0;
+      if (r >= 0xA0 && r <= 0xA8) { const c = this.ch[r - 0xA0]; c.f = c.f & 0x300 | v; this.scale(r - 0xA0); return; }
+      if (r >= 0xB0 && r <= 0xB8) {
+        const n = r - 0xB0, c = this.ch[n], on = v >> 5 & 1;
+        c.f = c.f & 255 | (v & 3) << 8; c.b = v >> 2 & 7; this.scale(n);
+        if (on !== c.on) { c.on = on; for (const o of [this.op[n * 2], this.op[n * 2 + 1]]) { o.key = on; if (on) { o.st = 0; o.ph = 0; if (this.rate(o, c, o.ar) >= 60) o.eg = 0; } else o.st = 3; } }
+        return;
+      }
+      if (r >= 0xC0 && r <= 0xC8) { const c = this.ch[r - 0xC0]; c.fb = v >> 1 & 7; c.con = v & 1; return; }
+      const h = r >= 0xE0 ? 0xE0 : g & 0xE0, o = this.op[this.map[r - h]];
+      if (!o) return;
+      if (h === 0x20) { o.mul = MUL[v & 15]; o.ksr = v >> 4 & 1; o.egt = v >> 5 & 1; }
+      else if (h === 0x40) { o.tl = v & 63; o.ksl = [0, 1, 2, 0][v >> 6]; o.kon = v >> 6 ? 1 : 0; this.scale(this.map[r - h] >> 1); }
+      else if (h === 0x60) { o.ar = v >> 4; o.dr = v & 15; }
+      else if (h === 0x80) { o.sl = v >> 4 === 15 ? 31 : v >> 4; o.rr = v & 15; }
+      else if (h === 0xE0) o.ws = v & 3;
+    }
+    scale(n) {
+      const c = this.ch[n], k = Math.max(0, (KSL[c.f >> 6] << 2) - ((8 - c.b) << 5));
+      for (const o of [this.op[n * 2], this.op[n * 2 + 1]]) o.kslv = o.kon ? k >> o.ksl : 0;
+    }
+    rate(o, c, r) { if (!r) return 0; const ks = (c.b << 1 | c.f >> 9) >> (o.ksr ? 0 : 2); return Math.min(63, r * 4 + ks); }
+    env(o, c, zeros) {                             // one sample of an operator's envelope: 0 loud .. 511 silent
+      const reg = o.st === 0 ? o.ar : o.st === 1 ? o.dr : o.st === 2 ? (o.egt ? 0 : o.rr) : o.rr;
+      const rt = this.rate(o, c, reg);
+      let sh = 0;
+      if (rt) {
+        const hi = rt >> 2, lo = rt & 3;
+        if (hi < 12) { if (this.sub) { const e = hi + zeros; sh = e === 12 ? 1 : e === 13 ? lo >> 1 : e === 14 ? lo & 1 : 0; } }
+        else { sh = (hi & 3) + INC[lo][this.timer & 3]; if (sh & 4) sh = 3; if (!sh) sh = this.sub; }
+      }
+      if (o.st === 0) {
+        if (o.eg === 0) o.st = 1;
+        else if (o.key && sh > 0 && rt < 60) o.eg = Math.max(0, o.eg + (~o.eg >> (4 - sh)));
+        else if (rt >= 60) o.eg = 0;
+      } else if (o.st === 1 && o.eg >> 4 >= o.sl) o.st = 2;
+      else if (sh > 0) o.eg = o.eg >= 0x1F8 ? 511 : Math.min(511, o.eg + (1 << (sh - 1)));
+    }
+    wave(o, mod) {
+      const ph = (o.ph >> 9) + mod & 1023;
+      let neg = ph & 512, l;
+      if (o.ws === 1 && neg || o.ws === 3 && ph & 256) return 0;
+      if (o.ws > 1) neg = 0;
+      l = LOGSIN[ph & 256 ? 255 - (ph & 255) : ph & 255] + (Math.min(511, o.eg + (o.tl << 2) + o.kslv) << 3);
+      if (l > 0x1FFF) return 0;
+      const v = EXP[l & 255] << 1 >> (l >> 8);
+      return neg ? -v : v;
+    }
+    sample() {
+      let mix = 0, z = 1, live = 0;
+      // the envelope clock: how many low zeros the count has, on every other sample
+      if (this.sub) { let t = this.eg = (this.eg || 0) + 1 & 0x1FFF; z = 1; if (!t) z = 0; else while (!(t & 1)) { t >>= 1; z++; } }
+      this.timer = this.timer + 1 & 0xFFFF;
+      for (let n = 0; n < 9; n++) {
+        const c = this.ch[n], m = this.op[n * 2], a = this.op[n * 2 + 1];
+        if (a.eg === 511 && !c.on && (!c.con || m.eg === 511)) continue;
+        live = 1;
+        const inc = (c.f << c.b) >> 1;
+        const fb = c.fb ? m.out + m.prev >> 9 - c.fb : 0;
+        m.prev = m.out; m.out = this.wave(m, fb);
+        mix += c.con ? m.out + this.wave(a, 0) : this.wave(a, m.out);
+        this.env(m, c, z); this.env(a, c, z);
+        m.ph = m.ph + (inc * m.mul >> 1) & 0x7FFFF; a.ph = a.ph + (inc * a.mul >> 1) & 0x7FFFF;
+      }
+      this.sub ^= 1;
+      this.quiet = live ? 0 : this.quiet + 1;
+      return mix / 32768;
+    }
+  }
+
+  class Engine {
+    constructor(rate, data) {                      // data: {snd: the bank's bytes, songs: {name: bytes}}
+      this.rate = rate; this.songs = data.songs; this.q = new Seq(data.snd, "fm"); this.chip = new Chip(this.q); this.opl = new Opl2();
+      [0x21, 0x28, 0xF0, 7, 0, 0x21, 0, 0xF0, 7, 1].forEach((v, k) => { for (let c = 0; c < 9; c++) this.opl.write(OPREG[k % 5] + SLOT[c] + (k > 4 ? 3 : 0), v); });
+      this.gain = {fm: 1.7, spk: 0.09}; this.next = 0; this.pos = 0; this.a = 0; this.b = 0; this.hz = 0; this.until = 0; this.ph = 0; this.lp = 0; this.on = true; this.log = null; this.late = -1;
+      this.tell = null; this.said = "";                         // (for a table whose picture goes with its music: where the song is)
+    }
+    op(m) {
+      const q = this.q, s = this.songs, k = m[0];
+      if (k === "fx") q.trigger(m[1], m[2]);
+      else if (k === "fxlate") this.late = m[1];               // a part's notes: when what earned it has been heard
+      else if (k === "song") { q.hung = 0; if (m[2] !== undefined) q.fit = m[2]; q.song(s[m[1]] || null); }     // (no name: silence)
+      else if (k === "cut") { if (m[3] !== undefined) q.fit = m[3]; q.cut(s[m[1]], m[2]); }       // its fitting comes with it: a bar between the two would be read out of a table that is not there
+      else if (k === "back") q.back(m[1]);
+      else if (k === "sting") q.sting(s[m[1]]);
+      else if (k === "fit") q.fit = m[1];
+      else if (k === "hang") q.hang(m[1]);
+      else if (k === "on") this.on = m[1];
+      else if (k === "pause") { q.paused = m[1]; if (m[1]) this.hush(); else { q.dirty |= 0x7F; for (const v of q.v) if (v.on) v.retrig = 1; q.spkPit = 0; } }
+      else if (k === "arm" && m[1] !== q.arm) {                  // the other card: this one's keys up, the tune where it is
+        this.hush(); q.arm = m[1]; q.spk = m[1] === "spk"; q.fx.ptr = 0; q.fx.out = 0; q.dirty |= 0x7F; q.spkPit = 0;
+        for (const v of q.v) { v.mpos = 0; if (v.on) v.retrig = 1; }
+      }
+    }
+    hush() { for (let c = 0; c < 8; c++) { const h = this.chip.have[c]; if (h.b0 & 0x20) { h.b0 &= 0xDF; this.opl.write(0xB0 + c, h.b0); } } this.hz = 0; this.q.spkPit = 0; }
+    tick() {
+      const q = this.q;
+      if (this.late >= 0 && !q.fx.ptr && !q.paused) { q.trigger(this.late); this.late = -1; }
+      q.frame(PERIOD);
+      if (this.tell) this.where();
+      if (q.paused) return;
+      if (q.spk) { const a = q.spkOut(); if (a) { this.hz = a[0] ? PIT / Math.floor(PIT / a[0]) : 0; this.until = this.pos + a[1] * 65536 / PIT * this.rate; } if (this.log) this.log.push(a); }
+      else { const b = this.chip.frame(); for (const [r, v] of b) this.opl.write(r, v); if (this.log) this.log.push(b); }
+    }
+    where() {                                      // [the song, its dress, the order row, rows gone]: each eighth row, and when a song begins, stops, or a sting lies over it
+      const q = this.q, on = q.live && !q.stg && !q.paused && q.row, w = on ? [Object.keys(this.songs).find(n => this.songs[n] === q.s), q.fitn, q.ord] : [], k = w.join() + (on ? "," + (q.row - 1 >> 3) : "");
+      if (k !== this.said) { this.said = k; this.tell(on ? [...w, q.row - 1 + q.acc / SUB] : null); }
+    }
+    render(out) {
+      const o = this.opl, st = 49716 / this.rate, step = this.rate * PERIOD / PIT;
+      for (let i = 0; i < out.length; i++) {
+        if (this.pos >= this.next) { this.next += step; this.tick(); }
+        this.pos++;
+        let y = 0;
+        if (o.quiet < 64) {
+          this.frac = (this.frac || 0) + st;
+          while (this.frac >= 1) { this.frac -= 1; this.a = this.b; this.b = o.sample(); }
+          y = (this.a + (this.b - this.a) * this.frac) * this.gain.fm;
+        }
+        let q = 0;
+        if (this.hz && this.pos < this.until) { this.ph += this.hz / this.rate; this.ph -= Math.floor(this.ph); q = this.ph < 0.5 ? 1 : -1; }
+        this.lp += (q - this.lp) * 0.35;
+        y += this.lp * this.gain.spk;
+        out[i] = !this.on ? 0 : y > 0.95 ? 0.95 : y < -0.95 ? -0.95 : y;
+      }
+    }
+  }
+  return {Seq, Chip, Opl2, Engine};
+}
+if (typeof module !== "undefined" && module.exports) module.exports = {FlipSoundLib};
+</script>
+<script>/* What a table's glue may use (README.md, "The kit"): numbers, unpacking, the rolling ball, the camera, the displays' dots. */
+(function (root) {
+  "use strict";
+  const W = 320, H = 600, VIEW = 200;
+  const line = y => Math.floor(((y >> 2) * 54613) / 65536) >> 6;                 // a true y (8 fraction bits) as a line of the picture
+  const commas = n => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const inflate = async s => new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+
+  /* THE BALL'S ROLL (FLIPPER-SPEC 6.8): an axis turned by distance / 8, the nearest of its drawn frames, a blur at speed.
+   * frame() is a frame's number, or for a blur -1 - (one of eight ways * 3 + one of three). */
+  class Rolling {
+    constructor(poles, p) { const n = Math.hypot(...p); this.poles = poles; this.p = p.map(v => v / n); this.x = null; this.v = 0; this.dir = 0; this.fast = false; this.k = 0; this.l = 0xACE1; this.at = 0; }
+    to(x, y, dt) {
+      if (this.x === null) { this.x = x; this.y = y; return; }
+      const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy);
+      this.x = x; this.y = y;
+      if (d > 70) return;                          // it was moved, not rolled
+      if (dt > 0) this.v += (d / dt - this.v) * 0.5;
+      if (d < 0.001) return;
+      this.dir = Math.atan2(dy, dx);
+      const p = this.p, a = dx / d, b = dy / d, c = Math.cos(d / 8), s = Math.sin(d / 8), u = p[0] * a + p[1] * b, w = -p[0] * b + p[1] * a;
+      const u2 = u * c + p[2] * s, z = -u * s + p[2] * c, q = [u2 * a - w * b, u2 * b + w * a, z], n = Math.hypot(...q);
+      this.p = q.map(v => v / n);
+    }
+    frame(t) {
+      if (this.v >= 560) this.fast = true; else if (this.v < 455) this.fast = false;    // 16 and 13 pixels an image at 35 a second
+      if (this.fast) {
+        if (t - this.at >= 1 / 35) { this.at = t; const b = this.l & 1; this.l = (this.l >> 1) ^ (b ? 0xB400 : 0); this.k = (this.k + 1 + b) % 3; }
+        return -1 - ((Math.round(this.dir / (Math.PI / 4)) & 7) * 3 + this.k);
+      }
+      let m = 0, bd = -2;
+      const p = this.p;
+      this.poles.forEach((q, i) => { const d = q[0] * p[0] + q[1] * p[1] + q[2] * p[2]; if (d > bd) { bd = d; m = i; } });
+      return m;
+    }
+  }
+
+  /* `new Camera(h)` for a table h lines high, if that is not H.
+   * THE CAMERA the owner chose, DEAD ZONE (../sim/CAMERA.md), its lines a frame at 35 a second turned into lines a sixtieth,
+   * and CLIPS-RULE.md's framing of a display. `at` is the view's top line. */
+  const F = 35 / 60, CHASE = 24, ART = 6, KEEP = 28, SHOW = 8;
+  class Camera {
+    constructor(h = H) { this.foot = h - VIEW; this.at = this.foot; this.dir = 0; this.n = 0; this.moved = -99; this.owed = 0; }
+    tick(dt, move) {                               // `move` is called once a sixtieth, whatever the screen's rate
+      this.owed += Math.abs(dt - 1 / 60) < 0.002 ? 1 : dt * 60;
+      let c = Math.floor(this.owed + 0.001);
+      this.owed -= c;
+      for (c = Math.min(4, c); c > 0; c--) { this.n++; move(); }
+    }
+    waits(w) { return this.dir && w !== this.dir && this.n - this.moved < 21; }       // it moved the other way a moment ago
+    to(t) {
+      const d = t - this.at, w = Math.sign(d);
+      if (!w || this.waits(w)) return;
+      this.at += w * Math.min(Math.abs(d), CHASE * F); this.dir = w; this.moved = this.n;
+    }
+    held(l) { const on = l - this.at; this.to(Math.max(0, Math.min(this.foot, on < 50 ? l - 50 : on > 150 ? l - 150 : this.at))); }     // no ball in play: the line it is on, or will be
+    follow(l, vl) {                                // a ball in play on line `l`, going `vl` lines a frame of the game
+      const at = this.at, on = l - at, av = Math.abs(vl), d = on < 50 ? on - 50 : on > 150 ? on - 150 : 0, a = Math.abs(d);
+      let step = 0, must = on < 10 || on >= VIEW - 10;
+      if (a >= 2) {
+        const c = Math.max(2, Math.min(16, Math.ceil(av)));
+        let sp = c >= 16 ? 16 : c >= 8 ? 8 : c >= 4 ? 4 : 2;
+        if (sp < 16 && sp < av) sp *= 2;
+        sp *= F;
+        while (sp > a) sp /= 2;
+        step = d < 0 ? -sp : sp;
+      }
+      if (must) step = (on < 10 ? -16 : 16) * F;
+      if (vl < -16 && on < 24) { step = -CHASE * F; must = true; } else if (vl > 16 && on >= VIEW - 24) { step = CHASE * F; must = true; }
+      if (step && !(must && (step < 0 ? vl < -4 : vl > 4)) && this.waits(Math.sign(step))) step = 0;
+      const c = Math.max(0, Math.min(this.foot, at + step));
+      if (c !== at) { this.dir = Math.sign(c - at); this.moved = this.n; }
+      this.at = l < c - 40 || l >= c + VIEW + 40 ? Math.max(0, Math.min(this.foot, l - 100)) : c;
+    }
+    /* where the view goes so that a display ([x0, y0, x1, y1] each) is whole in it beside one of the lines the ball is, or
+     * will be, on. -1: they cannot share a view */
+    frame(displays, places) {
+      const at = this.at;
+      if (displays.some(d => at <= d[1] - ART && at + VIEW >= d[3] + ART) && places.some(p => p >= at + SHOW && p < at + VIEW - SHOW)) return at;
+      let best = -1, bd = 1e9;
+      for (const d of displays) for (const p of places) {
+        const lo = Math.max(0, d[3] + ART - VIEW, p - VIEW + KEEP + 1), hi = Math.min(this.foot, d[1] - ART, p - KEEP), t = at < lo ? lo : at > hi ? hi : at;
+        if (lo <= hi && Math.abs(t - at) < bd) { bd = Math.abs(t - at); best = t; }
+      }
+      return best;
+    }
+  }
+
+  /* A DISPLAY'S 64 x 24 dots, a level 0 to 3 each. A font is {character: "row/row/..." of 0 and 1}. */
+  /* A LINE IN THE MIDDLE (FLIPPER-SPEC 107): the first dot of `n` letters of `pitch` dots, the last of them a gap - as many dots free
+   * on one side as on the other but for one, on the even dot of two as near. Every table's, and the game's own rule (tools/ffdmd.py). */
+  const middle = (n, pitch) => { const x = Math.max(0, 65 - n * pitch >> 1); return x + x % 2; };
+  const FRAME = {score: 1, top: 2, rule: 9, a: 11, b: 17, clock: 23};      // the rows of a page with a score, every table's
+  class Dots {
+    constructor() { this.d = new Uint8Array(1536); }
+    clear() { this.d.fill(0); }
+    put(x, y, v) { if (x >= 0 && x < 64 && y >= 0 && y < 24) this.d[y * 64 + x] = v; }
+    box(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.put(i, j, v); }
+    pic(rows, x, y) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== ".") this.put(x + i, y + j, +r[i]); }); }
+    text(font, s, x, y, v) { for (const ch of s) { const g = (font[ch] || font[" "]).split("/"); g.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === "1") this.put(x + i, y + j, v); }); x += g[0].length + 1; } }
+    /* a page of words as a table's clips' tool writes them (../esc/clips/ECLIPS.md): `fonts` and `sprites` by their names, `v`
+     * the figures, `lit` the lamps' half of a blink. It returns the words too wide for the display, if any */
+    page(P, fonts, sprites, v, lit) {
+      const wide = [], frame = (x, y, w, h, c) => { this.box(x, y, w, 1, c); this.box(x, y + h - 1, w, 1, c); this.box(x, y, 1, h, c); this.box(x + w - 1, y, 1, h, c); };
+      this.clear();
+      for (const e of P.elements) {
+        if (e.blink === (lit ? "off" : "on")) continue;
+        const L = e.level === undefined ? 3 : e.level;
+        if (e.op === "text") {
+          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), pitch = e.font === "3x5" ? 4 : 6, w = pitch * s.length - 1;
+          if (w > 64) wide.push(s);
+          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? middle(s.length, pitch) : e.x, e.y, L);
+        } else if (e.op === "box") { if (e.upto === undefined || e.step <= v[e.upto]) this.box(e.x, e.y, e.w, e.h, L); }
+        else if (e.op === "frame") frame(e.x, e.y, e.w, e.h, L);
+        else if (e.op === "sprite") this.pic(sprites[e.name], e.x, e.y);
+        else if (e.op === "bar") {
+          const [on, off] = e.seg || [e.w, 0];
+          let n = Math.round(e.w * Math.min(1, v[e.value] / e.max));
+          if (off) n = Math.round(n / (on + off)) * (on + off);
+          for (let i = 0; i < e.w; i++) if (i % (on + off) < on) this.box(e.x + i, e.y, 1, e.h, i < n ? L : e.ground);
+        } else throw Error("a page's element " + e.op);
+      }
+      return wide;
+    }
+    on(buf, boxes, first) {                        // onto the table's picture: a dot is 2 x 2 pixels, a level five shades
+      for (const b of boxes) for (let y = 0; y < 48; y++) { const r = (y >> 1) * 64, o = (b[1] + y) * W + b[0]; for (let x = 0; x < 128; x++) buf[o + x] = first + 5 * this.d[r + (x >> 1)]; }
+    }
+  }
+
+  // ---- what the game's own tools pack: the lamp show between games, and the help pages ---------------------------------
+  const codes = s => Array.from(s, c => ({"←": 128, "→": 129, "↑": 130, "↓": 131})[c] || c.charCodeAt(0));
+  function lampShow(s) {                           // ../sim/ATTRACT.md, "The bytes"; `pay` = the image a group is first set on
+    const b = b64(s), out = [];
+    let o = 2;
+    if (b[0] !== 1) throw Error("a lamp show of version " + b[0]);
+    while (out.length < b[1]) {
+      const n = b[o], k = b[o + 3], g = {period: b[o + 1], phase: b[o + 2], pay: b[o + 4], lamps: [...b.subarray(o + 5, o + 5 + n)], steps: []};
+      for (let i = 0; i < k; i++) g.steps.push(b[o + 5 + n + i * 2] | b[o + 6 + n + i * 2] << 8);
+      o += 5 + n + 2 * k; out.push(g);
+    }
+    return out;
+  }
+  /* ../sim/HELP.md, "The bytes", and FLIPPER-SPEC 98.2: with byte 3 = 2 each page has a look of the table's and four entries
+   * of its palette. The first page's rows of keys, `from` to `last`, are taken out: helpKeys() puts the page's own there. */
+  function helpPages(D, last = 23, from = 10) {
+    const b = b64(D.chunk), n = b[1], w = o => b[o] | b[o + 1] << 8, str = o => { const e = b.indexOf(0, o); return [[...b.subarray(o, e)], e + 1]; };
+    if (b[0] !== 1) throw Error("help pages of version " + b[0]);
+    const d = {colours: [0, 1, 2, 3].map(i => [...b.subarray(4 + 3 * i, 7 + 3 * i)]), looks: b[3] === 2 ? Array.from({length: n}, (q, i) => [...b.subarray(w(4) + 5 * i, w(4) + 5 * i + 5)]) : null,
+      glyphs: b.subarray(18 + 2 * n, 18 + 2 * n + 8 * b[2]), font: b64(D.font), foot: str(w(16))[0], titles: D.titles, from, pages: []};
+    for (let i = 0; i < n; i++) {
+      let o = w(18 + 2 * i);
+      const lit = [...b.subarray(o + 1, o + 1 + b[o])], items = [];
+      o += 1 + b[o];
+      while (b[o]) {
+        const k = b[o];
+        if (k === 1) { items.push({k, col: b[o + 1], row: b[o + 2], x: b[o + 3] * 8, y: w(o + 4), w: b[o + 6], h: b[o + 7]}); o += 8; }
+        else if (k === 2) { items.push({k, x0: b[o + 1] * 4, y0: w(o + 2), x1: b[o + 4] * 4, y1: w(o + 5)}); o += 7; }
+        else if (k === 3) { items.push({k, x: b[o + 1] * 8, y: w(o + 2), ch: b[o + 4]}); o += 5; }
+        else if (k === 4) { const [s, e] = str(o + 3); items.push({k, col: b[o + 1], row: b[o + 2], s}); o = e; }
+        else throw Error("a help page's item " + k);
+      }
+      d.pages.push({lit, items});
+    }
+    d.first = d.pages[0].items.filter(it => it.k !== 4 || it.row < from || it.row > last);
+    return d;
+  }
+  /* the first page's keys, `[what, which]` a row from the first of the game's own; the first `marks` of them have their number in the picture */
+  function helpKeys(d, keys, marks) {
+    const row = (r, i) => [{k: 4, col: 0, row: d.from + i, s: i < marks ? [4, 49 + i, 1, 32, 2] : [32, 32, 2]}, {k: 4, col: 2, row: d.from + i, s: [2, ...codes(r[0])]}, {k: 4, col: 17, row: d.from + i, s: codes(r[1])}];
+    d.pages[0].items = d.first.concat(...keys.map(row));
+  }
+  /* page `n` into `f`, 320 x 200 bytes: the table's picture is `buf`'s, and the page's ground, words, accent and mark are `ink` */
+  function helpDraw(d, n, f, buf, ink) {
+    const Y0 = 4, cell = (x, y, c, fg, bg) => {
+      const g = c >= 128 ? d.glyphs : d.font, o = (c >= 128 ? c - 128 : c - 32) * 8;
+      for (let r = 0; r < 8; r++) for (let i = 0; i < 8; i++) if (y + r >= 0 && y + r < VIEW && x + i < W) f[(y + r) * W + x + i] = ink[g[o + r] & 128 >> i ? fg : bg];
+    };
+    const put = (col, row, s) => {                 // codes 1 to 3 pick a colour, 4 a mark's own: ground on its colour
+      let role = 1, x = col, y = row;
+      for (const c of s) if (c === 10) { x = col; y++; } else if (c < 8) role = c; else { if (c !== 32) cell(x * 8, Y0 + y * 8, c, role === 4 ? 0 : role, role === 4 ? 3 : 0); x++; }
+    };
+    let ox = 0, oy = 0;
+    f.fill(ink[0]);
+    for (const it of d.pages[n].items) {
+      if (it.k === 1) { ox = it.col * 8 - it.x; oy = Y0 + it.row * 8 - it.y; for (let y = it.y; y < it.y + it.h; y++) f.set(buf.subarray(y * W + it.x, y * W + it.x + it.w * 8), (oy + y) * W + ox + it.x); }
+      else if (it.k === 2) for (let c = 0; c < 2; c++) {
+        const v = ink[c ? 0 : 3];
+        for (let x = it.x0 + c; x < it.x1 - c; x++) f[(oy + it.y0 + c) * W + ox + x] = f[(oy + it.y1 - 1 - c) * W + ox + x] = v;
+        for (let y = it.y0 + c; y < it.y1 - c; y++) f[(oy + y) * W + ox + it.x0 + c] = f[(oy + y) * W + ox + it.x1 - 1 - c] = v;
+      } else if (it.k === 3) cell(ox + it.x, oy + it.y, it.ch, 0, 3);
+      else put(it.col, it.row, it.s);
+    }
+    put(0, 23, [2, ...d.foot]);
+    put(35, 23, [2, ...codes(String(n + 1).padStart(2) + "/" + String(d.pages.length).padEnd(2))]);
+  }
+  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, middle, FRAME, lampShow, helpPages, helpKeys, helpDraw};
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>/* WHAT EVERY TABLE'S DISPLAY SAYS ROUND A GAME'S SCORES (FLIPPER-SPEC 95): the bonus counted out as a ball ends, the letters a
+ * player gives for a score that is one of the three best, and the page of the three between games. It is the game's own
+ * apps/flipper/ffhigh.inc, routine for routine: the same words, places, letters and levels, and the same rule for a key.
+ *
+ * A game has one, `board`. Its display asks draw() first and says nothing itself when that answers true (README.md, "The
+ * board"). The page (shell.js) says when a game is over and keeps the scores; FONT is tools/ffdmd.py's, put here by mkpage.py. */
+(function (root) {
+  "use strict";
+  const FONT = {"big":{" ":[0,0,0,0,0,0,0],"!":[4,4,4,4,4,0,4],"\"":[10,10,10,0,0,0,0],"#":[10,10,31,10,31,10,10],"$":[4,15,20,14,5,30,4],"%":[24,25,2,4,8,19,3],"&":[12,18,20,8,21,18,13],"'":[12,4,8,0,0,0,0],"(":[2,4,8,8,8,4,2],")":[8,4,2,2,2,4,8],"*":[0,4,21,14,21,4,0],"+":[0,4,4,31,4,4,0],",":[0,0,0,0,12,4,8],"-":[0,0,0,31,0,0,0],".":[0,0,0,0,0,12,12],"/":[0,1,2,4,8,16,0],"0":[14,17,19,21,25,17,14],"1":[4,12,4,4,4,4,14],"2":[14,17,1,2,4,8,31],"3":[31,2,4,2,1,17,14],"4":[2,6,10,18,31,2,2],"5":[31,16,30,1,1,17,14],"6":[6,8,16,30,17,17,14],"7":[31,1,2,4,8,8,8],"8":[14,17,17,14,17,17,14],"9":[14,17,17,15,1,2,12],":":[0,12,12,0,12,12,0],";":[0,12,12,0,12,4,8],"<":[2,4,8,16,8,4,2],"=":[0,0,31,0,31,0,0],">":[8,4,2,1,2,4,8],"?":[14,17,1,2,4,0,4],"@":[14,17,1,13,21,21,14],"A":[14,17,17,17,31,17,17],"B":[30,17,17,30,17,17,30],"C":[14,17,16,16,16,17,14],"D":[28,18,17,17,17,18,28],"E":[31,16,16,30,16,16,31],"F":[31,16,16,30,16,16,16],"G":[14,17,16,23,17,17,15],"H":[17,17,17,31,17,17,17],"I":[14,4,4,4,4,4,14],"J":[7,2,2,2,2,18,12],"K":[17,18,20,24,20,18,17],"L":[16,16,16,16,16,16,31],"M":[17,27,21,21,17,17,17],"N":[17,17,25,21,19,17,17],"O":[14,17,17,17,17,17,14],"P":[30,17,17,30,16,16,16],"Q":[14,17,17,17,21,18,13],"R":[30,17,17,30,20,18,17],"S":[15,16,16,14,1,1,30],"T":[31,4,4,4,4,4,4],"U":[17,17,17,17,17,17,14],"V":[17,17,17,17,17,10,4],"W":[17,17,17,21,21,21,10],"X":[17,17,10,4,10,17,17],"Y":[17,17,17,10,4,4,4],"Z":[31,1,2,4,8,16,31]},"small":{" ":[0,0,0,0,0],"!":[2,2,2,0,2],"\"":[5,5,0,0,0],"#":[0,0,0,0,0],"$":[0,0,0,0,0],"%":[0,0,0,0,0],"&":[0,0,0,0,0],"'":[2,2,0,0,0],"(":[1,2,2,2,1],")":[4,2,2,2,4],"*":[0,5,2,5,0],"+":[0,2,7,2,0],",":[0,0,0,2,4],"-":[0,0,7,0,0],".":[0,0,0,0,2],"/":[1,1,2,4,4],"0":[2,5,5,5,2],"1":[2,6,2,2,7],"2":[6,1,2,4,7],"3":[6,1,2,1,6],"4":[5,5,7,1,1],"5":[7,4,6,1,6],"6":[3,4,6,5,2],"7":[7,1,2,2,2],"8":[2,5,2,5,2],"9":[2,5,3,1,6],":":[0,2,0,2,0],";":[0,0,0,0,0],"<":[1,2,4,2,1],"=":[0,7,0,7,0],">":[4,2,1,2,4],"?":[6,1,2,0,2],"@":[0,0,0,0,0],"A":[2,5,7,5,5],"B":[6,5,6,5,6],"C":[3,4,4,4,3],"D":[6,5,5,5,6],"E":[7,4,6,4,7],"F":[7,4,6,4,4],"G":[3,4,5,5,3],"H":[5,5,7,5,5],"I":[7,2,2,2,7],"J":[1,1,1,5,2],"K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,7,5,5],"N":[6,5,5,5,5],"O":[7,5,5,5,7],"P":[6,5,6,4,4],"Q":[2,5,5,6,3],"R":[6,5,6,5,5],"S":[3,4,2,1,6],"T":[7,2,2,2,2],"U":[5,5,5,5,7],"V":[5,5,5,5,2],"W":[5,5,7,7,5],"X":[5,5,2,5,5],"Y":[5,5,2,2,2],"Z":[7,1,2,4,7]}}, W = 64, COLS = 16, BIG = 10;
+  const {commas, middle, FRAME} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
+  const TICKS = 16, PACE = 12, LAST = 26;          // the count: ticks at most, a second, and the one its page goes at
+  const WAIT = 1.5, PATIENCE = 30 * IMAGE | 15, FIRST = 12, AGAIN = 4;       // seconds GAME OVER stands; images: until nobody is there, a held key's first step on and the next
+
+  // ---- the display's lines: a character is six dots of the big letters, four of the small; each in the middle -------------------
+  const big = (d, s) => { const x0 = s.length === BIG ? 4 : middle(s.length, 6); [...s].forEach((c, i) => (FONT.big[c] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 5; x++) if (r >> 4 - x & 1) d[(FRAME.score + y) * W + x0 + i * 6 + x] = 3; })); };
+  const small = (d, s, y, v) => { const x0 = middle(s.length, 4); [...s].forEach((c, i) => (FONT.small[c] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) if (r >> 2 - x & 1) d[(y + j) * W + x0 + i * 4 + x] = v; })); };
+  const page = (d, a, b) => { d.fill(0); d.fill(1, FRAME.rule * W + 2, FRAME.rule * W + 62); small(d, a, FRAME.a, 3); small(d, b, FRAME.b, 2); };
+  const right = (s, n, w) => { const f = commas(n).slice(-w); return s.padEnd(w).slice(0, w - f.length) + f; };       // words, and a number that ends at column `w`
+  const row = (i, r) => r ? right(i + " " + (r.name || "---"), r.n, COLS) : "";
+  const score = (d, n) => big(d, commas(n).slice(-BIG));       // (ten are a dot and a half off, in the game too)
+
+  class Board {
+    constructor() { this.list = []; this.clear(); }          // `list`: the three, best first, {n, name}
+    clear() { this.on = ""; this.judged = false; this.mine = null; this.next = null; this.held = null; }      // a new game
+    get has() { return this.list.length > 0; }
+
+    /* THE BONUS COUNTED OUT, for a table with no page of its own for it. A table says count() at a ball's end - its number, the
+     * score with the bonus in it, the bonus, the multiplier, the model's clock and its steps a second - and then counts() once
+     * an image, `held` while the ball is lost and the next not served. It answers true when a tick is to be heard. */
+    count(ball, score, bonus, mult, t, rate) {
+      if (!bonus) return;
+      const h = Math.max(1, Math.floor((Math.floor(bonus / mult / 100) + TICKS - 1) / TICKS));                 // the hundreds in a tick
+      this.on = "count"; this.c = {ball, score, bonus, mult, t, rate, left: bonus, k: 0, add: h * 100 * mult};
+    }
+    counts(t, held) {
+      if (this.on !== "count") return false;
+      const c = this.c, k = Math.floor(Math.max(0, t - c.t - (c.rate >> 2)) * PACE / c.rate);
+      if (!held || k >= LAST) { this.stop(); return false; }
+      if (k === c.k) return false;
+      c.k = k;
+      if (!c.left) return false;                   // all of it: the total stands
+      c.left = Math.max(0, c.bonus - k * c.add);
+      return true;
+    }
+    stop() { if (this.on === "count") this.on = ""; }
+    get left() { return this.on === "count" ? this.c.left : 0; }       // of a score, what the display does not show yet
+
+    /* THE LETTERS. ask(): this game's score is one of the three, at `place` (0 to 2), and `name` stands ready; `told` hears each
+     * change, and each `end`. They are up when the bonus is counted and GAME OVER has been said: tick(), `busy` while a clip shows */
+    ask(place, n, name, told) { this.next = {place, n, told, name: [...name.padEnd(3).slice(0, 3)], pos: 0}; }
+    get asking() { return this.on === "wait" || this.on === "name"; }
+    tick(dt, busy) {
+      if (this.next && !this.on) { this.e = this.next; this.next = null; this.on = "wait"; this.e.at = 0; }
+      const e = this.e;
+      if (this.on === "wait") { e.at += dt; if (!busy && e.at >= WAIT) { this.on = "name"; e.owed = 0; this.held = null; this.fresh(); } return; }
+      if (this.on !== "name") return;
+      for (e.owed += dt * IMAGE; e.owed >= 1 && this.on === "name"; e.owed--) {
+        if (--e.time <= 0) this.end();
+        else if (this.held && --this.held.wait <= 0) { this.held.wait = AGAIN; this.step(this.held.way); }
+      }
+    }
+    fresh() { this.e.time = PATIENCE; }            // (its bit 3 is the blink: lit as a key goes down)
+    told() { const e = this.e; e.told(e.name.join("").replace("<", " ")); }
+    step(way) { const e = this.e, n = RING.length; e.name[e.pos] = RING[(RING.indexOf(e.name[e.pos]) + way + n) % n]; this.told(); }
+    /* a key that steps went down: `who` holds it, until release(who) */
+    turn(way, who) { if (this.on !== "name") return; this.fresh(); this.held = {who, way, wait: FIRST}; this.step(way); }
+    release(who) { if (this.held && (who === undefined || this.held.who === who)) this.held = null; }
+    take() {
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (e.name[e.pos] === "<") return this.back();
+      if (e.pos === 2) return this.end();
+      if (e.name[++e.pos] === " ") e.name[e.pos] = "A";
+      this.told();
+    }
+    back() {
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (e.pos) e.name[e.pos--] = " "; else e.name[0] = "A";
+      this.told();
+    }
+    type(c) {                                      // a name typed from its first letter is a new one
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (!e.pos) e.name[1] = e.name[2] = " ";
+      e.name[e.pos] = c; if (e.pos < 2) e.pos++;
+      this.told();
+    }
+    end() { if (!this.asking) return; this.told(); this.on = ""; this.held = null; this.e.told(null); }       // the name is given, or what there is of it
+
+    // ---- what is drawn, into 64 x 24 levels ------------------------------------------------------------------------------
+    draw(d) {
+      if (this.on === "count") {
+        const c = this.c;
+        page(d, "BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
+        score(d, c.score - c.left);
+      } else if (this.on === "name") {
+        const e = this.e;
+        page(d, "ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
+        big(d, e.name.map((q, i) => i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q).join(" "));
+      } else return false;
+      return true;
+    }
+    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), FRAME.top, 3); return true; }
+    score(d, n) { score(d, n); }                   // the big line of any page of a table that shows its score there
+  }
+
+  /* THE OPTIONS that are the model's (95.5): `o` = {balls: 3 or 5, tilt: "strict", "normal" or "loose"}, for a model just made.
+   * As the game does it: the constant halved, as it is, or half as much again. With neither the model is not touched. */
+  function rules(S, o) {
+    if (!o) return;
+    if (o.balls !== 3) S.balls = o.balls;
+    const m = S.K.TILT_MAX, half = m >> 1;
+    if (o.tilt !== "normal") S.K = {...S.K, TILT_MAX: o.tilt === "strict" ? half : m + half};
+  }
+  root.FlipBoard = Board; root.FlipKit.rules = rules;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>/* THE PAGE round any table: which table, the loop, keys and touch, the sound's plumbing, the words beside the picture.
+ *
+ * It knows nothing of any one table. A table is a file of its own, <id>.js, loaded by a script tag when it is chosen (so it
+ * works from a folder and from a server alike); it calls Flip.table(id, what it is) and Flip.data(id, its data), and
+ * README.md says what the page asks of it.
+ */
+(function () {
+  "use strict";
+  const {W, H, VIEW, commas, b64, rules} = window.FlipKit, Board = window.FlipBoard, $ = i => document.getElementById(i), make = (t, o, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
+  const defs = {}, data = {}, games = {};
+  window.Flip = {table(id, def) { defs[id] = def; }, data(id, d) { data[id] = d; }};
+  const kept = {}, store = {                       // the browser's storage; where a page may have none, as long as the page is open
+    get(k, d) { let v = null; try { v = localStorage.getItem("flipper." + k); } catch { /* none */ } return v ?? kept[k] ?? d; },
+    set(k, v) { kept[k] = String(v); try { localStorage.setItem("flipper." + k, v); } catch { /* none */ } }};
+  const links = [...document.querySelectorAll("#tables a")], IDS = links.map(a => a.hash.slice(1)), NAME = id => links[IDS.indexOf(id)].querySelector("b").textContent;
+  let id = null, def = null, game = null, paused = false, keys = 0, last = 0, over = 0, shown = 0, handled = false, touched = false, panel = null, turn = 0;
+
+  const TOUCH = matchMedia("(pointer:coarse)").matches, hand = t => TOUCH ? t.replace(/Press a(ny)? key/, "Touch the picture").replace("first key", "first touch") : t;      // a phone has no keys
+
+  // ---- the best scores: a player's own, three a table with their names (FLIPPER-SPEC 95.3) -------------------------------
+  /* In "three.<id>", best first: [[score, name], ...], a name of three letters or "" for a score nobody was asked about.
+   * "best.<id>" is the first of them, as the page had it before there were three: one found there that is better than the
+   * three is taken in, with no name, whoever wrote it. */
+  function three(i) {
+    let l = [];
+    try { l = JSON.parse(store.get("three." + i, "[]")).filter(r => r[0] > 0).map(([n, name]) => ({n: +n, name: /^[A-Z0-9 ]{3}$/.test(name) ? name : ""})); } catch { /* not a list: there is none */ }
+    const old = +store.get("best." + i, 0) || 0;
+    if (old > (l[0] ? l[0].n : 0)) l.unshift({n: old, name: ""});
+    return l.slice(0, 3);
+  }
+  const best = i => (three(i)[0] || {n: 0}).n, blank = "A  ", same = r => q => q.n === r.n && q.name === r.name;
+  function write(l) { store.set("three." + id, JSON.stringify(l.map(r => [r.n, r.name]))); store.set("best." + id, l[0].n); marks(); }
+  function put(n, name) {                          // this game's score to its place among the three, behind one as good. -1: it is none of them
+    const b = game.board, l = three(id), was = b.mine ? l.findIndex(same(b.mine)) : -1;
+    if (was >= 0) l.splice(was, 1);
+    let at = l.findIndex(r => n > r.n);
+    if (at < 0) at = l.length;
+    if (at > 2) return -1;
+    l.splice(at, 0, b.mine = {n, name}); write(l.slice(0, 3));
+    return at;
+  }
+  function named(name) {                           // ...and what the player calls it, letter by letter: a page closed now keeps what there is
+    const b = game.board, l = three(id), at = l.findIndex(same(b.mine));
+    if (at < 0) return;
+    l[at] = b.mine = {n: b.mine.n, name}; write(l);
+  }
+  function keep() {                                // a best score is written as soon as it is one: a game left half way loses nothing
+    if (!game || game.robot || touched) return;
+    const n = game.score();
+    if (n > best(id)) put(n, "");
+  }
+  function judge() {                               // the game is over: one of the three goes in at once, under the last name given, and then it is asked for
+    const b = game.board;
+    b.judged = true;
+    if (game.robot || touched || !(game.score() > 0)) return;
+    const last = store.get("name", blank), n = game.score(), at = put(n, last);
+    if (at >= 0) b.ask(at, n, last, name => { if (name === null) { store.set("name", b.mine.name); over = 0; said(); } else named(name); });
+  }
+  function marks() {
+    links.forEach((a, i) => { const n = best(IDS[i]); a.querySelector("span").textContent = n ? "Best " + commas(n) : "Not played yet"; });
+    if (!id) return;
+    const l = three(id);
+    if (game) game.board.list = l;
+    $("three").replaceChildren(...(l.length ? l.map((r, i) => [["Best", "2nd", "3rd"][i], (r.name.trim() ? r.name.trim() + " " : "") + commas(r.n)]) : [["Best scores", "none yet"]]).map(([k, v]) => make("div", {}, make("dt", {textContent: k}), make("dd", {textContent: v}))));
+  }
+
+  // ---- the options that are the model's (95.5): every table's, and they count from the next game ---------------------------
+  const OPT = {balls: ["3", "5"], tilt: ["normal", "strict", "loose"]}, opt = Object.fromEntries(Object.entries(OPT).map(([k, v]) => [k, v.includes(store.get(k)) ? store.get(k) : v[0]]));
+  const options = () => ({balls: +opt.balls, tilt: opt.tilt});
+  function choices() {
+    document.querySelectorAll("[data-opt]").forEach(b => b.setAttribute("aria-pressed", opt[b.dataset.opt] === b.dataset.to));
+    const g = game, mine = g && !g.show && !g.ended() && g.rules, now = options();
+    $("optsay").textContent = "For every table. The best scores do not ask which you played with." + (mine && (mine.balls !== now.balls || mine.tilt !== now.tilt) ? " The game that is on keeps the ones it began with." : "");
+  }
+
+  // ---- the sound: silent until the first key or button, as a browser asks ----------------------------------------------
+  const snd = {ctx: null, how: "", node: null, send: null, on: store.get("sound", "1") === "1", arm: store.get("card", "fm") === "spk" ? "spk" : "fm",
+    async wake() {
+      if (this.ctx) { this.ctx.resume?.(); says(); return; }
+      const A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return;
+      const ctx = this.ctx = new A({latencyHint: "interactive"});
+      ctx.resume?.();
+      says();
+      const src = "const L=(" + window.FlipSoundLib + ")();registerProcessor('flip',class extends AudioWorkletProcessor{constructor(o){super();this.e=new L.Engine(sampleRate,o.processorOptions);if(o.processorOptions.tell)this.e.tell=w=>this.port.postMessage(w);this.port.onmessage=m=>{if(m.data[0]==='end')this.z=1;else this.e.op(m.data)}}process(i,o){this.e.render(o[0][0]);return !this.z}})";
+      try {
+        try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], {type: "text/javascript"}))); }
+        catch { await ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(src)); }
+        this.how = "worklet";
+      } catch { this.how = "script"; }             // where a page may make no worklet: the same engine on the page's own thread
+      this.plug();
+    },
+    plug() {                                       // the chosen table's bank and songs, and the tune its game is in now
+      if (!this.how) return;
+      if (this.node) { this.send(["end"]); this.node.disconnect(); this.node = this.send = null; }
+      if (!game) return;
+      const m = data[id].music, o = {snd: b64(m.snd), songs: Object.fromEntries(Object.entries(m.songs).map(([k, v]) => [k, b64(v)])), tell: !!game.hears}, ctx = this.ctx, g = game;
+      const told = w => g.hears(w, performance.now() + 1000 * (ctx.outputLatency || ctx.baseLatency || 0));     // (where the song is, and when that is heard)
+      if (this.how === "worklet") { const n = this.node = new AudioWorkletNode(ctx, "flip", {numberOfInputs: 0, outputChannelCount: [1], processorOptions: o}); n.port.onmessage = m => told(m.data); this.send = q => n.port.postMessage(q); }
+      else { const e = new (window.FlipSoundLib().Engine)(ctx.sampleRate, o); if (o.tell) e.tell = told; const n = this.node = ctx.createScriptProcessor(1024, 0, 1); n.onaudioprocess = ev => e.render(ev.outputBuffer.getChannelData(0)); this.send = q => { if (q[0] !== "end") e.op(q); }; }
+      this.node.connect(ctx.destination);
+      for (const q of [["on", this.on], ["arm", this.arm], ...game.tune()]) this.send(q);
+      if (still()) this.send(["pause", true]);
+    }};
+  function says() {                                // what is so, in words: silent till the first key, on, or off
+    $("mute").textContent = !snd.on ? "Sound is off" : snd.ctx ? "Sound is on" : hand("Sound starts with the first key");
+    $("mute").setAttribute("aria-pressed", snd.on && !!snd.ctx);
+    for (const a of ["fm", "spk"]) $(a).setAttribute("aria-pressed", a === snd.arm);
+  }
+  function mute() { if (snd.ctx || !snd.on) { snd.on = !snd.on; store.set("sound", snd.on ? "1" : "0"); } snd.wake(); snd.send?.(["on", snd.on]); says(); }
+  function card(a) { snd.arm = a; store.set("card", a); snd.wake(); snd.send?.(["arm", a]); says(); }
+
+  // ---- a game ----------------------------------------------------------------------------------------------------------
+  const still = () => paused || !!(game && game.help);
+  function start(robot) {
+    if (!game) return;
+    keep(); game.board.end();
+    if (game.help) game.closeHelp();
+    game.best = best(id); touched = false; game.board.clear(); game.rules = options(); game.start(robot);
+    paused = false; over = shown = 0; let_go(); snd.send?.(["pause", false]); said();
+  }
+  function attract() {                             // the show between games, now: a game that is on is given up, as by "Start again"
+    if (!game || !game.enter) return;
+    start(true); game.enter(); said();
+  }
+  function pause(p) { if (!game) return; paused = p; let_go(); snd.send?.(["pause", still()]); said(); }
+  function help(on) {
+    if (!game || !game.openHelp) return;
+    if (on) game.openHelp(rows().filter(r => r.short).map(r => [r.short, r.codes.map(c => LABEL[c] || c.slice(3)).join(", ") + (r.tip || "")])); else game.closeHelp();
+    let_go(); snd.send?.(["pause", still()]); said();
+  }
+  function said() {
+    const mine = game && !game.robot;
+    $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("attract").setAttribute("aria-pressed", !!(game && game.show)); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
+    choices(); $("pause").setAttribute("aria-pressed", paused); $("help").setAttribute("aria-pressed", !!(game && game.help)); words();
+  }
+
+  // ---- which table: the address says ------------------------------------------------------------------------------------
+  const fetched = {};
+  function fetchTable(i) {                         // its file, once; a failure is forgotten, so that it can be asked for again
+    return fetched[i] || (fetched[i] = new Promise((yes, no) => {
+      const s = make("script", {src: i + ".js"});
+      s.onload = () => defs[i] && data[i] ? yes() : no(Error("the file holds no table"));
+      s.onerror = () => no(Error("the file did not load"));
+      document.head.append(s);
+    }).catch(e => { delete fetched[i]; throw e; }));
+  }
+  function note(t, ...more) { $("note").hidden = !t; $("note").replaceChildren(...(t ? [t, ...more] : [])); }
+  async function open(i) {
+    if (i === id) return;
+    const mine = ++turn;
+    keep();
+    if (game) { if (game.help) game.closeHelp(); game.board.end(); if (!game.robot && !game.ended()) game.waits = true; }       // a game you leave waits for you
+    id = i; def = game = panel = null; paused = false; over = shown = 0; let_go(); snd.plug(); marks();
+    links.forEach((a, k) => { if (IDS[k] === i) { a.setAttribute("aria-current", "page"); a.scrollIntoView({block: "nearest", inline: "nearest"}); } else a.removeAttribute("aria-current"); });
+    $("name").textContent = NAME(i); document.title = NAME(i) + " - Floppy Flipper"; store.set("table", i);
+    for (const c of [vx, wx]) { c.fillStyle = "#000"; c.fillRect(0, 0, W, c.canvas.height); }
+    for (const e of ["goal", "who"]) $(e).textContent = "";
+    note("Loading " + NAME(i) + "…");
+    try {
+      await fetchTable(i);
+      if (!games[i]) { const g = await defs[i].load(data[i]); if (!games[i]) { games[i] = g; g.board = new Board(); rules(g.S, g.rules = options()); } }
+    }
+    catch (e) {
+      if (mine !== turn) return;
+      console.error(e);
+      id = null;
+      note(NAME(i) + " did not load.", make("button", {type: "button", textContent: "Try again", onclick: () => open(i)}));
+      return;
+    }
+    if (mine !== turn) return;                     // another was chosen while this one came
+    def = defs[i]; game = games[i]; size(game.height || H); note("");
+    game.sound = (...m) => { if (game === games[i] && snd.send) snd.send(m); };
+    if (game.robot) game.best = best(i);
+    marks();
+    if (game.waits) { game.waits = false; paused = true; }
+    touched = !!game.touched;
+    dress(); snd.plug(); said(); draw(); keep();
+  }
+  function hash() { const i = location.hash.slice(1); open(IDS.includes(i) ? i : IDS.includes(store.get("table")) && !i ? store.get("table") : IDS[0]); }
+
+  /* the table's own words, keys and panels */
+  function dress() {
+    const r = document.documentElement.style, [a, b] = def.accent;
+    r.setProperty("--on", a); r.setProperty("--onedge", b);
+    document.querySelectorAll(".actname").forEach(e => { e.textContent = def.act.name; });
+    $("about").innerHTML = def.about; $("howto").replaceChildren(...def.play.map(t => make("li", {textContent: t})));
+    $("touch").textContent = "On a touch screen, use the big buttons, or press the left or right half of the picture." + (def.touch ? " " + def.touch : "");
+    $("help").hidden = !game.openHelp; $("attract").hidden = !game.enter;
+    $("stats").replaceChildren(...def.stats(game).map(([k]) => make("div", {}, make("dt", {textContent: k}), make("dd"))));
+    $("more").replaceChildren();
+    const g = game, section = t => { const d = make("details", {}, make("summary", {textContent: t})); $("more").append(d); return d; };
+    if (def.extras) def.extras(section, g, {get: (k, d) => store.get(id + "." + k, d), set: (k, v) => store.set(id + "." + k, v)});
+    if (def.test) {
+      const box = section("For testing");
+      box.className = "t"; box.touched = () => { touched = g.touched = true; snd.wake(); if (paused) pause(false); };
+      box.append(make("p", {textContent: "A game helped from here keeps no best score."}));
+      panel = def.test(box, g, (title, items) => {
+        if (title) box.append(make("h3", {textContent: title}));
+        box.append(make("div", {className: "row"}, ...items.map(q => Array.isArray(q) ? make("button", {type: "button", textContent: q[0], onclick: () => { if (g.show) start(true); box.touched(); q[1](); said(); }}) : q)));
+      }) || null;
+    }
+    keyTable();
+  }
+
+  // ---- keys and touch ------------------------------------------------------------------------------------------------
+  /* TWO SETS, as the game has: with one the arrows are the flippers, with the other they nudge and every key is the game's.
+   * The table under "Keys", the help pages' first page and what a key does are all read from rows(). */
+  const SETS = {flip: {left: ["ArrowLeft", "KeyZ", "ShiftLeft"], right: ["ArrowRight", "Slash", "ShiftRight"], nudge: [["KeyA"], ["KeyD"], ["KeyW"]], mute: "KeyM"},
+    nudge: {left: ["KeyZ", "ShiftLeft"], right: ["Slash", "KeyM", "ShiftRight"], nudge: [["ArrowLeft", "KeyA"], ["ArrowRight", "KeyD"], ["ArrowUp", "KeyW"]], mute: "KeyN"}};
+  const LABEL = {ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", ShiftLeft: "left Shift", ShiftRight: "right Shift", Slash: "/", Space: "Space", Escape: "Esc", Enter: "Enter"};
+  const CMD = {pause: () => pause(!paused), mute, help: () => help(true)};
+  let set = store.get("keys") === "nudge" ? "nudge" : "flip", KEY = {}, PAGE = {};
+  const down = {}, pads = {};
+  function rows() {
+    const s = SETS[set], act = set === "nudge" && def.act.game || def.act.keys, n = s.nudge;
+    return [{codes: s.left, bit: 1, does: def.flippers[0], short: / and /.test(def.flippers[0]) ? "LEFT FLIPPERS" : "LEFT FLIPPER"}, {codes: s.right, bit: 2, does: def.flippers[1], short: "RIGHT FLIPPERS"},
+      {codes: act, bit: def.act.bit, does: def.act.does, short: def.act.short, tip: def.act.tip},
+      {codes: n[0].map((q, i) => [n[0][i], n[1][i], n[2][i]]).flat(), bits: [8, 16, 32], does: "nudge left, right, up. Too much is a tilt", short: "NUDGE"},
+      {codes: ["KeyP"], cmd: "pause", does: "pause", short: "PAUSE"}, ...(game.openHelp ? [{codes: ["KeyH"], cmd: "help", does: "help pages", short: "THESE PAGES"}] : []), {codes: [s.mute], cmd: "mute", does: "sound", short: "SOUND"}];
+  }
+  function keyTable() {
+    KEY = {}; PAGE = {Escape: "pause"};
+    const list = rows();
+    for (const r of list) r.codes.forEach((c, i) => { if (r.cmd) PAGE[c] = r.cmd; else KEY[c] = r.bits ? r.bits[i % 3] : r.bit; });
+    $("keys").replaceChildren(...list.map(r => make("tr", {}, make("td", {}, ...r.codes.map(c => make("kbd", {textContent: LABEL[c] || c.slice(3)}))), make("td", {textContent: r.does}))));
+    document.querySelectorAll("[data-set]").forEach(b => b.setAttribute("aria-pressed", b.dataset.set === set));
+  }
+  function rekey() { let k = 0; for (const c in down) k |= down[c]; for (const c in pads) k |= pads[c]; keys = k; }
+  function let_go() { for (const c in down) delete down[c]; for (const c in pads) delete pads[c]; keys = 0; if (game) game.board.release(); }
+  function press(bit, who) {                            // true: the press was spent, on going on, on a new game or on a page of help
+    snd.wake();
+    if (!game) return true;
+    const b = game.board;
+    if (game.help) { if (bit & 3) game.turnHelp(bit & 1 ? -1 : 1); else help(false); return true; }
+    if (paused) { pause(false); return true; }
+    if (game.robot) { start(false); return true; }
+    if (b.asking) { if (bit & 3) b.turn(bit & 1 ? -1 : 1, who); else if (bit === def.act.bit) b.take(); return true; }
+    if (game.ended()) { if (b.on) b.stop(); else if (over > 1.5) start(false); return true; }       // (any key has had enough of the last ball's bonus)
+    game.tap(bit);
+    return false;
+  }
+  /* THE LETTERS' KEYS (95.3), whatever the set: every key is theirs, so Z and M are letters, and P and H too. */
+  const STEP = {ShiftLeft: -1, ArrowLeft: -1, ShiftRight: 1, ArrowRight: 1, Slash: 1}, TAKE = /^(Space|ArrowDown|Enter|NumpadEnter)$/;
+  function letter(e) {
+    const c = e.code, b = game.board, q = /^[a-z0-9]$/i.test(e.key) ? e.key.toUpperCase() : (/^(?:Key|Digit)([A-Z0-9])$/.exec(c) || [])[1];
+    if (!q && !STEP[c] && !TAKE.test(c) && c !== "Backspace" && c !== "Escape") return;
+    e.preventDefault(); snd.wake();
+    if (e.repeat) return;
+    if (c === "Escape") b.end(); else if (TAKE.test(c)) b.take(); else if (c === "Backspace") b.back(); else if (q) b.type(q); else b.turn(STEP[c], c);
+    words();
+  }
+  addEventListener("keydown", e => {
+    const c = e.code, t = e.target.tagName;
+    if (!game || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(t)) return;
+    if (/^(BUTTON|A|SUMMARY)$/.test(t) && (c === "Space" || c === "Enter")) return;
+    if (game.help) {                               // every key is help's while it is open
+      const by = {ArrowLeft: -1, ArrowRight: 1}[c] || {1: -1, 2: 1}[KEY[c]];
+      if (by || c === "KeyH" || c === "Escape") { e.preventDefault(); if (!e.repeat) { if (by) game.turnHelp(by); else help(false); } }
+      return;
+    }
+    if (game.board.asking && !paused) { letter(e); return; }
+    if (PAGE[c]) { if (!e.repeat) { snd.wake(); CMD[PAGE[c]](); } e.preventDefault(); return; }
+    let k = KEY[c];
+    if (!k && /^(Key|Digit|Enter|Numpad|Period|Comma|Semicolon|Quote)/.test(c)) k = game.robot || paused || game.ended() ? 64 : def.any ? def.any(game) : 0;       // any key begins a game, or goes on with one
+    if (!k) return;
+    e.preventDefault();
+    if (e.repeat || down[c]) return;
+    if (!press(k)) { down[c] = k; rekey(); }
+  });
+  addEventListener("keyup", e => { const up = c => { delete down[c]; game?.board.release(c); }; up(e.code); if (e.shiftKey === false) { up("ShiftLeft"); up("ShiftRight"); } rekey(); });
+  addEventListener("blur", let_go);
+  addEventListener("pagehide", keep);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { keep(); if (game && !game.robot && !paused && !game.ended()) pause(true); } if (snd.ctx) document.hidden ? snd.ctx.suspend() : snd.ctx.resume(); });
+  const view = $("view"), whole = $("whole"), focus = () => view.focus({preventScroll: true});
+  function holds(e, bit) {                         // an element that is a key while it is pressed
+    e.addEventListener("pointerdown", ev => { ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch { /* it has gone already */ } const k = typeof bit === "function" ? bit(ev) : bit; if (!press(k, ev.pointerId)) { pads[ev.pointerId] = k; rekey(); } });
+    for (const t of ["pointerup", "pointercancel"]) e.addEventListener(t, ev => { delete pads[ev.pointerId]; game?.board.release(ev.pointerId); rekey(); });
+    e.addEventListener("contextmenu", ev => ev.preventDefault());
+  }
+  holds(view, ev => {                              // its halves are the flippers; for a name its sides change the letter and its middle takes it
+    focus();
+    const r = view.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width;
+    return game?.board.asking && !paused && Math.abs(x - 0.5) < 1 / 6 ? def.act.bit : x < 0.5 ? 1 : 2;
+  });
+  document.querySelectorAll("[data-hold]").forEach(b => {
+    const k = +b.dataset.hold;
+    holds(b, k);
+    b.addEventListener("keydown", e => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); if (!press(k, "key")) { pads.key = k; rekey(); } } });
+    b.addEventListener("keyup", () => { delete pads.key; game?.board.release("key"); rekey(); });
+  });
+  const button = (i, f) => $(i).addEventListener("click", e => { f(); if (e.detail) focus(); });       // after the mouse, the keys are the game's again
+  button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("attract", () => { snd.wake(); attract(); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
+  button("mute", mute); button("fm", () => card("fm")); button("spk", () => card("spk"));
+  document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { set = b.dataset.set; store.set("keys", set); let_go(); if (def) keyTable(); }));
+  document.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { opt[b.dataset.opt] = b.dataset.to; store.set(b.dataset.opt, b.dataset.to); choices(); }));
+  links.forEach(a => a.addEventListener("click", () => { snd.wake(); }));
+  addEventListener("hashchange", hash);
+
+  // ---- the words beside the picture ----------------------------------------------------------------------------------
+  const text = (e, t) => { t = hand(t); if (e.textContent !== t) e.textContent = t; };
+  function naming() {                              // what the display asks, in words
+    const b = game.board;
+    if (b.on === "count" && game.ended()) return "Game over. The last ball's bonus is being counted.";
+    if (!b.asking) return "";
+    const what = ["your best score", "your second best score", "your third best score"][b.e.place];
+    return b.on === "wait" ? `Game over. This is ${what}.` : TOUCH ? `Initials for ${what}: Left and Right change the letter, the middle takes it.` : `Initials for ${what}: type them, or change the letter with the arrows and take it with Space.`;
+  }
+  function words() {
+    if (!game) return;
+    text($("goal"), game.help ? TOUCH ? "Help. Left and Right turn the page; " + def.act.name + " goes back." : "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : naming() || def.goal(game));
+    document.querySelectorAll(".actname").forEach(e => text(e, game.board.on === "name" ? "Take letter" : def.act.name));
+    text($("who"), game.show ? "A script plays when nobody does." : game.robot ? "A script is playing. Press a key to take over." : touched ? "You are playing, with help: this game keeps no best score." : "You are playing.");
+    const v = def.stats(game).map(s => s[1]);
+    $("stats").querySelectorAll("dd").forEach((e, i) => text(e, v[i]));
+    if (panel) panel();
+  }
+
+  // ---- the loop ------------------------------------------------------------------------------------------------------
+  const vx = view.getContext("2d"), wx = whole.getContext("2d"), tube = new ImageData(W, VIEW), tout = new Uint32Array(tube.data.buffer);
+  let img, out;
+  function size(h) {                               // a table's own height, in lines; a line is 1.2 pixels wide
+    whole.height = h; whole.style.aspectRatio = W + " / " + h * 1.2;
+    img = new ImageData(W, h); out = new Uint32Array(img.data.buffer);
+  }
+  function draw() {
+    if (!game) return;
+    game.render(); game.paint(out);
+    const top = game.top(), sx = game.sway ? game.sway() : 0;
+    if (game.paintTube && game.paintTube(tout)) vx.putImageData(tube, 0, 0);
+    else { vx.putImageData(img, sx, -top); if (sx) { vx.fillStyle = "#000"; vx.fillRect(sx > 0 ? 0 : W + sx, 0, Math.abs(sx), VIEW); } }
+    wx.putImageData(img, 0, 0); wx.strokeStyle = "#fff"; wx.lineWidth = 2; wx.strokeRect(1, top + 1, W - 2, VIEW - 2);
+  }
+  function tick(dt) {
+    const b = game.board;
+    if (!paused) game.run(dt, keys);
+    if (!game.ended()) { b.judged = false; if (b.asking) b.end(); } else if (!b.judged) judge();
+    if (!still()) { const was = b.on; b.tick(dt, game.busy()); if (b.on === "name" && was !== "name") { if (/^(BUTTON|A|SUMMARY)$/.test(document.activeElement.tagName)) focus(); words(); } }
+    if (b.on || b.next) { over = 0; return; }       // the bonus or a name first, and then the time between games
+    if (game.ended() && !paused && !game.help) {    // between games: the table's show, if it has one, and then a game that plays itself
+      over += dt;
+      if (game.enter ? over > 5 : over > (game.robot ? 9 : 60)) { keep(); if (game.enter) { game.enter(); over = 0; said(); } else start(true); }
+    } else over = 0;
+    if (game.show && !game.help) { shown += dt; if (shown > (game.showFor || 26)) start(true); } else if (!game.show) shown = 0;
+  }
+  let n = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (handled || !game) return;
+    if (dt > 0) tick(dt);
+    draw();
+    if (++n % 4 === 0) { keep(); words(); }
+  }
+  marks(); says(); hash();
+  requestAnimationFrame(t => { last = t; loop(t); });
+  window.flip = {get game() { return game; }, get id() { return id; }, get paused() { return paused; }, get keys() { return keys; }, get touched() { return touched; }, snd, defs, data, games, start, pause, help, draw, words, tick, rows, best, three, hold: h => { handled = h; }};      // for webcheck.js
+})();
+</script>
+</body></html>

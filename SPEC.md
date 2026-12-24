@@ -52726,6 +52726,26 @@ EITHER `16 D` bytes held with the row (kept) OR the move-down (`len` bytes at
 the same rate, the larger term for any row longer than the dictionary) and
 `16 D` bytes of transient claim.
 
+##### 20.12.7.8 `OP_UNPACKER`: lazy rows in a format of the package's OWN (2026-12-24)
+
+A package that carries a decoder for its own data can have its parts packed with it, too, where that
+is smaller or quicker than the kernel's two (Floppy Flipper's: `docs/FLIPPER-SPEC.md` 117).
+
+**The host side.** `os88pkg.py --part-packer TOOL.py` packs every `OP_COMP` row with that file's
+`part(bytes, directory)`, puts the stream through its `unpack(stream, length)` and through
+`ahead(stream, length)`, which must be 0: a stream that ends where its output ends is unpacked over itself,
+as every stream here is (20.13.7), for that is how `op_fetch` sizes the claim. The directory is
+the package's own, where the tool may keep what it has made. The part table's format byte is 2, and
+`tools/os88parts.py` refuses to unpack such a part, which only its own packer reads. Not with
+`--part-deep`, `--part-dict` or an `OP_ZFILL` row.
+
+**The guest side, opt-in.** `%define OP_UNPACKER <label>` before `os88parts.inc` makes `op_fetch` call
+that near routine in place of `OSAPI_DECOMP`: `CX` bytes at `DS:SI` (`SI` = 0) to `DX` bytes at `ES:DI` (`DI` = 0),
+the package's own `DS` the word above the return address; CF = 1 refuses, `DS` may come back as it likes, `BP`
+and `ES` are kept, all else may go. The standard says "damaged" as for any stream. Every row must be
+lazy, and none `OP_BIG`: refused at assembly otherwise. Without the define the standard
+assembles to the byte it did, and without the option `os88pkg.py` writes what it wrote.
+
 #### 20.12.9 The standard takes only what the table asks for
 
 `apps/os88parts.inc` is the package's code, not the kernel's, so what it costs
@@ -156493,6 +156513,12 @@ folder is what `mrl_autoload` looks for: the everything-floppy carries no
 songs, and 27 clusters there would come out of RunCPM's `A/0` like everything
 else.
 
+**And two large games ride it in folders of their own, on no everything-floppy**:
+`REGULUS/` (REGULUS-SPEC 10), and `FLIPPER/`, which is Floppy Flipper beside its
+three tables (FLIPPER-SPEC 1, 85.5): the window lists the `.FFT` files of the folder
+the game is in. Its table files are built with Pillow and numpy, so `make live`
+wants both.
+
 **And `SYSTEM/WALLPAPR/` has the six built-in wallpapers (§136.3).** They
 are system-disk DATA rather than a package, so neither `$(ALLAPPSARGS)` nor
 the `SYSAPPS` difference above carried them, and the Control Panel's
@@ -246422,6 +246448,8 @@ lists application and subject floppies and individual everything-set disks
 packed for this edition and geometry. Fixed Setup media omit the catalog.
 The normal companion APPS disk is covered by the source choice.
 Each checkbox shows the disk title followed by its release filename in parentheses.
+Where one title has several disks of a size, its note follows the title if both fit
+31 characters: "Floppy Flipper: 640K".
 The highlighted disk’s archive folder appears below the list. Choices start
 clear and survive Back. After the base install, Setup prompts for each checked
 image in catalog order. The heading names the image to insert, and the body

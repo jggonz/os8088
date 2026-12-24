@@ -1,0 +1,22 @@
+; FLOPPY FLIPPER - a STING: a probe is LOCKED. Two bars, 2.9 s: two low
+; knocks and a third that holds, then the answer an octave and more above.
+song slock "Lock"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g
+lead L1 = o4 e8 r8 e8 r8 a4 r4 |
+lead L2 = o5 e8 a8 >c8 e8 a4 r4 |
+bass B1 = o2 v12 e8 r8 e8 r8 a4 r4 |
+bass B2 = o2 v12 a2. r4 |
+chord C2 = o3 v11 r2 [a >c e]4 r4 |
+drum D1 = v14 k8 r8 k8 r8 q8 v13 s4 r4 |
+drum D2 = v14 K8 K8 K8 K8 q8 v13 s4 r4 |
+order L1 B1 -  D1
+order L2 B2 C2 D2
+loop 0
