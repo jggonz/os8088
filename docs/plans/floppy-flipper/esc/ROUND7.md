@@ -196,3 +196,16 @@ Nothing on the table moves; the VIEW does (esc/songs/, `rule.js`, `choose.html`)
   Hercules; `awake`: THE MUSIC WAKES / {HOUR}:00 +{POINTS}, and NOW CHOOSE / A SONG below the cut; `begun` as it is.
 - **A fault that was there, mended with it:** in the last half second of MIDNIGHT's clip in the box the view left for the ball
   and came back for the lid: the freeze's own timer let it go. The box's hold counts too.
+
+### 7.1 ONE move, and it stands (the owner, the same day; it replaces "no clip is up" in 7)
+
+"Higher is good, but can it stop at the first point? Instead of all the way down, then back up. I know it cuts off some video; but
+the down, up, then back up is jerky."
+
+- From the image the box takes the ball the view goes ONCE to its line (VGA 264, CGA 272; the Hercules as it is) and stands
+  there: under the lid's clip, `awake` or `begun`, and the choice, until it leaves for the ball.
+- **The clip `lid` is made for it**: what happens in it happens in the display's first 12 rows on a VGA (16 on a CGA), and it is
+  still a good picture whole, as a Hercules has it: the lid rising and the notes above, the barrel below the cut. Same length,
+  same last picture as the ground of the song's page.
+- The one clip that keeps its display whole here is MIDNIGHT's, when the music is the fifth job: 294 for it, then 264, once.
+- Every other clip and place: as it was.
