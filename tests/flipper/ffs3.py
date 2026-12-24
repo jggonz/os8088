@@ -400,10 +400,10 @@ def show(card, secs):
             # --- the clip
             if im["clip"] or clip != 0xFF:
                 want = [h for h in hist[-3:] if h["clip"]]
-                near = [F[h["dots"]] for h in want]
+                may = [F[h["dots"]] for h in want]
                 if im["clip"] and im["clip"][0] == "back":     # (a turn of the loop is so many steps and a part of one: a frame may
-                    near.append(CL["back"][(im["clip"][1] + 1) % 11])      # come that part of a step sooner)
-                if clip == 0xFF or over not in near:
+                    may.append(CL["back"][(im["clip"][1] + 1) % 11])      # come that part of a step sooner)
+                if clip == 0xFF or over not in may:
                     fr = [n for n, d in enumerate(CL[SH.CLIPS[clip]]) if d == over] if clip != 0xFF else []
                     cbad.append((i, im["clip"], None if clip == 0xFF else (SH.CLIPS[clip], fr)))
                 else:
