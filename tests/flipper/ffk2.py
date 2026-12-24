@@ -879,6 +879,7 @@ def displays(card, secs=None):
         for i, f in ref["stage"]:
             stage.setdefault(i, {}).update(f)
         bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, ages, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, [0] * 24, {}
+        clock, before_ = [], ("", "", False)
         for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
             if i in stage:
                 put_stage(g, stage[i], edges)
@@ -901,6 +902,15 @@ def displays(card, secs=None):
                     break
             clip = m.read(g.eat("ffe_clip"), 1)[0]
             on, over = m.read(bss, 384), m.read(bss + 384, 384)
+            # THE MESSAGE'S CLOCK is the page's, to the step (FLIPPER-SPEC 105.1): the same message, and what it
+            # has left, or an image's steps more (an image without a look is counted at its very end), or one step
+            # less (Turbo's fifths)
+            mq = m.read(g.eat("ffkw_m"), 4)
+            mine = ("", 0) if mq[0] == 255 else (ffk640.PAGE_ORDER[mq[0]], struct.unpack("<h", mq[2:])[0])
+            its = (ref["said"][i][0], round(ref["said"][i][1] * RATE[card]))
+            if mine[0] != its[0] and (mine[0], its[0]) != before_[:2] and before_[2] or mine[0] == its[0] and mine[0] and not -1 <= mine[1] - its[1] <= 4:
+                clock.append((i, its, mine))
+            before_ = (mine[0], its[0], mine[0] != its[0])
             q = ref["images"][min(i + 1, len(ref["images"]) - 1)]    # (its clock may turn a page an image sooner)
             hist = (hist[:-1] + [(page, a, b, over_, dots), (q[1], q[2], q[3], q[8], q[9])])[-41:]
             # (a page that changes goes over eight rows an image, and what moves
@@ -999,6 +1009,8 @@ def displays(card, secs=None):
                 runs[-1] = (runs[-1][0], i, page, k if k is None or runs[-1][3] is None else max(k, runs[-1][3]))
             else:
                 runs.append((i, i, page, k))
+        print("     the message that is up, and its time: %d images not the page's%s" % (
+            len(clock), ": %s (image, the page's, the guest's)" % clock[:6] if clock else ""))
         print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
         never = max([sum(1 for q in late_ if r[0] <= q[0] <= r[1] and q[2] is None) for r in runs] or [0])
         print("     dots that were never the page's, images running at most: %d" % never)
@@ -1046,7 +1058,7 @@ def displays(card, secs=None):
     v = card == "vga"
     return (not off and len(other) <= v and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= (6 if v else 2)
             and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44
-            and never <= most)                             # (half a second: a spot that stays is red)
+            and never <= most and not clock)                             # (half a second: a spot that stays is red)
 
 
 def sound(card, secs=None):

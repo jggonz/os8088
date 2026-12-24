@@ -7420,6 +7420,18 @@ where it alone is shown, and what came after it ran 22 images late.
 `ffk_sound`, which every frame ends with, now runs the clock when a message is up and the displays
 had no look at it. An image that had its look pays two compares, one with no message pays one.
 
+**And a message's first image is not spent.** The page counts from the image after the first that showed it. The
+guest took an image off at once where the message came up while another was up, and where it came up behind a clip,
+as the clip ended: its time was counted by whether A message was up in the last image, and not that one. So
+640K's queue ran an image ahead at each. On the new layout HLT LIT and PROGRAM END, one behind the other, put it
+an image ahead when a chip of the PC was struck in PROGRAM END's last: the page drops the PC's words there, the guest showed them for 39
+images. Nobody would have missed either, but the page is the owner's. `ffkw_say` and
+`ffkw_pageq` now say that what comes up was not up before. Neither this nor the VGA's clip of that day was 105.1's
+doing: the same game without its clock had both.
+
+`ffk2.py --displays` holds the message's clock to the page's in every image, to the step. Before: 1,644 images of
+the CGA's game off, and 452 of the Hercules's; now none, but for a step in Turbo, whose fifths the two round apart.
+
 ### 105.2 A spot on the bus's page
 
 The ball gets on the bus from VIDEO's slot at x 21.7. `ffkw_val`'s `.ballx` took x - 24 as unsigned:

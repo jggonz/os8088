@@ -53,6 +53,7 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
   }
   const stage = q.stage.map(([i, f]) => { f = Object.assign({}, f.to ? found[f.to] : {}, f); delete f.to; return [i, f]; });
   g.now = 0;
+  const said = [];                                 // the message that is up and the seconds it has left
   const heard = [];                                // what it asks of the sound, an image at a time
   let ops = [], drove = -1e9;
   g.sound = (...m) => { ops.push(m[0] === "fx" || m[0] === "fxlate" ? [m[0], g.D.sfx[m[1]]] : m); };
@@ -80,9 +81,9 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
     if (on) { clip = g.page + " " + g.clipFrame(); g.clipOn = () => false; if (S.state === M.ST_CARRY && !S.path) { g.pageNow = () => "onbus"; S.x = 152 * 256; } }
     const p = on ? both() : f, page = g.page;      // (the launch: the guest has the bus's page ready there)
     if (on) { delete g.clipOn; delete g.pageNow; g.shown = shown; S.x = x; }
-    g.now = 1e6;
+    g.now = 1e6; said.push(g.msg ? [g.msg.page, g.msg.left] : ["", 0]);
     out.push([keys, page, p[0], p[1], S.state, S.x, S.y, S.score, clip, f[0],
       [S.vx, S.vy, S.pch, S.pcv, S.bug_i, S.bug_on, S.band, S.kickback, S.gate, S.lit, S.drops, ...S.cards]]);
   }
-  process.stdout.write(JSON.stringify({heard, images: out, frames, stage, pages: Object.keys(g.seen.pages), clips: g.seen.clips}));
+  process.stdout.write(JSON.stringify({said, heard, images: out, frames, stage, pages: Object.keys(g.seen.pages), clips: g.seen.clips}));
 })();
