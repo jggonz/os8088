@@ -81,6 +81,7 @@ RN_SIZE     equ 10
 
 ; ffv_pinit - the block found: [ffv_pbk] (0: the table has none). Clobbers AX,
 ; BX, CX, DI, ES
+    FFV_ONCE
 ffv_pinit:
     xor bx, bx
     mov [ffv_pbk], bx
@@ -113,6 +114,7 @@ ffv_pinit:
     mov [ffv_zbk], bx
     jmp ffv_zinit
 .state:
+    mov word [ffv_cvb], 0       ; (what runs this kind is where a cover's map would be)
     mov word [ffv_prr], ffv_prn ; (ffv_pruns' runs: their records, their groups)
     mov word [ffv_prg], ffv_pgw + PG_SIZE * FFV_NLG
     mov word [ffv_prge], ffv_pgw + PG_SIZE * (FFV_NLG + FFV_NRUN)
@@ -136,9 +138,11 @@ ffv_pinit:
     add bx, PG_SIZE
     loop .l
     ret
+    FFV_STAY
 
 ; ffv_pask - lamps' group BX (a record) is to be made; ffv_powe - group BX is to be
 ; written. Once each. Keep every register
+    FFV_STATE
 ffv_pask:
     test byte [bx + PG_FL], 1
     jnz .r
@@ -153,6 +157,7 @@ ffv_pask:
     pop di
 .r:
     ret
+    FFV_STAY
 ffv_powe:
     test byte [bx + PG_FL], 2
     jnz .r
@@ -172,11 +177,16 @@ ffv_powe:
 ; written (FFV_SHOW). Clobbers everything but DS
 ffv_psync:
     cmp word [ffv_pbk], 0
-    je .r
+    je .none
     cmp word [ffv_zbk], 0
     je .st
     jmp ffv_zsync
 .st:
+    jmp ffv_psst
+.none:
+    ret
+    FFV_STATE
+ffv_psst:
     cmp byte [ffv_pwant + FFPL_LOOK], 0FFh
     je .r                       ; (no look yet: the table's own)
     push ds
@@ -189,6 +199,7 @@ ffv_psync:
     jb .g
 .r:
     ret
+    FFV_STAY
 ffv_pg1:                        ; one group, BX its record; ES = DS. Keeps BX
     mov al, [bx + PG_AT]
     mov ah, 3
@@ -209,17 +220,10 @@ ffv_pg1:                        ; one group, BX its record; ES = DS. Keeps BX
 
 ; -----------------------------------------------------------------------------
 ; ffv_pset - FFV_PAL with AL = FFVP_LOOK: ES:SI = what the engine wants
-; (FFPL_*). Before the sync, once an image. Clobbers everything but DS
+; (FFPL_*); a table with ends: ffv_zset. Before the sync, once an image. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
+    FFV_STATE
 ffv_pset:
-    cmp word [ffv_pbk], 0
-    jne .go
-    ret
-.go:
-    cmp word [ffv_zbk], 0
-    je .st
-    jmp ffv_zset
-.st:
     mov al, [es:si + FFPL_NEW]
     and al, FFPL_BUSY
     mov [ffv_pbusy], al
@@ -315,13 +319,15 @@ ffv_pset:
     or al, al
     jz .l2
     push ax
-    lea bx, [di - 2 - ffv_pwant - FFPL_Q]
+    mov bx, di
+    sub bx, ffv_pwant + FFPL_Q + 2
     call ffv_plamp
     pop ax
 .l2:
     or ah, ah
     jz .l4
-    lea bx, [di - 1 - ffv_pwant - FFPL_Q]
+    mov bx, di
+    sub bx, ffv_pwant + FFPL_Q + 1
     call ffv_plamp
 .l4:
     mov ds, [ffv_peng]
@@ -341,7 +347,7 @@ ffv_pset:
     jne .m
     cmp byte [ffv_pwant + FFPL_HOLD], 0
     jne .make
-    call ffv_pruns
+    call ffv_pown
 .make:                          ; the lamps' queue, FFV_PN of its groups
     mov byte [ffv_pcnt], FFV_PN
 .m:
@@ -576,14 +582,15 @@ ffv_pspeed:
     mov ax, [ffv_now]           ; (and each is looked at)
     mov [ffv_prx], ax
     ret
+    FFV_STAY
 
-; ffv_pruns - the runs that are awake and whose time has come are a step on, and
-; the ball's own. Clobbers AX, BX, CX, DX, SI, DI, BP, ES
+; ffv_pruns - the runs that are awake and whose time has come are a step on.
+; (ffv_pown - the ball's own too, a table's by state.) Clobbers AX, BX, CX, DX, SI, DI, BP, ES
 ffv_pruns:
     mov bp, [ffv_now]           ; (none is due before [ffv_prx])
     mov ax, bp
     sub ax, [ffv_prx]
-    js .ball
+    js .r0
     mov dx, [ffv_pwant + FFPL_WAKE]
     mov cx, 7FFFh               ; CX = the soonest, as ticks from now
     mov si, [ffv_prr]
@@ -623,7 +630,8 @@ ffv_pruns:
     jb .r
     add cx, bp
     mov [ffv_prx], cx
-    jmp short .ball
+.r0:
+    ret
 .top:                           ; (its first frame again)
     push ax
     mov al, [si + RN_N]
@@ -631,11 +639,10 @@ ffv_pruns:
     pop ax
     mov di, [si + RN_SRC]
     jmp short .p
-.ball:
-    cmp word [ffv_zbk], 0       ; (ffv_zball's)
-    je .own
-    ret
-.own:
+
+    FFV_STATE
+ffv_pown:
+    mov bp, [ffv_now]
     ; THE BALL: struck, its flare once from its first frame; else its idle ones
     mov al, [ffv_pwant + FFPL_HIT]
     cmp al, [ffv_phit]
@@ -648,7 +655,7 @@ ffv_pruns:
     mov ax, bp
     sub ax, [ffv_pbn]
     jns .bd
-    ret
+    jmp ffv_pruns
 .bd:
     call ffv_pbrec              ; ES:DI = its program
     mov al, [ffv_pbp]
@@ -697,7 +704,7 @@ ffv_pruns:
     pop si
 .one:
     mov [ffv_pgw + PG_SIZE * (FFV_NLG + FFV_NRUN) + PG_SRC], si
-    ret
+    jmp ffv_pruns
 
 ; ffv_pbrec - ES:DI = the ball's program: by its heat, and the look's row.
 ; Clobbers AX, BX
@@ -721,6 +728,7 @@ ffv_pbrec:
 .one:
     add di, [es:bx]
     ret
+    FFV_STAY
 
 ; -----------------------------------------------------------------------------
 ; ffv_pwin - a blanking window: the ball's colours if they are owed, then the
@@ -818,6 +826,7 @@ ffv_pwin:
     64, 16, \
     0, 8, 8, 8, 16, 8, 24, 8, 32, 8, 40, 8, 48, 8, 56, 8, \
     80, 16
+    FFV_STATE
     align 2, db 0
 ffv_pgw:    FFV_PGWS FFV_PGROUPS
 
@@ -844,29 +853,29 @@ ffv_pgl:
 %if $ - ffv_pgl != FFV_NLQ
  %error "ffv_pgl: a group for each lamp"
 %endif
-
-%macro FFVPAL_VARS 0
     align 2, db 0
-ffv_pbk:    dw 0                ; the block, in [ffv_dseg] (0: none)
-ffv_peng:   dw 0                ; the engine's segment
-ffv_p0:
 ffv_plk:    times PL_SIZE db 0  ; the look's record
+ffv_prn:    times FFV_NRUN * RN_SIZE db 0 ; the runs (RN_*)
+ffv_pmh:    dw 0                ; the lamps' groups to be made: the queue's head,
+ffv_pmt:    dw 0                ; its tail, and its places
+ffv_pmq:    times FFV_PMQ dw 0  ; (each its record's place)
+    FFV_STAY
+
+%macro FFVPAL_VARS 0            ; (behind ffvsplit.inc's, which has [ffv_pbk])
+    align 2, db 0
+ffv_p0:
 ffv_pwant:  times FFPL_SIZE db 0 ; what the engine last asked for
     align 2, db 0
-ffv_prn:    times FFV_NRUN * RN_SIZE db 0 ; the runs (RN_*)
 ffv_pbn:    dw 0                ; the ball's next step
 ffv_prx:    dw 0                ; the tick the first of them is due at
 ffv_prr:    dw 0                ; ffv_pruns': the runs, their groups, the last's end
 ffv_prg:    dw 0
 ffv_prge:   dw 0
 ffv_pst:    dw 0                ; the lamps' colours, in [ffv_dseg]
-ffv_pmh:    dw 0                ; the lamps' groups to be made: the queue's head,
-ffv_pmt:    dw 0                ; its tail, and its places
-ffv_pwh:    dw 0                ; ...and the groups to be written
-ffv_pwt:    dw 0
+ffv_pwh:    dw 0                ; the groups to be written: the queue's head, its
+ffv_pwt:    dw 0                ; tail (and ffv_pwq, its places)
 ffv_pbo:    dw 0                ; the ball's are to be written
-ffv_pmq:    times FFV_PMQ dw 0  ; (each its record's place)
-ffv_pwq:    times FFV_PQ dw 0
+ffv_pwq:    times FFV_PQ dw 0   ; (each its record's place)
 ffv_pper:   db 0
 ffv_pcnt:   db 0
 ffv_pbusy:  db 0
