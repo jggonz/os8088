@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ESCAPEMENT, where the ramp's rail and the siding become one: the original and five other ways to build it.
+"""ESCAPEMENT, where the ramp's rail and the siding become one: the original and six other ways to build it.
 
     python3 docs/plans/floppy-flipper/esc/rail/erail.py            # out/*.png, choose.html, sizes on the screen
     python3 .../erail.py --write timbers DIR                       # one option's escapement.json and .png, whole, in DIR
@@ -16,6 +16,8 @@ would change every wheel on the table by a hair. The original's fits are kept an
 differs from the original inside its own box and nowhere else, and all moving colours are the same numbers.
 """
 import base64
+import contextlib
+import io
 import json
 import math
 import os
@@ -36,6 +38,7 @@ BOX = (160, 236, 230, 336)                                 # all that any option
 JY = EC.RJ[1]                                              # where the two roads are one, true units
 SID = [("original", "As it is", "The original, for comparison."),
        ("timbers", "Long timbers", "Seven long sleepers lie across both roads and turn, evenly, from the ramp's angle to the points'. A brass nose where the inner wires meet."),
+       ("wheel", "Long timbers over the wheel", "The same timbers, and in the floor under them a wheel that the owl's great wheel drives. It turns with the rest."),
        ("plate", "Copper plate", "The junction is one riveted sheet of copper, with the wires laid on it. Its lower lip is the siding's mouth."),
        ("branch", "The siding gives way", "The ramp's road runs through unbroken. The siding is a lesser road, in copper wire, and each of its sleepers starts where one of the ramp's ends."),
        ("quadrant", "The quadrant", "The two roads meet on a toothed wheel of blued iron, and the rod from the levers takes hold of its rim."),
@@ -112,7 +115,7 @@ def geometry(name):
     g = dict(wires=[], dull=[], ties=[], sheets=[], nose=None, studs=[], disc=None, mouth=MOUTH, foot=74.0)
     nose = [NOSE] + below(UR, NOSE[1])[::-1]
     nose = [NOSE] + sorted(span(UR, NOSE[1], 377), key=lambda p: p[1]) + sorted(span(SL, NOSE[1], 377), key=lambda p: -p[1])
-    if name == "timbers":
+    if name in ("timbers", "wheel"):
         g["ties"] = road_ties("up", 0, 72) + [tie(y, m) for y, m in FAN]
         g["wires"] = [UL, below(UR, NOSE[1] - 1), below(SL, NOSE[1] - 1), SR]
         g["nose"] = nose
@@ -175,6 +178,56 @@ def geometry(name):
 
 
 # ============================================================================= the VGA
+def third(N=None, turn=None):
+    """The wheel under the timbers: of the great wheel's own cut, in mesh with it, on the side where the rails meet."""
+    ow = S.wheel((254, 284), 32, 2.6, "brass", way=-1)
+    return S.dress(ow.drive(N or WHEEL[0], turn or WHEEL[1], ramp="brass"))
+
+
+SHADE = 0.62
+BED = (0.4, 2)
+SMALL = False                                              # draw it on the CGA and the Hercules too? It muddies the junction there: no
+WHEEL = (20, 180.0)                                        # its teeth, and where it stands from the great wheel: degrees, 180 is left
+
+
+@contextlib.contextmanager
+def fitted(name):
+    """The table's two painters with one option in the place of their own junction, and put back after."""
+    keep = S.rail, S.siding_mouth, S.ticker, S.lip, EC.rail, EC.siding_mouth, EC.cut_away
+    if name != "original":
+        S.rail, S.siding_mouth = paint(name), lambda t: None
+        floor, rail = strokes(name)
+        EC.rail, EC.siding_mouth = rail, lambda: floor + chevrons()
+    if name == "wheel":
+        g, big = third(), {}
+
+        def ticker(t, sl, d, gears, light, *a, **k):
+            if gears[-1][0].c[0] == 254:                   # the hole behind the owl's side grows a third lobe, with a third wheel in it
+                w = E.mwin(140, 236, 318, 362)
+                f = np.full(E.XM.shape, 99.0, np.float32)
+                f[sl] = d
+                c = E.T(g.c)
+                f = np.minimum(f, np.hypot(E.XM - c[0], E.YM - c[1]) - g.tip - 3.0)[w]
+                big[id(d)] = (w, f)
+                sl, d, gears = w, f, [(g, 0.48)] + gears
+            return keep[2](t, sl, d, gears, light, *a, **k)
+
+        def lip(t, sl, d, *a, **k):
+            sl, d = big.get(id(d), (sl, d))
+            return keep[3](t, sl, d, *a, **k)
+        S.ticker, S.lip = ticker, lip
+
+        def cut_away(gs, pad=2.8, extra=()):
+            if SMALL and any(q.c[0] == 254 for q in gs):
+                return keep[6](gs + [g], pad, extra) + EC.wheel(g)
+            return keep[6](gs, pad, extra)
+        EC.cut_away = cut_away
+    try:
+        yield
+    finally:
+        S.rail, S.siding_mouth, S.ticker, S.lip, EC.rail, EC.siding_mouth, EC.cut_away = keep
+
+
 class Frozen:
     """The table's two fitters, kept from the original's run and used again on what an option shows."""
     def __init__(self, keep=None):
@@ -252,7 +305,22 @@ def paint(name):
         d, s, sd = f["up"]                                 # below the mouth nothing changes, its shadow neither
         foot = np.maximum(np.clip(1 - (np.abs(d - G) - 1.0) / 2.6, 0, 1), np.clip(1 - (np.abs(np.mod(s, 9.0) - 4.5) - 0.9) / 1.6, 0, 1) * (d < G + 1) * 0.7) * cap(s, "up")
         shw[w] = np.maximum(shw[w], np.where(Yw > 397, foot[w], one * up_low))
-        t.paint(E.FULL, 0.62 * S.slide(shw, 7, 12) * (t.wall < 0.5), (0, 0, 0.015))
+        dark = S.slide(shw, 7, 12)
+        t.paint(E.FULL, 0.62 * dark * (t.wall < 0.5), (0, 0, 0.015))
+        if name == "wheel":                                # its arms are colours that move, and a shadow is not: where one falls they stay dark
+            ww = (slice(w[0].start // 2, w[0].stop // 2), slice(w[1].start // 2, w[1].stop // 2))
+            i, n = t.runs["train"]["start"], t.runs["train"]["n"]
+            q = dark[w].reshape(dark[w].shape[0] // 2, 2, dark[w].shape[1] // 2, 2).mean((1, 3)) > SHADE
+            q &= (t.lab[ww] >= i) & (t.lab[ww] < i + n)
+            t.lab[ww][q] = 0
+            t.rgb[w][E.scale_mask(q, 2, 2)] = (0.012, 0.010, 0.016)
+            bed = up_low & (Xw > at_y(UL, Yw)) & (Xw < at_y(SR, Yw)) & (Yw < 374)                 # between the wires it is dimmer: the timbers come first
+            c = E.T(third().c)
+            t.paint(w, BED[0] * bed * (np.hypot(Xw - c[0], Yw - c[1]) < third().tip + 1), (0.005, 0.005, 0.012))
+            yy, xx = np.mgrid[ww]
+            q = bed[::2, ::2] & (t.lab[ww] >= i) & (t.lab[ww] < i + n) & ([xx < 0, (xx + yy) % 2 == 0, xx >= 0][BED[1]])
+            t.lab[ww][q] = 0
+            t.rgb[w][E.scale_mask(q, 2, 2)] = (0.012, 0.010, 0.016)
 
         def stroke(sl, d, ramp, top, m, bev=1.0, lo_=0.05, hide=True):
             t.paint(sl, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
@@ -401,17 +469,9 @@ def horn(t, w, g, X, Y, over, ou, od):
 
 def build(name, keep=None):
     """The whole table with one option in it. -> (canvas, plate, the fits)."""
-    import contextlib
-    import io
-    r, m = S.rail, S.siding_mouth
-    if name != "original":
-        S.rail, S.siding_mouth = paint(name), lambda t: None
-    try:
-        with contextlib.redirect_stdout(io.StringIO()), Frozen(keep) as fz:
-            t, _ = S.build()
-            idx = t.index()
-    finally:
-        S.rail, S.siding_mouth = r, m
+    with fitted(name), contextlib.redirect_stdout(io.StringIO()), Frozen(keep) as fz:
+        t, _ = S.build()
+        idx = t.index()
     return t, idx, fz.new
 
 
@@ -483,15 +543,9 @@ def chevrons():
 
 def small(name, card):
     """-> (plate, cover) of one small card with the option in it."""
-    r, m, q = EC.rail, EC.siding_mouth, EC.rail_studs
     over = {}
-    if name != "original":
-        floor, rail = strokes(name)
-        EC.rail, EC.siding_mouth = rail, lambda: floor + chevrons()
-    try:
+    with fitted(name):
         a = EC.ground(card, over=over)
-    finally:
-        EC.rail, EC.siding_mouth, EC.rail_studs = r, m, q
     return a, over["over"]
 
 
@@ -499,7 +553,8 @@ def small(name, card):
 TABLE = os.path.join(HERE, "..", "..", "clockwork", "tower", "out", "escapement.json")
 BALL = os.path.join(HERE, "..", "ball", "out", "esc-ball-earthshine.json")
 CROP = (188, 432)                                          # the lines the page and the pictures have
-PATCH = (156, 230, 236, 340)                               # and what differs, with room round it
+PATCH = (148, 230, 236, 340)                               # and what differs, with room round it
+FIRST = ("original", "timbers", "wheel")                   # what the owner is asked about; the rest are behind a button
 
 
 def b64(a):
@@ -562,20 +617,20 @@ def tube(rgb, z):
     return Image.fromarray(rgb).resize((rgb.shape[1] * z, int(round(rgb.shape[0] * z * 1.2))), Image.NEAREST)
 
 
-def table_sheet(tb, got):
+def table_sheet(tb, got, names, path):
     """Every option a row; idle, points right, Mountain King, a ball on each road, one under: whole screens."""
     from PIL import Image, ImageDraw
     cols = [("points left", dict()), ("points right", dict(way=1)), ("Mountain King", dict(look="king")), ("from the ramp", dict(balls=((188.3, 312, True, 20),))),
-            ("from the siding", dict(balls=((199.5, 299, True, 71),), way=1)), ("under it, on the floor", dict(balls=((184, 286, False, 40),)))]
+            ("from the siding", dict(balls=((199.5, 299, True, 71),), way=1)), ("under it, on the floor", dict(balls=((203, 279, False, 40), (173, 296, False, 12))))]
     w, h = 640, 480
-    o = Image.new("RGB", (len(cols) * (w + 8) + 8, len(NAMES) * (h + 34) + 8), (24, 26, 32))
+    o = Image.new("RGB", (len(cols) * (w + 8) + 8, len(names) * (h + 34) + 8), (24, 26, 32))
     d = ImageDraw.Draw(o)
-    for i, (n, title, _) in enumerate(SID):
+    for i, (n, title, _) in enumerate(q for q in SID if q[0] in names):
         for k, (what, kw) in enumerate(cols):
             x, y = 8 + k * (w + 8), 28 + i * (h + 34)
             o.paste(tube(tb.screen(got[n][0], got[n][1], 212, **kw), 2), (x, y))
             d.text((x + 2, y - 18), "%s: %s" % (title, what), fill=(240, 226, 190), font_size=15)
-    o.quantize(256, dither=0).save(os.path.join(OUT, "options.png"), optimize=True)
+    o.quantize(256, dither=0).save(os.path.join(OUT, path), optimize=True)
 
 
 def crops(tb, got, cards):
@@ -597,20 +652,44 @@ def crops(tb, got, cards):
         o.quantize(256, dither=0).save(os.path.join(OUT, f), optimize=True)
 
 
+def wheel_sheet(tb, got, cards, tried):
+    """The wheel's four places in every look; the other sizes; and what it does to the two small cards."""
+    from PIL import Image, ImageDraw
+    z, b = 4, (136, 236, 232, 326)
+    w, h = (b[2] - b[0]) * z, int((b[3] - b[1]) * z * 1.2)
+    train = next(q for q in tb.d["runs"] if q["name"] == "train")
+    cells = []
+    for q in tb.d["scenes"]:
+        ms = q["runs"].get("train", train)["ms"]
+        cells.append([("%s, place %d" % (q["label"], k + 1), tube(tb.screen(*got["wheel"], 200, look=q["id"], sec=(k + 0.1) * ms / 1000)[b[1] - 200:b[3] - 200, b[0]:b[2]], z)) for k in range(4)])
+    cut = lambda c, a: EC.look(EC.CARDS[c], a[int(b[1] * EC.CARDS[c].sy):int(b[3] * EC.CARDS[c].sy), b[0] * EC.CARDS[c].sx:b[2] * EC.CARDS[c].sx], z)                  # noqa: E731
+    cells.append([("no wheel", tube(tb.screen(*got["timbers"], 200)[b[1] - 200:b[3] - 200, b[0]:b[2]], z))] + [
+        (t, tube(tb.screen(*tried[k], 200)[b[1] - 200:b[3] - 200, b[0]:b[2]], z)) for t, k in (("16 teeth", 16), ("20 teeth: this one", 20), ("24 teeth", 24))])
+    cells.append([(t, cut(c, a)) for t, c, a in (("CGA without: this one", "cga", cards["wheel", "cga"][0][0]), ("CGA with it", "cga", tried["cga"]),
+                                                    ("Hercules without: this one", "herc", cards["wheel", "herc"][0][0]), ("Hercules with it", "herc", tried["herc"]))])
+    o = Image.new("RGB", (4 * (w + 8) + 8, len(cells) * (h + 26) + 8), (24, 26, 32))
+    d = ImageDraw.Draw(o)
+    for i, row in enumerate(cells):
+        for k, (t, im) in enumerate(row):
+            o.paste(im.resize((w, h), Image.NEAREST), (8 + k * (w + 8), 24 + i * (h + 26)))
+            d.text((10 + k * (w + 8), 5 + i * (h + 26)), t, fill=(240, 226, 190), font_size=15)
+    o.quantize(256, dither=0).save(os.path.join(OUT, "wheel.png"), optimize=True)
+
+
 def page(tb, got, cards, costs):
     x0, y0, x1, y1 = PATCH
     c0, c1 = CROP
     h0, h1 = int(c0 * EC.HY), int(c1 * EC.HY)
     p0, p1 = int(y0 * EC.HY), int(y1 * EC.HY)
     bits = lambda a: b64(np.packbits(np.asarray(a).astype(bool)))                                               # noqa: E731
-    opts = [dict(id=n, title=t, text=x, cost=costs[n], idx=b64(got[n][0][y0:y1, x0:x1]), over=bits(got[n][1][y0:y1, x0:x1]),
+    opts = [dict(id=n, title=t, text=x, first=n in FIRST, cost=costs[n], idx=b64(got[n][0][y0:y1, x0:x1]), over=bits(got[n][1][y0:y1, x0:x1]),
                  cga=[b64(cards[n, "cga"][0][k][y0:y1, x0:x1]) for k in (0, 1)], cover=bits(cards[n, "cga"][1][y0:y1, x0:x1]),
                  herc=[bits(cards[n, "herc"][0][k][p0:p1, x0 * 2:x1 * 2]) for k in (0, 1)], hover=bits(cards[n, "herc"][1][p0:p1, x0 * 2:x1 * 2])) for n, t, x in SID]
     looks = []
     for q in tb.d["scenes"]:
         runs = [dict(at=n["start"], n=n["n"], ms=(q["runs"].get(n["name"], n))["ms"], k=len(n["frames"]), f=b64(np.stack([tb.raw(f) for f in q["runs"].get(n["name"], n)["frames"]])),
                      **(dict(way=1) if n["name"] == "points" else {})) for n in tb.d["runs"] if n["zone"] in (None, "top") and (tb.d["kinds"][n["name"]] == "cycle" or n["name"] == "points")]
-        looks.append(dict(label=q["label"], pal=b64(tb.pal(q["id"], 0)), runs=runs))
+        looks.append(dict(id=q["id"], label=q["label"], pal=b64(tb.pal(q["id"], 0)), runs=runs))
     B_ = tb.ball
     road = {k: [[round(a, 2), round(b / A, 2)] for a, b in EC.RL[k]] for k in ("up", "siding", "left", "right")}
     data = dict(crop=CROP, patch=PATCH, hy=EC.HY, hrow=[h0, h1], hpatch=[p0, p1], idx=b64(got["original"][0][c0:c1]), over=bits(got["original"][1][c0:c1]),
@@ -636,6 +715,18 @@ def _card(a):
     return a, ((p, q), cov)
 
 
+def _tried(v):
+    """The wheel at another size, or drawn on a small card: to look at, not to choose from."""
+    global WHEEL, SMALL
+    k, keep = v
+    if isinstance(k, str):
+        SMALL = True
+        return k, small("wheel", EC.CARDS[k])[0]
+    WHEEL = (k, WHEEL[1] if k != 24 else 184.0)
+    _, i, o, _ = _vga(("wheel", keep))
+    return k, (i, o)
+
+
 def lz4(a):
     sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "..", "tools"))
     import os88lz
@@ -654,23 +745,30 @@ def main():
         for n, i, o, _ in pool.map(_vga, [(n, keep) for n in NAMES[1:]]):
             got[n] = (i, o)
         cards = dict(cs)
+        tried = dict(pool.map(_tried, [(k, None if isinstance(k, str) else keep) for k in (16, 24, "cga", "herc")]))
+        tried[20] = got["wheel"]
     z = lambda a: len(zlib.compress(np.ascontiguousarray(a, np.uint8).tobytes(), 9))                             # noqa: E731
     if os.environ.get("RAIL_KEEP"):                         # (for whoever is working on the sheets and the page)
         import pickle
         with open(os.environ["RAIL_KEEP"], "wb") as f:
-            pickle.dump((got, cards), f)
+            pickle.dump((got, cards, tried), f)
     base, costs = None, {}
-    bx = (slice(236, 340), slice(150, 236))
-    print("%-9s %8s %8s %8s %8s %8s %8s %8s" % ("", "changed", "zlib-9", "LZ4", "cover", "in box", "CGA LZ4", "Herc LZ4"))
+    bx = (slice(236, 340), slice(148, 236))
+    print("%-9s %8s %8s %8s %8s %8s %8s %8s %8s" % ("", "changed", "zlib-9", "LZ4", "cover", "in box", "CGA LZ4", "Herc LZ4", "train"))
     for n in NAMES:
         i, o = got[n]
         d = i != idx
-        assert not d.any() or (np.argwhere(d).min(0) >= (BOX[1], BOX[0])).all() and (np.argwhere(d).max(0) < (BOX[3] + 1, BOX[2])).all(), (n, np.argwhere(d).min(0), np.argwhere(d).max(0))
+        assert not d.any() or (np.argwhere(d).min(0) >= (BOX[1], 150 if n == "wheel" else BOX[0])).all() and (np.argwhere(d).max(0) < (BOX[3] + 1, BOX[2])).all(), (n, np.argwhere(d).min(0), np.argwhere(d).max(0))
         v = [int(d.sum()), z(i), lz4(i), int(o.sum()), int(o[bx].sum()), EC.lz4(EC.CGA, cards[n, "cga"][0][0]), EC.lz4(EC.HERC, cards[n, "herc"][0][0])]
         base = base or v
         costs[n] = dict(vga=v[2] - base[2], cga=v[5] - base[5], herc=v[6] - base[6], cover=v[4] - base[4])
+        at = next(q for q in tb.d["runs"] if q["name"] == "train")
+        v.append(int(((i >= at["start"]) & (i < at["start"] + at["n"])).sum()))
+        costs[n]["train"] = v[7] - base[7]
         print("%-9s" % n, " ".join("%8d" % q for q in v), "  against the original:", costs[n])
-    table_sheet(tb, got)
+    table_sheet(tb, got, FIRST, "options.png")
+    table_sheet(tb, got, [n for n in NAMES if n not in FIRST], "options-others.png")
+    wheel_sheet(tb, got, cards, tried)
     crops(tb, got, cards)
     page(tb, got, cards, costs)
 
@@ -679,14 +777,9 @@ def write(name, out):
     """escapement.json and .png as the table's own painter writes them, with the option in."""
     os.makedirs(out, exist_ok=True)
     keep = _vga(("original", None))[3]
-    r, m = S.rail, S.siding_mouth
-    S.rail, S.siding_mouth = paint(name), lambda t: None
-    try:
-        with Frozen(keep):
-            t, _ = S.build()
+    with fitted(name), Frozen(keep):
+        t, _ = S.build()
         t.save(out)
-    finally:
-        S.rail, S.siding_mouth = r, m
 
 
 if __name__ == "__main__":
