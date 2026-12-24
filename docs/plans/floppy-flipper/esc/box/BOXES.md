@@ -1,60 +1,48 @@
 # ESCAPEMENT's music box: THE CABINET
 
-**The owner chose C** (2026-12-24): "Cabinet is best, because the ball can "go into" the music box". This is C
-finished. **Open `choose.html`**: today's box, the C they saw and the finished one come first. Nothing outside this
-folder has changed, and none of it is in the engine or has been played yet.
+**It is in the table** (2026-12-24), with the mice's clock-case pillar (`../mice/`) and the rail's long timbers (`../rail/`):
+in `../../clockwork/tower/escapement.py`, `../ecards.py` and `../eprops.py`, and on the page. This folder is the record of
+how it was chosen; its `boxes.py`, `boxcards.py`, `cabinet.py` and `cabcards.py` lay their options over the painters as they
+were at commit `b9be671ec`, and want that commit to run again. `sheet.py` and `merged.py` read what is there now, and
+`sheet.py` also needs `out/plates/`, which is not in git.
 
-![today, C as it was, C finished](out/crops.png)
-![the CGA and the Hercules](out/cabinet-cards.png)
+**Open `choose.html`**: the box as it was, finished as the owner first saw it, and now. The rest are behind "The others".
 
-## What was done
+![as it was, as first finished, now; open above, shut below](out/crops.png)
+![the whole table before and after, a screen at a time](out/table-vga.png)
+![the CGA](out/table-cga.png)
+![the Hercules](out/table-herc.png)
 
-- **The arrows** turn. The last one points up and to the left, at the hole under the rail; the one before it leans that
-  way. Same five, same colours and rhythm.
-- **The wire** was `spinner()`'s, and the dark square was a mistake: it is painted with a cover, and the second
-  `clear_under()` in `build()` then wipes the `train` colours off whatever is covered. It is now a small brass **paddle
-  wheel** on the drum's own arbor, which leaves the cabinet at that very line: a boss on its side, a bearing by the rail.
-- **It turns with the drum**, in `barrel`'s five colours, so it cost none.
-- **The drive** at the right is a threaded steel rod into a copper gland. The gold runs in its thread.
-- **The lamps** are the old size again, radius 7.2: 90, 89 and 95 lit pixels, where today's have 92, 89 and 104.
-- **A mouth**, as wide as a ball, in the lid's edge under the trapdoor. Without it a ball let go at (84, 223) simply
-  vanished over a closed lid. The sun has moved left to make room for it, whole, and the stars are both on the right.
-- The silk shows less red than today's: 285 pixels against 368. The mouth took it.
+## What the owner asked for, and what was done
 
-## To merge it
+1. "Cabinet is best, because the ball can "go into" the music box": C, finished. The lamps are in its front, the drive goes in
+   by a copper gland, and the lid has a mouth under the rail's trapdoor.
+2. "Can we angle the outside spinner?" It is on the drum's arbor and at the drum's slope, drawn by hand (`paddle()`): at this
+   size a formula's slope is a ragged stair.
+3. "The entry way hole can mostly lose/alter its top lip when its open": it is a hole, dark to its far edge, with a thin lit
+   lip on the near side only. **It opens and shuts with the trapdoor**, at no cost: `trapbox`'s three colours are a brass that
+   goes black, a seam that becomes the dim inside, and a light edge, which is just what it wants. Shut, it is a brass flap.
+4. "Those can move over and sit a bit under the railing": the point of each arrow is between the wires and one arm is out in
+   the alley, each between two sleepers. Tried and left: whole between the wires (they look like the rail's own), and only
+   just touching it (they do not look under it).
 
-Move from `cabinet.py` into `../../clockwork/tower/escapement.py`:
+On the Hercules the arrows are the weakest part: five of them and the sleepers are all white lines.
 
-| there | becomes | note |
+## For the engine
+
+`../CARDS.md` has the boxes. No name, order or place of a run or a prop changed; common 96, top 64, low 64.
+
+| what | now | before |
 |---|---|---|
-| `musicbox` | `musicbox`, with `drive_in` | `drive_in` is new, and called by it |
-| `spinner` | `spinner` | |
-| `run_arrows` | `run_arrows` | |
-| `song_lamps` | `song_lamps` | which is `boxes.lamps` with the new places |
-| `barrel` | `barrel`, with `paddles` and `drive_turns` | which is `boxes.works`, and the two new ones |
-| `walls` | the same, less the box's four walls | the cabinet's edge is drawn by `musicbox`; the four in `layouts.json` stay for the ball |
+| `mouse0` to `mouse2`, VGA | 5 frames: away, look, sniff, leap, **stir** | 4, the same first four |
+| `barrel`, VGA | **also for 0.75 s on `EV SPIN`** when no song plays: one whole turn. The spinner's blades are its colours | a song, or the box holds the ball |
+| `trapbox`, all cards | the mouth too, the same poses. Cards: box 72, 217, 24 x 46 | 24 x 13 |
+| `spin`, cards | box 32, 278, 12 x 17 | 24, 278, 16 x 14 |
+| `barrel`, cards | box 52, 261, 60 x 31 | 48, 263, 72 x 40 |
+| `song0` to `song2`, cards | 56, 294, 20 x 15; 76, 287, 24 x 15; 100, 280, 24 x 15 | 60, 309; 84, 302; 108, 295, each 24 x 17 |
+| the songs' lamps, VGA | (65, 301.5), (88, 294.5), (111, 287.5) | (72, 317.5), (96, 310.5), (119.5, 303.5) |
 
-They use these from `boxes.py`: `at Sheet cast _world silk drum comb works lamps BODY SHADE NIGHT`. The order in `build()` does not change.
-
-Move from `cabcards.py` into `../ecards.py`: `musicbox barrel song spin lane_arrows shafts SONGAT`. Four of them lean on
-`sun star works` in `boxcards.py`. In `layers()` the three `song` lines go **after** `barrel`, because the lamps are now on the box.
-
-**`../eprops.py` needs no change.** Its own check, run over these painters: 56 sprites as before, no two boxes meet, 582 bytes
-fewer on the CGA and 656 fewer on the Hercules. It must be run again, since the boxes of `barrel`, `spin` and the `song`s have moved.
-
-**The lamps' new places**: VGA (65, 301.5), (88, 294.5), (111, 287.5); CGA and Hercules (65.5, 301.5), (88.5, 294.5), (111.5, 287.5).
-
-**Two things for the engine**, both optional and both shown in `choose.html`:
-
-1. On the VGA run `barrel` for about 0.75 s on `EV SPIN`, as well as while a song plays. Without it the wheel stands still
-   when a ball goes by, and only the score answers, as today. The small cards already have their three poses on that event.
-2. Let the ball be seen falling from the trapdoor into the mouth, (84, 223) to (82, 262), nothing of it drawn below the near lip.
-   Today it is hidden the moment it is let go.
-
-**Cost**: common 96, top 64, low 64, as today. The plate is +50 bytes packed, by the estimate below; the CGA's is -93 and the Hercules's -153.
-
-**Beside the others' work**: this part changes x 0 to 149, lines 240 to 330. `../rail/` changes x 160 to 230. `../mice/` changes x 143 to 183, lines 150 to
-245. No function is replaced by two of us. The three have not been built together: the owner had not chosen among the other two.
+A suggestion, not done: let the ball be seen falling from the trapdoor at (84, 223) into the mouth at (82, 262). `choose.html` shows it.
 
 # The first round: five options
 

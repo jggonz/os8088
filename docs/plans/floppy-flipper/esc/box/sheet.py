@@ -15,33 +15,39 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "..", "tools"))
-KEYS = "ocfabde"                                                          # the three to compare, then the others
-NAMES = dict(o="As it is", a="A  Seated", b="B  Sunk", c="C  as you saw it", f="C  finished", d="D  Movement", e="E  Station")
+KEYS = "osfcabde"                                                         # the three to compare, then the others
+MERGED = os.path.join(HERE, "..", "..", "clockwork", "tower", "out", "escapement.json")   # f: the table itself, with the pillar and the long timbers in it too
+NAMES = dict(o="As it was", a="A  Seated", b="B  Sunk", c="C  first draft", s="Finished, as you saw it", f="Finished, now", d="D  Movement", e="E  Station")
 OUT = os.path.join(HERE, "out")
 b64 = lambda q: np.frombuffer(base64.b64decode(q), np.uint8)  # noqa: E731
 enc = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()  # noqa: E731
 
 
-def load(k):
-    d = json.load(open(os.path.join(OUT, "plates", k, "escapement.json")))
+def unpack(d):
     d["ix"] = np.frombuffer(zlib.decompress(base64.b64decode(d["idx"])), np.uint8).reshape(640, 320)
     d["ov"] = np.unpackbits(b64(d["over"]))[:204800].reshape(640, 320)
     return d
+
+
+def load(k):
+    d = json.load(open(MERGED if k == "f" else os.path.join(OUT, "plates", k, "escapement.json")))
+    return unpack(d)
 
 
 # what a state group shows, idle and with a song playing; everything else that has poses shows its first
 POSE = dict(owl=4, points=0, trapbox=1, trapclaw=0, arms=0, rods=0, latch=0, well=0, hand=7, mouse0=1, mouse1=1, mouse2=1)
 
 
-def palette(d, scene="work", song=None, sec=0.6):
-    """The 256 colours with the camera over the box: common and the foot's. song: None, or which of the three plays."""
+def palette(d, scene="work", song=None, sec=0.6, end="low"):
+    """The 256 colours with the camera over the box: common and the foot's (or the other end's). song: None, or which of the three plays."""
     pal = b64(d["pal"]).reshape(256, 3).copy()
     sc = next(s for s in d["scenes"] if s["id"] == scene)
     if sc["art"]:
         pal[:64] = b64(sc["art"]).reshape(-1, 3)
-    pal[48:64] = b64(sc["art_low"] or d["low_art"]).reshape(-1, 3)
+    if end == "low":
+        pal[48:64] = b64(sc["art_low"] or d["low_art"]).reshape(-1, 3)
     for r in d["runs"]:
-        if r["zone"] == "top":
+        if r["zone"] not in (None, end):
             continue
         p = sc["runs"].get(r["name"], r)
         if "on" in r:
@@ -51,7 +57,7 @@ def palette(d, scene="work", song=None, sec=0.6):
             continue
         n = len(p["frames"])
         k = POSE.get(r["name"], 0) if d["kinds"][r["name"]] == "state" else int(sec * 1000 / p["ms"]) % n
-        if r["name"] == "trapbox" and song is not None:
+        if r["name"] == "trapbox" and song is not None:                    # (and the mouth with it)
             k = 0
         if r["name"] == "barrel" and song is None:
             k = 0
@@ -79,7 +85,7 @@ STATES = (("idle, the owl asking for it", dict()), ("a song playing", dict(song=
 
 def sheets(D):
     w, h, pad = 640, 480, 10
-    keys = "ocf"
+    keys = "osf"
     o = Image.new("RGB", (4 * (w + pad) + 110, len(keys) * (h + pad) + 26), (44, 46, 54))
     g = ImageDraw.Draw(o)
     for c, (n, _) in enumerate(STATES):
@@ -95,7 +101,7 @@ def sheets(D):
     g = ImageDraw.Draw(o)
     for n, (k, q) in enumerate([(k, q) for q in (dict(), dict(song=0, sec=0.75)) for k in keys]):
         x, y = n % 3 * (cw + pad), n // 3 * (ch + 30)
-        g.text((x + 6, y + 9), NAMES[k] + (", a song playing" if q else ", idle"), fill=(236, 236, 236))
+        g.text((x + 6, y + 9), NAMES[k] + (", a song playing: trapdoor and mouth shut" if q else ", idle: open"), fill=(236, 236, 236))
         o.paste(shot(D[k], box, 5, **q), (x, y + 26))
     o.save(os.path.join(OUT, "crops.png"), optimize=True)
 
@@ -106,8 +112,9 @@ PATCH = (0, 224, 168, 332)
 BLURB = dict(o="The table today: an even bright brass line round a red picture.",
              a="The modest one. The same box in dark old bronze, seated: an iron sole let into the slate and bolted, the three lamps in the same casting, a copper gland where the shaft goes in.",
              b="It is under the floor. The slate is cut and kerbed with iron; down in the pit the lid leans back, the drum stands on two pedestals, and the tower's own wheels go round beneath.",
+             s="The finished cabinet, as you saw it: the spinner level with the floor, the mouth ringed with brass, the arrows out in the alley.",
              c="An oak cabinet with a front you can see. The three song lamps have moved into it as its stops, and two iron straps hold it to the floor.",
-             f="The cabinet, finished. The rail's trapdoor has a mouth under it, in the lid's edge. The old dead square in the alley is a paddle wheel on the drum's own shaft. The way-in arrows turn into the hole. A threaded rod drives the box from the right, and the lamps are as big as they were.",
+             f="Now. The spinner leans as the drum does. The mouth is a hole into the box: no upper lip, and it opens and shuts with the trapdoor over it. The arrows run under the rail. The mice's pillar and the rail's long timbers are in this one too.",
              d="No cabinet. The drum and comb are an organ of the tower on a cast iron bed, with a much fatter drum, straight on the drive. Of the lid only a ruby sun is left, rising behind the drum.",
              e="The rail's own. A little ladder comes down to it from the trapdoor, a strut ties it to the track, and a belt off the line shaft turns the drum.")
 
@@ -152,7 +159,7 @@ def touching(D):
         nx, ny = (q[1] - p[1]) / l, -(q[0] - p[0]) / l
         at.append(((p[0] * .45 + q[0] * .55) + 8 * nx, ((p[1] * .45 + q[1] * .55) + 8 * ny) / 1.2))
     o = Image.new("RGB", (3 * 710, 706), (44, 46, 54))
-    for n, k in enumerate("ocf"):
+    for n, k in enumerate("osf"):
         d = D[k]
         a = palette(d)[flippers(d, d["ix"])]
         for x, y in at:
@@ -170,19 +177,20 @@ def page(D):
     fr = lambda p: dict(ms=p["ms"], f=p["frames"])                                          # noqa: E731
     scenes = {s["id"]: dict(label=s["label"], art=s["art"], low=s["art_low"] or o["low_art"],
                             runs={r["name"]: fr(s["runs"][r["name"]]) for r in runs if r["name"] in s["runs"]}) for s in o["scenes"]}
-    x0, y0, x1, y1 = PATCH
     opts = []
     for k in KEYS:
         d = D[k]
-        diff = np.argwhere(d["ix"] != o["ix"])
+        x0, y0, x1, y1 = pt = (0, Y0, 320, Y1) if k == "f" else PATCH
+        own = ("barrel", "mouse0", "mouse1", "mouse2") if k == "f" else ("barrel",)
+        diff = np.argwhere(d["ix"][Y0:Y1] != o["ix"][Y0:Y1]) + (Y0, 0)
         assert not len(diff) or (diff.min(0) >= (y0, x0)).all() and (diff.max(0) < (y1, x1)).all(), k
         rn = {r["name"]: r for r in d["runs"]}
         for r in runs:                                                    # nothing but the barrel's own colours may differ
-            assert r["name"] == "barrel" or (rn[r["name"]]["start"], rn[r["name"]]["frames"]) == (r["start"], r["frames"]), (k, r["name"])
-        br = {s["id"]: fr(s["runs"].get("barrel", rn["barrel"])) for s in d["scenes"]}
-        opts.append(dict(k=k, name=NAMES[k].replace("  ", " "), more=k in "abde", text=BLURB[k], px=enc(d["ix"][y0:y1, x0:x1]), ov=enc(np.packbits(d["ov"][y0:y1, x0:x1])), barrel=br))
+            assert r["name"] in own or (rn[r["name"]]["start"], rn[r["name"]]["frames"]) == (r["start"], r["frames"]), (k, r["name"])
+        br = {n: {s["id"]: fr(s["runs"].get(n, rn[n])) for s in d["scenes"]} for n in own}
+        opts.append(dict(k=k, name=NAMES[k].replace("  ", " "), more=k in "cabde", text=BLURB[k], px=enc(d["ix"][y0:y1, x0:x1]), ov=enc(np.packbits(d["ov"][y0:y1, x0:x1])), own=br, patch=pt))
     flips = [q["poses"][0] for q in o["flippers"] if q["key"] in ("top", "claw")]
-    doc = dict(y0=Y0, y1=Y1, base=enc(o["ix"][Y0:Y1]), over=enc(np.packbits(o["ov"][Y0:Y1])), pal=o["pal"], patch=PATCH, opts=opts, scenes=scenes, flips=flips, pose=POSE, ball=ball(), paths=paths(),
+    doc = dict(y0=Y0, y1=Y1, base=enc(o["ix"][Y0:Y1]), over=enc(np.packbits(o["ov"][Y0:Y1])), pal=o["pal"], opts=opts, scenes=scenes, flips=flips, pose=POSE, ball=ball(), paths=paths(),
                runs=[dict(name=r["name"], start=r["start"], n=r["n"], kind=o["kinds"][r["name"]], on=r.get("on"), off=r.get("off"), **fr(r)) for r in runs])
     src = open(os.path.join(HERE, "choose.src.html")).read()
     assert src.count("/*DATA*/null") == 1
@@ -198,7 +206,7 @@ def costs(D):
         d = D[k]
         ix = d["ix"]
         z, lz = len(zlib.compress(ix.tobytes(), 9)), sum(len(os88lz.compress(ix[a:a + 160].tobytes(), os88lz.LZ4)) for a in range(0, 640, 160))
-        js = os.path.getsize(os.path.join(OUT, "plates", k, "escapement.json"))
+        js = os.path.getsize(MERGED if k == "f" else os.path.join(OUT, "plates", k, "escapement.json"))
         n = {q: sum(r["n"] for r in d["runs"] if (r["zone"] or "common") == q) for q in ("common", "top", "low")}
         ref = ref or (z, lz, js, ix)
         mv = int(((ix != ref[3])).sum())

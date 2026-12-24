@@ -5,7 +5,7 @@
 
 A PLANNING file. 320 x 640, painted from layouts.json. Warm brass and lamplight on a blue-black iron
 tower. From the top: the clock, a drum the ball runs round, with the city in its glass; the pendulum;
-the music box and the owl, with the rail's points between them; and the gear floor over the drain.
+the music box, an oak cabinet, and the owl, with the rail's points between them; and the gear floor over the drain.
 
 What is done here beside the kit:
   * depths(): every place where the iron floor is cut away is ONE picture of wheels, drawn in all its
@@ -895,110 +895,243 @@ def pend_top(t):
 
 
 # ==================================================================== the music box ==
-BOX = [(42, 266), (114, 246), (124, 292), (52, 314)]
+BOX = [(42, 266), (114, 246), (124, 292), (52, 314)]                    # what the ball meets (layouts.json's walls, 2 thick)
+LA, LB = 76.3, 57.3                                                     # its sides, true units
+TALL = 21.0                                                             # how tall its front stands, true units
+STRAPS = (0.34, 0.66)                                                   # where along the front
+MOUTH, SUN = 42.5, 18.5                                                 # along the lid: the mouth, under the rail's trapdoor, and the sun
+SONGS = ((65.0, 301.5), (88.0, 294.5), (111.0, 287.5))                  # the songs' lamps, in its front
+PADDLE = (33, 286)                                                      # the spinner on the drum's arbor: its left cheek, and the line of its middle
+SCREW = ((146.0, 279.4), (123.2, 275.7))                                # the last of the line shaft, down to the gland
+DRUM = (13.0, 62.0, 22.0, 5.4, 2.6)                                     # along the box from, to; down it; radius; from one ring of pins to the next
+COMB = (DRUM[0] + 1.6, DRUM[1] - 1.4, 28.4)                             # from, to; down the box to the tips of its teeth
+SUNG = np.random.default_rng(29).random(64) < 0.66                      # which rings have a pin on this side
+FIRST = np.random.default_rng(12).integers(0, 5, 64)                    # and how far round each one's is
+DARK = (0.004, 0.004, 0.010)
 
 
 def boxframe(sl, grid="m"):
-    """The box's own coordinates: a (0..1) along it, b (0..1) from the lid's edge down its front."""
+    """The box's own coordinates, true units: u along it, w from the lid's edge down its front."""
     X, Y = (E.XM[sl], E.YM[sl]) if grid == "m" else (E.XW[sl], E.YW[sl])
     o = T(BOX[0])
     e1, e2 = (72.0, -25.2), (10.0, 56.4)
     det = e1[0] * e2[1] - e1[1] * e2[0]
     x, y = X - o[0], Y - o[1]
-    return (x * e2[1] - y * e2[0]) / det, (e1[0] * y - e1[1] * x) / det
-
-
-LA, LB = 76.3, 57.3                                                     # its sides, true units
+    return (x * e2[1] - y * e2[0]) / det * LA, (e1[0] * y - e1[1] * x) / det * LB
 
 
 def musicbox(t):
-    sl = E.bwin(BOX, 14)
+    """An oak cabinet, seen a little from above. The lid's lining is ruby silk, with a mouth in its edge under the rail's
+    trapdoor: the ball goes in there. Then the drum and its comb; and a front, with the songs' lamps for its stops and two
+    iron straps down to the floor. The drum's arbor comes out at the left (spinner()), the drive goes in at the right."""
+    sl = E.bwin(BOX, 24)
     X, Y = E.XM[sl], E.YM[sl]
-    a, b = boxframe(sl)
-    u, w = a * LA, b * LB
-    d = E.sd_poly(X, Y, lines(BOX))
-    t.paint(sl, 0.8 * np.clip(1 - slide(d, 9, 13) / 9, 0, 1), (0, 0, 0.02))
-    t.paint(sl, E.aa(d), oak(t, X, Y, u, w, 0.62, sl), cover=True)
+    u, w = boxframe(sl)
+    d = E.sd_poly(X, Y, lines(BOX)) - 2.0
     on = d < 0
 
     def put(m, c, k=1.0):
-        t.paint(sl, (m & on) * k, c, cover=True)
-    # the lid, thrown back: ruby silk inside an oak frame, a brass sun on it
-    lid = E.sd_box(u, w, 4.5, 4.0, LA - 4.5, 17.5)
-    put(w < 21, oak(t, X, Y, u, w, 0.78 - 0.02 * w, sl))
-    put(lid < 0.7, rc("oak", 0.05))
-    fold = 0.42 + 0.26 * np.sin(u * 0.95 + 0.5 * np.sin(w * 0.5)) + 0.012 * (w - 9)
-    put(lid < 0, rc("ruby", np.clip(fold, 0, 1)))
-    ox, oy = u - LA / 2, w - 17.0
-    q, th = np.hypot(ox, oy), np.arctan2(oy, ox)
-    ray = (np.abs(np.mod(th * 22 / TAU, 1) - 0.5) < np.interp(q, [6, 15], [0.42, 0.10])) & (q < 12.5 + 3 * (np.mod(np.floor(th * 22 / TAU), 2) == 0)) & (q > 6)
-    put(ray & (lid < 0), rc("brass", 0.84))
-    put((q < 5.4) & (lid < 0), rc("brass", np.clip(0.95 - 0.05 * (ox + oy), 0, 1)))
-    for sx in (13, LA - 13):                                             # and two stars
-        s_ = np.hypot(u - sx, w - 9.0)
-        st = s_ < 2.0 + 2.4 * np.abs(np.cos(2.5 * np.arctan2(w - 9.0, u - sx))) ** 3
-        put(st & (lid < 0), rc("brass", 0.88))
-    put(np.abs(w - 20.2) < 0.9, rc("brass", 0.7))                        # hinge
-    put(np.abs(w - 21.7) < 0.8, (0.01, 0.005, 0.01))
-    # the well: a brass bedplate, the barrel, the comb
-    well = E.sd_box(u, w, 4.0, 23.0, LA - 4.0, 43.5)
-    put(well < 0.8, (0.01, 0.005, 0.01))
-    put(well < 0, rc("brass", np.clip(0.26 + 0.10 * np.sin(u * 2.2) * np.sin(w * 1.9) - 0.018 * (30 - w), 0, 1)))
-    r, bc = 6.6, 31.0                                                    # the barrel, lying along u
-    barrel = E.sd_box(u, w, 13.0, bc - r, 62.0, bc + r)
-    put((barrel < 3.5) & (w > bc) & (u < 65), (0.01, 0.005, 0.01), 0.7)
+        t.paint(sl, (m.astype(np.float32) if m.dtype == bool else m) * on * k, c, cover=True)
+
+    def box(u0, w0, u1, w1, r=0.0):
+        return E.sd_box(u, w, u0 + r, w0 + r, u1 - r, w1 - r) - r
+    foot = lambda f: (52 + 72 * f, 314 - 22 * f)                          # noqa: E731  a place along the front's foot
+    # ---- on the floor: the straps' feet, flush, and its shadow
+    for f in STRAPS:
+        x0, y0 = T(foot(f))
+        tab = E.sd_box(X, Y, x0 - 3.6, y0 - 2, x0 + 3.6, y0 + 10.0) - 0.8
+        t.paint(sl, 0.7 * np.clip(1 - slide(tab, 3, 4) / 3, 0, 1) * (d > 0), DARK)
+        t.paint(sl, E.aa(tab - 0.9) * (d > 0), DARK)
+        t.paint(sl, E.aa(tab) * (d > 0), C.shade(tab, 1.1, "iron", 0.74))
+    t.paint(sl, 0.80 * np.clip(1 - slide(d, 13, 14) / 11.0, 0, 1) * (d > -1), DARK)
+    t.paint(sl, 0.9 * np.clip(1 - d / 2.6, 0, 1) * (d > -1), DARK)
+    for f in STRAPS:
+        rivet(t, foot(f)[0], foot(f)[1] + 5.4, 1.7, "iron", cover=False)
+    # ---- the oak: a sliver of its left side, the front, the plinth
+    put(E.aa(d), DARK)
+    A_, B_, C_, D_ = lines(BOX)
+    Cu, Du = (C_[0], C_[1] - TALL), (D_[0], D_[1] - TALL)
+    top = E.sd_poly(X, Y, [A_, B_, Cu, Du]) - 1.6
+    front = E.sd_poly(X, Y, [Du, Cu, C_, D_]) - 1.4
+    side = E.sd_poly(X, Y, [A_, Du, D_]) - 1.6
+    h = Y - (314 * ASP - 26.4 * (X - 52) / 72.0)                          # above the front's foot: negative
+    put(E.aa(side), oak(t, X, Y, Y, X, 0.16, sl))
+    put(E.aa(front), oak(t, X, Y, X * 0.94 - Y * 0.34, h, 0.42 - 0.011 * (h + TALL), sl))
+    put((front < 0) & (h > -1.6), oak(t, X, Y, X, h, 0.24, sl))
+    put((front < 0) & (np.abs(h + 1.5) < 0.45), rc("oak", 0.85))
+    put((front < 0) & (h < -TALL + 2.0), rc("oak", 0.95))                 # the lit lip of the top
+    put((front < 0) & (np.abs(h + TALL - 2.5) < 0.5), DARK)
+    # ---- the open top: a rim, and what is in it
+    put(E.aa(top), oak(t, X, Y, u, w, 0.74, sl))
+    put(E.aa(np.abs(top + 1.0) - 0.45), rc("brass", 0.52))
+    put(E.aa(top + 2.9), DARK)
+    body, on = on, on & (top + 3.4 < 0)
+    lid = box(1.4, 1.6, LA - 1.4, 14.2, 0.2)
+    put(E.aa(lid - 0.9), DARK)
+    fold = 0.40 + 0.24 * np.sin(u * 0.80 + 0.6 * np.sin(w * 0.45)) + 0.05 * np.sin(u * 2.3)
+    put(E.aa(lid), rc("ruby", np.clip(fold * (0.55 + 0.45 * np.clip(-lid / 4.5, 0, 1)) * 1.25, 0, 0.78)))
+    ox, oy = u - SUN, w - 14.0                                            # the sun comes up on one side of the mouth
+    q, th = np.hypot(ox, oy), np.arctan2(oy, ox) * 22 / TAU
+    ray = (np.abs(np.mod(th, 1) - 0.5) < np.interp(q, [5.2, 14.0], [0.40, 0.08])) & (q < 11.0 + 3 * (np.mod(np.floor(th), 2) == 0)) & (q > 6.0)
+    put(ray & (lid < -0.6), rc("brass", np.clip(0.80 - 0.018 * q, 0, 1)))
+    put((q < 6.0) & (lid < -0.3), rc("brass", 0.18))
+    put((q < 5.2) & (lid < -0.3), rc("brass", np.clip(0.80 - 0.055 * (ox + oy + 5.2 * 0.4), 0.2, 0.97)))
+    for su, sw, k in ((59.0, 9.4, 0.86), (68.6, 6.6, 1.1)):               # and the stars go down on the other
+        q, th = np.hypot(u - su, w - sw), np.arctan2(w - sw, u - su)
+        put(q < k * (1.8 + 2.3 * np.abs(np.cos(2.5 * th)) ** 3), rc("brass", 0.78))
+    put(np.abs(w - 14.8) < 0.8, rc("brass", 0.46))                        # its hinge
+    put(w > 15.6, rc("brass", np.clip(0.13 + 0.04 * np.sin(u * 2.2) * np.sin(w * 1.9), 0, 1)))                              # the bedplate, in shade
+    put(np.clip(1 - (w - 15.6) / 4.0, 0, 1) * (w > 15.6), DARK, 0.7)
+    put(np.clip(1 - (u - 1.8) / 5.0, 0, 1) * (w > 15.6), DARK, 0.7)
+    # ---- the drum: turned brass on an arbor, between two copper ends. Its pins are barrel()'s
+    u0, u1, bc, r, pitch = DRUM
     z = np.clip((w - bc) / r, -1, 1)
-    v = 0.54 - 0.36 * z - 0.16 * z ** 2 + 0.25 * np.exp(-((z + 0.42) / 0.16) ** 2)
-    put(barrel < 0, rc("brass", np.clip(v, 0.04, 1)))
-    for x0 in (13.6, 61.4):                                               # its ends
-        put((np.abs(u - x0) < 1.1) & (np.abs(w - bc) < r + 0.9), rc("copper", np.clip(v + 0.05, 0, 1)))
-    put((np.abs(w - bc) < 1.1) & (((u > 6) & (u < 12.4)) | ((u > 62.6) & (u < 70))), rc("wall", np.clip(0.8 - 0.4 * (w - bc), 0, 1)))
-    t.barrel = (r, bc)
-    # the comb: steel teeth, longer to the bass
-    cu = np.mod(u - 14.0, 2.2)
-    ct = 38.2
-    comb = (u > 14) & (u < 61.2) & (w > ct) & (w < 44.0)
-    put(comb, (0.03, 0.03, 0.05))
-    put(comb & (cu < 1.45), rc("wall", np.clip(0.88 - 0.05 * (w - ct), 0, 1)))
-    put((u > 13) & (u < 62.4) & (w > 42.2) & (w < 44.6), rc("wall", np.clip(0.75 - 0.25 * (w - 42.2) / 2.4, 0, 1)))
-    # the governor at the right: a little gear, on edge (it turns: barrel())
-    # the front: walnut with an inlaid band and a gear of holly
-    front = w > 45.5
-    put(front, oak(t, X, Y, u, w, 0.80 - 0.035 * (w - 45.5), sl))
-    put(np.abs(w - 45.9) < 0.6, (0.01, 0.005, 0.01))
-    put(np.abs(w - 47.2) < 0.55, rc("brass", 0.85))
-    put((np.abs(E.sd_box(u, w, 9.5, 49.8, LA - 9.5, 55.0)) < 0.45), rc("brass", 0.80))
-    for k in range(-3, 4):
-        e = np.abs(u - LA / 2 - 7.6 * k) * 0.62 + np.abs(w - 52.4)
-        put(e < 2.2, rc("brass" if k % 2 else "ruby", 0.90))
-    # brass corners
-    for cx, cy_ in ((0, 0), (LA, 0), (0, LB), (LA, LB)):
-        k = np.abs(u - cx) + np.abs(w - cy_)
-        put(k < 8.0, (0.01, 0.005, 0.01))
-        put(k < 7.0, rc("brass", np.clip(0.80 - 0.03 * k, 0, 1)))
+    put(np.clip(1 - box(u0, bc - r + 3, u1 + 1, bc + r + 4) / 3, 0, 1), DARK, 0.8)
+    a = box(6, bc - 1.4, 70, bc + 1.4)
+    put(E.aa(a - 0.8), DARK)
+    put(E.aa(a), rc("wall", np.clip(0.66 - 0.32 * (w - bc), 0.05, 0.95)))
+    v = 0.46 - 0.34 * z - 0.20 * z ** 2 + 0.30 * np.exp(-((z + 0.45) / 0.15) ** 2) + 0.03 * np.sin(u * 2.4)
+    put(E.aa(box(u0, bc - r, u1, bc + r) - 0.8), DARK)
+    put(E.aa(box(u0, bc - r, u1, bc + r)), rc("brass", np.clip(v, 0.04, 0.96)))
+    for e in (u0 - 0.6, u1 + 0.6):
+        p = box(e - 1.4, bc - r - 1.4, e + 1.4, bc + r + 1.4)
+        z = np.clip((w - bc) / (r + 1.4), -1, 1)
+        put(E.aa(p - 0.7), DARK)
+        put(E.aa(p), rc("copper", np.clip(0.50 - 0.40 * z - 0.16 * z ** 2 + 0.36 * np.exp(-((z + 0.45) / 0.16) ** 2), 0.05, 1)))
+    # ---- the comb: a tooth for each ring of pins, all ground from one plate of steel
+    c0, c1, tip = COMB
+    end = 57.3 - TALL * 0.985 - 2.0
+    teeth, cu = (u > c0) & (u < c1), np.mod(u - c0, pitch)
+    put(teeth & (w > tip - 0.9) & (w < end + 0.8), DARK)
+    put(teeth & (w > tip) & (w < end) & (cu < pitch * 0.62), rc("wall", np.clip(0.66 - 0.045 * (w - tip) - 0.12 * (cu > pitch * 0.4), 0.05, 0.9)))
+    put(E.aa(box(c0 - 1.2, end - 2.6, c1 + 1.2, end + 0.4)), rc("wall", np.clip(0.60 - 0.12 * (w - end + 2.6), 0.05, 0.9)))
+    for k in range(3):
+        put(np.hypot(u - (c0 + (c1 - c0) * (0.12 + 0.38 * k)), w - end + 1.3) < 1.0, rc("blue", 0.35))
+    # ---- the mouth: a hole into the box, as wide as a ball. Its far edge just ends in the dark; the near one has a thin lit
+    # lip, which the ball rolls over. The hole itself is the rail's trapdoor's colours (barrel()): they open and shut as one
+    on = body
+    m = mouth(u, w)
+    near = np.clip((w - 2.4) / 3.6, 0, 1)
+    put(E.aa(m - 2.0) * (w > 2.0), DARK)
+    put((m < 1.4) & (near > 0), rc("brass", 0.22 + 0.62 * near))
+    put(E.aa(m), DARK)
+    # ---- the straps, down the front
+    for f in STRAPS:
+        x0 = foot(f)[0]
+        st = np.maximum(np.abs(X - x0) - 2.0, front + 0.2)
+        put(E.aa(st - 0.8), DARK)
+        put(E.aa(st), rc("iron", np.clip(0.60 - 0.12 * (X - x0), 0, 1)))
+        for hh in (-TALL + 3.2, -3.0):
+            rivet(t, x0, (314 * ASP - 26.4 * f + hh) / ASP, 1.1, "iron")
+    put(E.aa(np.abs(front + 0.6) - 0.45) * (h > -TALL + 1), rc("brass", 0.38))
+    # ---- where the drum's arbor comes out of the side: a brass boss
+    on = np.ones(d.shape, bool)
+    boss = np.maximum(np.hypot((u + 1.4) * 1.5, w - bc) - 4.4, u - 0.8)
+    put(E.aa(boss - 0.8), DARK)
+    put(boss < 0, C.shade(boss, 1.3, "brass", 0.56, 0.05, 1.0))
+    drive_screw(t)
+
+
+def mouth(u, w):
+    """Its field: square at the far edge, round at the near corners."""
+    return np.where(w < 3.4, np.maximum(np.abs(u - MOUTH) - 9.2, 0.3 - w), E.sd_box(u, w, MOUTH - 7.0, 0, MOUTH + 7.0, 4.2) - 2.2)
+
+
+def along(X, Y):
+    """The screw's own coordinates: a along it, from the bevel wheel; b across it, + is up; and its length."""
+    A, B = T(SCREW[0]), T(SCREW[1])
+    ln = math.hypot(B[0] - A[0], B[1] - A[1])
+    ux, uy = (B[0] - A[0]) / ln, (B[1] - A[1]) / ln
+    return (X - A[0]) * ux + (Y - A[1]) * uy, (X - A[0]) * uy - (Y - A[1]) * ux, ln
+
+
+def drive_screw(t):
+    """What drives the box: threaded steel, off the line shaft's bevel wheel, and the copper gland it goes in by."""
+    sl = E.bwin([(120, 272), (149, 283)], 6)
+    a, b, ln = along(E.XM[sl], E.YM[sl])
+    rod = np.maximum(np.abs(b) - 3.0, np.maximum(-a, a - ln))
+    t.paint(sl, E.aa(rod - 0.9), DARK, cover=True)
+    t.paint(sl, E.aa(rod), rc("wall", np.clip(0.32 + 0.13 * b, 0.06, 0.72)), cover=True)
+    t.paint(sl, E.aa(rod) * (np.mod(a + 0.8 * b, 5.0) < 1.6), DARK, cover=True)
+    for c, half, r in ((ln - 0.6, 1.7, 7.4), (ln - 3.6, 1.6, 5.2)):
+        g = E.sd_box(a, b, c - half, -r, c + half, r) - 0.4
+        t.paint(sl, E.aa(g - 0.8), DARK, cover=True)
+        t.paint(sl, E.aa(g), rc("copper", np.clip(0.48 + 0.055 * b + 0.30 * np.exp(-((b - 0.45 * r) / 1.1) ** 2), 0.05, 1)), cover=True)
+
+
+def paddle():
+    """The spinner's own pixels, by hand, for at this size a slope is a stair: a window, and in it how far along the axle a
+    pixel is (0 to 8, the cheeks 0 and 8; -1: not on it) and which row of the wheel (-6 to 6). It rises a line every three
+    columns, as the drum does, and leans a column to either side."""
+    x0, y0 = PADDLE
+    y, x = np.mgrid[y0 - 10:y0 + 11, x0 - 4:x0 + 14]
+    i = x - x0 - np.where(y - y0 < -2, -1, np.where(y - y0 > 2, 1, 0))
+    k = y - y0 + np.clip(i, 0, 8) // 3 - 1
+    return (slice(y0 - 10, y0 + 11), slice(x0 - 4, x0 + 14)), np.where((i >= 0) & (i <= 8) & (np.abs(k) <= 6), i, -1), k
+
+
+def spinner(t):
+    """A paddle wheel across the alley, on the drum's own arbor and in the box's own space: it leans as the drum does. A
+    bearing by the rail, two copper cheeks. It turns with the drum (barrel()), so a ball that goes by must turn the drum."""
+    sl = E.mwin(24, 272, 48, 300)
+    u, w = boxframe(sl)
+    w = w - DRUM[2]
+    big = lambda m: np.repeat(np.repeat(m, 2, 0), 2, 1)                   # noqa: E731
+    win, i, k = paddle()
+    ms = E.mwin(win[1].start, win[0].start, win[1].stop, win[0].stop)
+    on = np.pad(i >= 0, 1)
+    ring = (on[:-2, 1:-1] | on[2:, 1:-1] | on[1:-1, :-2] | on[1:-1, 2:]) & (i < 0)
+    fall = np.pad(i >= 0, ((3, 0), (2, 0)))[:-3, :-2] | np.pad(i >= 0, ((2, 0), (1, 0)))[:-2, :-1]
+    t.paint(ms, 0.55 * big(fall), DARK)
+    for d, line, ramp, v in ((E.sd_box(u, w, -16.6, -1.0, -2.0, 1.0), 0.8, "wall", np.clip(0.72 - 0.28 * w, 0, 0.95)),
+                             (E.sd_box(u, w, -15.8, -3.4, -15.2, 3.4) - 0.6, 0.8, "brass", np.clip(0.62 - 0.06 * w, 0, 1))):
+        t.paint(sl, E.aa(d - line), DARK, cover=True)
+        t.paint(sl, E.aa(d), rc(ramp, v), cover=True)
+    t.paint(ms, big(ring).astype(np.float32), DARK, cover=True)
+    t.paint(ms, big(i >= 0).astype(np.float32), rc("copper", big(np.clip(0.62 - 0.06 * k, 0, 1))), cover=True)
 
 
 def barrel(t):
-    """The pins come up over the barrel and strike the comb: five steps from one row to the next."""
-    sl = E.bwin(BOX, 2)
-    a, b = boxframe(sl)
-    u, w = a * LA, b * LB
-    r, bc = t.barrel
+    """All that turns with the drum, in five colours that are ONE history at five times: a pin, the shade behind it, brass.
+    A pixel's index is its place in the turn: so a tooth rings as its pin goes by, and the wheel at the drum's end and the
+    spinner's blades are the same five. (The drive's screw is on the big wheels' own four: it never stops.)"""
+    prof = [tuple(255 * c for c in rc("brass", v)) for v in (1.0, 0.08, 0.39, 0.44, 0.48)]
+    i = t.run("barrel", 5, [[prof[(p + f) % 5] for p in range(5)] for f in range(5)], 150)
+    win = (slice(236, 322), slice(36, 160))
+    u, w = boxframe(win, "w")
+    lab = np.zeros(u.shape, int)
+    u0, u1, bc, r, pitch = DRUM
+    turn = 1.45 * 5 / math.pi                                             # places a radian: a ring's pins stand a little under half a turn apart
     z = np.clip((w - bc) / r, -1, 1)
-    phi = np.arcsin(z)                                                    # -pi/2 at the back, +pi/2 at the comb
-    first = np.random.default_rng(12).integers(0, 5, 40) / 5.0
-    col = np.clip(np.floor((u - 14.6) / 2.6).astype(int), 0, 39)
-    on = (u > 14.6) & (u < 59.4) & (np.abs(z) < 0.86) & (np.mod(u - 14.6, 2.6) < 1.7)
-
-    def fn(k):
-        s = np.mod(phi / 1.25 - k / 5.0 - first[col], 1.0)
-        rgb = np.where((s < 0.25)[..., None], rc("wall", 1.0), np.where((s < 0.42)[..., None], rc("brass", 0.12), rc("brass", 0.52)))
-        gz = (w - bc) / 7.6                                               # the governor's wheel, seen on edge
-        gear = (np.abs(u - 67.5) < 2.6) & (np.abs(gz) < 1)
-        gt = np.floor(np.mod(np.arcsin(np.clip(gz, -1, 1)) * 1.6 - k / 5.0, 1.0) * 5) < 2.5
-        rgb = np.where(gear[..., None], np.where(gt[..., None], rc("wall", 1.0), rc("brass", 0.12)), rgb)
-        return rgb, (on | gear) * 1.0
-    t.poses("barrel", sl, [fn(k) for k in range(5)], 5, 150, "cycle")
+    ring = np.clip(np.floor((u - u0 - 1.6) / pitch).astype(int), 0, 63)
+    m = (u > u0 + 1.6) & (u < u1 - 1.4) & (np.abs(z) < 0.9) & (np.mod(u - u0 - 1.6, pitch) < pitch * 0.50) & SUNG[ring]
+    lab[m] = i + np.mod(FIRST[ring] - np.floor(np.arcsin(z) * turn).astype(int), 5)[m]
+    c0, c1, tip = COMB
+    m = (u > c0) & (u < c1) & (w > tip) & (w < tip + 1.7) & (np.mod(u - c0, pitch) < pitch * 0.62) & SUNG[ring]
+    lab[m] = i + np.mod(FIRST[ring] - int(math.floor(0.95 * math.pi / 2 * turn)) - 1, 5)[m]
+    z = (w - bc) / 5.6                                                    # the wheel at its end, on its edge
+    m = (np.abs(u - 67.4) < 1.8) & (np.abs(z) < 1)
+    lab[m] = i + np.mod(-np.floor(np.arcsin(np.clip(z, -1, 1)) * 3.2 * 5 / math.pi).astype(int), 5)[m]
+    v = t.lab[win]
+    m = (lab > 0) & (v == 0) & ~t.overhead[win]
+    v[m] = lab[m]
+    # the paddle wheel
+    win, along_, k = paddle()
+    m = (along_ > 0) & (along_ < 8)
+    t.lab[win][m] = (i + np.mod(-np.floor(np.arcsin(np.clip(k / 6.5, -1, 1)) * 3.0 * 5 / math.pi + 0.5).astype(int), 5))[m]
+    # the mouth: the trapdoor's own three colours. Shut, its brass; open, the dark, and a dim edge of the inside at the bottom
+    win = (slice(244, 272), slice(66, 100))
+    u, w = boxframe(win, "w")
+    trap = t.runs["trapbox"]
+    shut, open_ = (lum(np.array(f, np.float32)) for f in trap["frames"])
+    m = mouth(u, w) < -0.2
+    t.lab[win][m] = trap["start"] + int(open_.argmin())
+    t.lab[win][m & (w > 5.0)] = trap["start"] + int(shut.argmin())
+    # the gold in the screw's thread
+    win = E.bwin([(120, 272), (149, 283)], 2, "w")
+    a, b, ln = along(E.XW[win], E.YW[win])
+    m = (np.abs(b) < 2.9) & (a > 0.5) & (a < ln - 5.6) & (np.mod(a + 0.8 * b, 5.0) < 1.6) & (t.lab[win] == 0)
+    t.lab[win][m] = (t.runs["train"]["start"] + np.floor((b + 2.9) / 1.46).astype(int) % 4)[m]
 
 
 # =========================================================================== the owl ==
@@ -1183,8 +1316,90 @@ def rail_lines(L):
     return dict(up=E.fillet(up, 26)[0], left=list(left), right=list(right), siding=E.fillet(r["siding"], 26)[0]), j
 
 
+# ---- the roads as lines, and the place where the ramp's and the siding's become one: ecards.py draws from these too
+def dense(P, step=0.8):
+    """A line of points every `step`, with the way it goes at each: (x, y, s, ux, uy), true units."""
+    out, acc = [], 0.0
+    for a, b in zip(P, P[1:]):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        if ln < 1e-6:
+            continue
+        n = max(1, int(ln / step))
+        for k in range(n):
+            f = k / n
+            out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, acc + ln * f, (b[0] - a[0]) / ln, (b[1] - a[1]) / ln))
+        acc += ln
+    e = out[-1]
+    out.append((P[-1][0], P[-1][1], acc, e[3], e[4]))
+    return out
+
+
+RL, RJ = rail_lines(TK.layout("escapement"))
+RD = {n: dense(p) for n, p in RL.items()}
+
+
+def wire(n, off):
+    """The wire `off` to the right of a rail's middle, its corners rounded: [(x, y true, s)]."""
+    d = RD[n]
+    ux = np.convolve(np.pad([p[3] for p in d], 4, mode="edge"), np.ones(9) / 9, "valid")
+    uy = np.convolve(np.pad([p[4] for p in d], 4, mode="edge"), np.ones(9) / 9, "valid")
+    q = np.hypot(ux, uy)
+    o = off if not callable(off) else np.array([off(p[2]) for p in d])
+    return [(p[0] - uy[i] / q[i] * (o if np.isscalar(o) else o[i]), p[1] + ux[i] / q[i] * (o if np.isscalar(o) else o[i]), p[2]) for i, p in enumerate(d)]
+
+
+BELL = [(198.4, 378), (198.7, 391), (203, 394), (211, 392.5), (219, 387.5), (220.8, 381), (218.5, 373.5), (208, 374)]             # the siding's mouth, true units
+FAN = [(374.7, -0.03), (365.5, -0.07), (356.2, -0.11), (347.0, -0.155), (337.8, -0.20), (328.6, -0.245), (319.6, -0.285)]       # the long timbers: where, and their fall
+
+
+def junction():
+    """Where two roads become one: seven long timbers across both, that turn from the ramp's angle to the points'; the four
+    wires; and the nose, the solid brass where the two inner wires meet. All lines, in true units. The ramp's own sleepers
+    lie below them. What is on the floor under it all is junction_bed()'s."""
+    at_y = lambda q, y: np.interp(-np.asarray(y, float), -q[:, 1], q[:, 0])                                                 # noqa: E731  (all of them climb)
+    UL, UR, SL = (np.array(wire(n, o)) for n, o in (("up", -GAUGE), ("up", GAUGE), ("siding", -GAUGE)))
+    # the siding's right-hand wire: open at the mouth, and brought without a corner on to the ramp's by the points
+    SR = np.array(wire("siding", lambda s: GAUGE + 5.5 * max(0.0, 1 - s / 13.0) ** 1.6))
+    k = np.clip((SR[:, 2] - 50.0) / (SR[-1, 2] - 50.0), 0, 1)
+    k = k * k * (3 - 2 * k)
+    SR[:, 0] = SR[:, 0] * (1 - k) + at_y(UR, SR[:, 1]) * k
+    # the inner wires meet where they are nearest
+    k = np.argmin(np.hypot(SL[:, 0][:, None] - UR[:, 0], SL[:, 1][:, None] - UR[:, 1]) + 99 * (SL[:, 1][:, None] < 340), 0)
+    d = np.hypot(SL[k, 0] - UR[:, 0], SL[k, 1] - UR[:, 1]) + 99 * (UR[:, 1] < 340)
+    tip = tuple(UR[d.argmin(), :2])
+    part = lambda q, lo, hi, up: sorted((tuple(p[:2]) for p in q if lo <= p[1] <= hi), key=lambda p: -p[1] if up else p[1])                    # noqa: E731
+
+    def tie(yc, fall):
+        """A sleeper through the middle of the bed at yc, from wire to wire and a little past."""
+        xl, xr = at_y(UL, yc), at_y(SR, yc)
+        xm = (xl + xr) / 2
+        for _ in range(12):
+            xl, xr = at_y(UL, yc + fall * (xl - xm)), at_y(SR, yc + fall * (xr - xm))
+        k = 0.9 / math.hypot(1, fall)
+        return (xl - k, yc + fall * (xl - k - xm)), (xr + k, yc + fall * (xr + k - xm))
+    mid, a, b = wire("up", 0.0), wire("up", -GAUGE - 0.9), wire("up", GAUGE + 0.9)
+    own = [min(range(len(mid)), key=lambda i: abs(mid[i][2] - s)) for s in np.arange(4.5, 72, 9.0)]                          # the ramp's, below the fan
+    return dict(ties=[(a[i][:2], b[i][:2]) for i in own] + [tie(*q) for q in FAN], tip=tip,
+                wires=[[tuple(p[:2]) for p in q if p[1] >= y] for q, y in ((UL, 0), (UR, tip[1] - 1), (SL, tip[1] - 1), (SR, 0))],
+                nose=[tip] + part(UR, tip[1], 377, False) + part(SL, tip[1], 377, True))
+
+
+JUNCTION = junction()
+
+
+def junction_bed(t, sl, X, Y):
+    """What lies ON THE FLOOR under the junction, in its window, its shadow already on the iron: the siding's mouth, a
+    rounded bell of copper whose lip lies on the floor. (Anything else that is to lie there goes here, before it.)"""
+    d = E.sd_poly(X, Y, BELL) - 1.0
+    a = (X - 206) * 0.36 + (Y - 379) * 0.93
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(d), rc("copper", np.clip(0.44 - 0.012 * a - 0.12 * (np.mod(a, 5) < 0.9) - 0.007 * (X - 206), 0.05, 0.7)), cover=True)
+    t.paint(sl, E.aa(np.abs(d + 1.2) - 0.65) * (a > -3), rc("brass", 0.76), cover=True)
+
+
 def rail(t, L):
-    """Two brass wires on sleepers, over the floor. The points and the trapdoors are poses."""
+    """Two brass wires on sleepers, over the floor. Above the points the two roads are drawn from their middles; below them,
+    in the window w, all is JUNCTION's. The points and the trapdoors are poses."""
     R, j = rail_lines(L)
     X, Y = E.XM, E.YM
     f = {n: E.pline_stn(X, Y, R[n]) for n in ("up", "left", "right", "siding")}
@@ -1196,50 +1411,51 @@ def rail(t, L):
     lens = {n: sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(R[n], R[n][1:])) for n in R}
     ol, or_ = dl * sdl, dr * sdr                                         # + is the right-hand side going up
     cap = lambda s, n: (s > 0.02) & (s < lens[n] - 0.02)                 # noqa: E731
+    lo = Y > j[1] + 0.5
+    mine = lo & (np.abs(X - 188) < 40)                                   # the junction's, not the two roads'
+    w = E.mwin(160, 258, 230, 384)
+    Xw, Yw = X[w], Y[w]
+    foot = Yw > 392                                                      # from there down it is the ramp's own road, unjoined
+    ties = np.min([E.sd_seg(Xw, Yw, a, b) - 1.0 for a, b in JUNCTION["ties"]], 0)
+    wires = np.min([E.sd_pline(Xw, Yw, q) - 1.05 for q in JUNCTION["wires"]], 0)
     # shadows on the floor
     shw = np.zeros(X.shape, np.float32)
-    for n in R:
+    bed = lambda d, s: np.maximum(np.clip(1 - (np.abs(d - GAUGE) - 1.0) / 2.6, 0, 1),                                       # noqa: E731
+                                  np.clip(1 - (np.abs(np.mod(s, 9.0) - 4.5) - 0.9) / 1.6, 0, 1) * (d < GAUGE + 1) * 0.7)
+    for n in ("left", "right"):
         d, s, sd = f[n]
-        w = np.clip(1 - (np.abs(d - GAUGE) - 1.0) / 2.6, 0, 1) * cap(s, n)
-        tie = np.clip(1 - (np.abs(np.mod(s, 9.0) - 4.5) - 0.9) / 1.6, 0, 1) * (d < GAUGE + 1) * 0.7 * cap(s, n)
-        shw = np.maximum(shw, np.maximum(w, tie))
+        shw = np.maximum(shw, bed(d, s) * (cap(s, n) & ~mine))
+    here = np.maximum(np.clip(1 - wires / 2.6, 0, 1), 0.7 * np.clip(1 - ties / 1.6, 0, 1)) * lo[w]
+    shw[w] = np.maximum(shw[w], np.where(Yw > 397, (bed(du, su) * cap(su, "up"))[w], here))
     t.paint(E.FULL, 0.62 * slide(shw, 7, 12) * (t.wall < 0.5), (0, 0, 0.015))
     over = np.zeros(X.shape, bool)
-    BRT = "brass"
+    junction_bed(t, w, Xw, Yw)
 
-    def stroke(d, ramp, top, m, bev=1.0, lo=0.05):
-        a = m & (d < 1.2)
-        t.paint(E.FULL, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
-        t.paint(E.FULL, E.aa(d) * m, C.shade(d, bev, ramp, top, lo), cover=True)
-        over[:] |= a & (d < 0.6)
+    def stroke(sl, d, ramp, top, m, lo=0.05):
+        t.paint(sl, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
+        t.paint(sl, E.aa(d) * m, C.shade(d, 1.0, ramp, top, lo), cover=True)
+        over[sl] |= m & (d < 0.6)
     # sleepers
-    for n in ("up", "siding", "left", "right"):
+    row = lambda d, s: np.maximum(np.abs(np.mod(s, 9.0) - 4.5) - 1.0, d - GAUGE - 2.0)                                      # noqa: E731
+    for n in ("left", "right"):
         d, s, sd = f[n]
-        m = cap(s, n) & (d < GAUGE + 2.4)
-        tie = np.maximum(np.abs(np.mod(s, 9.0) - 4.5) - 1.0, d - GAUGE - 2.0)
-        if n == "right":
-            m &= dl > GAUGE
-        if n == "siding":
-            m &= du > GAUGE + 0.5
-        stroke(tie, "copper", 0.42, m)
+        stroke(E.FULL, row(d, s), "copper", 0.42, cap(s, n) & (d < GAUGE + 2.4) & ~mine & ((n == "left") | (dl > GAUGE)))
+    stroke(w, np.where(foot, row(du, su)[w], ties), "copper", 0.42, (Yw > j[1] + 1.5) & (~foot | (du[w] < GAUGE + 2.4) & cap(su[w], "up")))
+    # the nose
+    d = E.sd_poly(Xw, Yw, JUNCTION["nose"]) - 1.0
+    t.paint(w, E.aa(d - 0.75), (0.02, 0.01, 0.01), cover=True)
+    t.paint(w, E.aa(d), rc("brass", 0.86), cover=True)
+    over[w] |= d < 0.6
     # the wires. Where a branch's wire lies inside the OTHER branch's track it is a blade of the points
     inL, inR = (dl < GAUGE - 0.2), (dr < GAUGE - 0.2)
-    toe = Y < j[1] + 1
-    bl0 = (np.abs(ol - GAUGE) - 1.5, (ol > 0) & inR & toe & (Y > 225 * ASP))       # set LEFT: the left road's right-hand wire is closed
-    bl1 = (np.abs(or_ + GAUGE) - 1.5, (or_ < 0) & inL & toe & (Y > 225 * ASP))     # set RIGHT: the right road's left-hand wire
-    wires = []
-    for n, (o, d, s, other) in dict(left=(ol, dl, sl_, inR), right=(or_, dr, sr, inL)).items():
+    toe = (Y < j[1] + 1) & (Y > 225 * ASP)
+    bl0 = (np.abs(ol - GAUGE) - 1.5, (ol > 0) & inR & toe)               # set LEFT: the left road's right-hand wire is closed
+    bl1 = (np.abs(or_ + GAUGE) - 1.5, (or_ < 0) & inL & toe)             # set RIGHT: the right road's left-hand wire
+    for n, o, s, other in (("left", ol, sl_, inR), ("right", or_, sr, inL)):
         for sg in (-1, 1):
-            blade = other & toe & (Y > 225 * ASP)
-            below = Y > j[1] + 1
-            wires.append((np.abs(o - sg * GAUGE) - 1.05, cap(s, n) & ~blade & ~(below & (np.abs(X - 188) < 40))))
-    # the siding comes in from the right: where the two roads lie over each other, neither's wire crosses the other's way
-    lo = Y > j[1] + 0.5
-    wide = GAUGE + 5.5 * np.clip(1 - ss / 13.0, 0, 1) ** 1.6                 # its wires open out at the mouth
-    wires.append((np.abs(du - GAUGE) - 1.05, cap(su, "up") & lo & ~((dd < GAUGE - 0.2) & cap(ss, "siding") & (du * sdu > 0))))
-    wires.append((np.abs(dd - wide) - 1.05, cap(ss, "siding") & lo & ~((du < GAUGE - 0.2) & (dd * sdd < 0))))
-    for d, m in wires:
-        stroke(d, BRT, 0.86, m, 1.0, 0.2)
+            stroke(E.FULL, np.abs(o - sg * GAUGE) - 1.05, "brass", 0.86, cap(s, n) & ~(other & toe) & ~((Y > j[1] + 1) & (np.abs(X - 188) < 40)), 0.2)
+    stroke(w, np.where(foot, np.abs(du[w] - GAUGE) - 1.05, wires), "brass", 0.86, lo[w] & (~foot | cap(su[w], "up")), 0.2)
+    rivet(t, JUNCTION["tip"][0] + 2.6, (JUNCTION["tip"][1] + 12.5) / ASP, 0.9, "copper", k=0.8)
     # stanchions
     for n, at in (("left", (28, 62, 96, 128, 168, 208, 248, 288, 328, 352)), ("right", (60, 92, 128, 156, 190, 230, 268, 306, 344))):
         P = R[n]
@@ -1254,7 +1470,7 @@ def rail(t, L):
                     ux, uy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
                     for sg in (-1, 1):
                         p = (a[0] + ux * g * ln - uy * sg * (GAUGE + 0.2), (a[1] + uy * g * ln + ux * sg * (GAUGE + 0.2)) / ASP)
-                        if 9 < p[0] < 311:
+                        if 9 < p[0] < 311 and not (s0 < 40 and abs(p[0] - 188) < 40 and p[1] * ASP > j[1] - 1):
                             rivet(t, p[0], p[1], 2.0, "copper")
                     break
                 acc += ln
@@ -1263,6 +1479,8 @@ def rail(t, L):
     ov &= (np.min([np.where(cap(su, "up"), du, 99), np.where(cap(ss, "siding"), dd - 4, 99), dl, dr], 0) < GAUGE + 2.6) & over
     y = Y / ASP
     ov &= ~((np.abs(X - 191) < 20) & (y > 358)) & ~((y > 298) & (du > GAUGE + 2.2) & (X > 188) & (X < 226)) & ~((y > 468) & (X < 100)) & ~((X < 192) & (y < 54))
+    hid = (np.abs(t.rgb[w] - before[w]).max(-1) > 0) & (t.cover[w] > 0.5)                                                   # no shaft turns on top of what covers it
+    t.lab[tuple(slice(q.start // 2, q.stop // 2) for q in w)][hid.reshape(hid.shape[0] // 2, 2, hid.shape[1] // 2, 2).mean((1, 3)) > 0.5] = 0
     t.overhead = E.reduce2(np.repeat(ov[..., None], 1, 2).astype(np.float32))[..., 0] > 0.4
     t.railpix = E.reduce2(over[..., None].astype(np.float32))[..., 0] > 0.3
     t.blades = (bl0, bl1)
@@ -1525,13 +1743,13 @@ def wish_lamps(t):
 
 
 def song_lamps(t):
-    """Three songs under the box: a clock, a crown, a leaf."""
+    """Three songs, the stops in the box's front: a clock, a crown, a leaf."""
     i = t.lamprun("songs", 3, [(255, 206, 90), (255, 84, 62), (96, 224, 160)], [(56, 38, 16), (56, 14, 18), (14, 48, 44)],
                   [[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1]], 420)
-    for k, c in enumerate(((72, 317.5), (96, 310.5), (119.5, 303.5))):
+    for k, c in enumerate(SONGS):
         w = E.bwin([c], 11, "w")
         x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
-        insert(t, w, np.hypot(x, y) - 7.2, i + k)
+        insert(t, w, np.hypot(x, y) - 7.2, i + k, 1.1, "brass")
         if k == 0:
             m = (np.abs(np.hypot(x, y) - 4.6) < 0.6) | ((np.abs(x) < 0.6) & (y < 0.5) & (y > -3.6)) | ((np.abs(y) < 0.7) & (x > 0) & (x < 3.0))
         elif k == 1:
@@ -1997,24 +2215,6 @@ def lane_arrows(t):
 MOUTHWAY = (0.495, 0.869)                                                 # from the siding's mouth to the middle of the claw's stroke
 
 
-def siding_mouth(t):
-    """A tongue of copper, let into the floor, that takes the claw's ball up onto the siding."""
-    sl = E.mwin(180, 294, 240, 348)
-    X, Y = E.XM[sl], E.YM[sl]
-    x, y = X - 206, Y - 316 * ASP
-    u = MOUTHWAY
-    a, b = x * u[0] + y * u[1], -x * u[1] + y * u[0]
-    w = np.interp(a, [-24, -6, 12], [7.4, 9.0, 15.5])
-    d = np.maximum(np.abs(b) - w, np.maximum(a - 12 + 0.010 * b * b, -24 - a))
-    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
-    v = np.clip(0.36 - 0.012 * a - 0.10 * (np.mod(a, 5) < 0.9) - 0.006 * b, 0.05, 0.6)
-    t.paint(sl, E.aa(d), rc("copper", v), cover=True)
-    t.paint(sl, E.aa(np.abs(d + 1.3) - 0.6) * (a > -8), rc("brass", 0.72), cover=True)
-    for q in (-12.0, 0.0, 12.0):
-        p = (206 + u[0] * 9.2 - u[1] * q, 316 + (u[1] * 9.2 + u[0] * q) / ASP)
-        rivet(t, p[0], p[1], 0.9)
-
-
 def ramp(t):
     """Its flared mouth: a tongue of copper that rises between two cheeks."""
     sl = E.mwin(146, 338, 238, 410)
@@ -2041,16 +2241,6 @@ def stone(t):
         e = np.mod(Y, 19)
         v = 0.40 + 0.16 * np.mod(np.sin(row * 7.7 + x0) * 99, 1) + (t.n1[sl] - 0.5) * 0.5 + 0.20 * (e < 1.6) - 0.34 * (e > 17.6)
         t.paint(sl, np.ones(v.shape), rc("iron", np.clip(v, 0, 1)), cover=True)
-
-
-def spinner(t):
-    """A vane on a wire across the alley behind the box."""
-    bar(t, (9, 285), (44, 285), 0.8, "wall", 0.8, sh=0.4)
-    i = t.runs["train"]["start"]
-    w = E.wwin(24, 277, 44, 294)
-    x, y = E.XW[w], E.YW[w] / ASP
-    t.stamp(w[1].start, w[0].start, (np.abs(x - 33) < 5.6) & (np.abs(y - 285) < 6.4), (0.01, 0.01, 0.02), cover=True)
-    t.label(w, (np.abs(x - 33) < 4.6) & (np.abs(y - 285) < 5.4), i + (np.floor((y - 279.6) / 2.75).astype(int)) % 4)
 
 
 def spokes(t, c, r, hub, teeth):
@@ -2345,61 +2535,92 @@ DDLLLLLLLLLLLLLLDDD...
 .DDLLLLLLLLDDDDD......
 ..DDLLPPLLDD..........
 ...DDDPPPD............
-"""                                                                       # L fur, D fur in shade, P pink, K its key; the eye is the dark behind
+"""                                                                       # L fur, D fur in shade, P pink, K its key; the eye is what he stands on
 TWITCH = ((8, 21), (7, 22), (11, 21), (12, 22), (12, 20), (13, 21))        # whiskers (row, column)
-LEAP = ((0, 15), (1, 16), (2, 17), (0, 18), (1, 19), (3, 19), (4, 21), (12, 17), (13, 17), (13, 18), (13, 19), (14, 18), (14, 19), (14, 20), (15, 19), (15, 20),
-        (0, 2), (0, 0), (15, 0), (14, 0), (15, 11), (15, 12), (14, 12), (14, 13))
+
+
+HOLES = (166, 188, 210)                                                 # row 0 of each mouse's window; its hole is the 16 rows from the next
+AT, EDGE = 153, 159                                                     # his column 0, and the first column in front of the wood
+
+
+def pillar(t):
+    """Where they live: a turned oak pillar off a clock case, a brass ring between one hole and the next, a brass cap and
+    foot; and the slate it stands on, screwed down, out over the edge of the pendulum's pit. In whole pixels of the
+    table's own colours, by index, because a mouse is laid on it. Returns the index of the shelf before the holes."""
+    x0, x1, y0, y1 = 143, 184, 150, 246
+    g, dim = np.full((H, W), -1, np.int16), np.zeros((H, W), np.float32)
+    I, O, B = (lambda k, n=n: E.RAMP0[n] + k for n in ("iron", "oak", "brass"))                                            # noqa: E741
+    shelf = I(2)
+
+    def rows(xa, xb, y, cs):
+        for k, c in enumerate(cs):
+            g[y + k, xa:xb + 1] = c
+
+    def cols(x, ya, yb, cs):
+        for k, c in enumerate(cs):
+            g[ya:yb + 1, x + k] = c
+    g[160:233, EDGE:177] = shelf
+    for y in (160, 186, 208):                                             # a joint between one mouse and the next
+        rows(EDGE, 176, y - 1, (I(0), I(3)))
+    rows(EDGE, 176, 233, (I(0),))
+    cols(177, 158, 214, (B(2), B(1), 0))                                  # the rolled brass edge of the pit
+    g[215:234, 177] = I(0)                                                # below that it is floor again: a joint
+    g[158, 166:178] = B(2)
+    cols(150, 162, 231, [O(k) for k in (1, 3, 4, 4, 3, 3, 2, 1, 0)] + [I(0)])
+    for y in (184, 206):                                                  # the rings
+        for k, c in enumerate((5, 6, 4, 2)):
+            cols(150, y + k, y + k, [B(q) for q in (c - 1, c, min(7, c + 1), c, c - 1, c - 1, max(0, c - 2), max(0, c - 3), 0)] + [I(0)])
+    cap = ((149, 160, 6), (149, 160, 4), (150, 159, 2), (149, 160, 5), (150, 159, 3), (151, 158, 1))
+    for y, turned in ((157, cap), (228, cap[2::-1] + cap[3:])):
+        for j, (a, b, c) in enumerate(turned):
+            for x in range(a, b + 1):
+                g[y + j, x] = B(max(0, min(7, c - (x > a + 5) - (x > a + 8) + (x == a + 2))))
+    for x, y in ((163, 162), (173, 162), (163, 230), (173, 230)):         # the slab's screws
+        g[y, x], g[y, x + 1], g[y + 1, x], g[y + 1, x + 1] = I(6), I(4), I(4), I(0)
+    dim[234:237, 151:164] = 0.5
+    for y in HOLES:                                                       # clean dark arches, on their sides, open to the shelf
+        inset = (3, 1, 1) + (0,) * 10 + (1, 1, 3)
+        g[y, AT + 2:EDGE], g[y + 17, AT + 2:EDGE] = B(2), B(5)
+        for j, q in enumerate(inset):
+            g[y + 1 + j, AT - 1 + max(0, q - 1):AT + q] = B(2 if j < 2 else 5 if j > 13 else 3)
+        for j, q in enumerate(inset):
+            g[y + 1 + j, AT + q:EDGE] = 0
+        g[y + 1:y + 17, EDGE] = shelf
+    big = lambda m: np.repeat(np.repeat(m, 2, 0), 2, 1)                   # noqa: E731
+    sl, w = E.mwin(x0, y0, x1, y1), (slice(y0, y1), slice(x0, x1))
+    t.paint(sl, big(dim[w]), (0, 0, 0.02))
+    t.paint(sl, big(g[w] >= 0).astype(np.float32), big(np.array(E.TABLE, np.float32)[np.maximum(g[w], 0)] / 255.0), cover=True)
+    t.lab[w][g[w] >= 0] = 0
+    t.shelf = g
+    return shelf
 
 
 def mice(t, L):
-    """The skirting board: oak, a wall, and three proper mouse holes in it; and what looks out of them. Grey fur, one
-    big pink ear, a pink nose, a bead of an eye. Five histories each: fur, shade, pink, whiskers, and what only a leap shows."""
-    BG = np.array((0.02, 0.015, 0.02))
-    sl = E.mwin(136, 152, 184, 244)
-    X, Y = E.XM[sl], E.YM[sl]
-    d = E.sd_box(X, Y, 150, 160.4 * ASP, 158.6, 234.0 * ASP)
-    hole, worn = np.full(X.shape, 9.0, np.float32), np.full(X.shape, 9.0, np.float32)
-    for k in range(3):
-        cy = (175 + 22 * k) * ASP
-        hole = np.minimum(hole, np.maximum(E.sd_box(X, Y, 158.0, cy - 4.2, 175, cy + 4.2) - 5.8, X - 163))      # an arch, on its side
-        worn = np.minimum(worn, np.maximum(E.sd_box(X, Y, 156, cy - 8.4, 171.5, cy + 8.4) - 1.6, 158 - X))
-    t.paint(sl, 0.6 * np.clip(1 - slide(d, 4, 7) / 6, 0, 1), (0, 0, 0.02))
-    t.paint(sl, E.aa(worn - 1.2), rc("iron", 0.60), cover=True)             # a little dark mat before each: flush
-    t.paint(sl, E.aa(worn), BG, cover=True)
-    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True, wall=True)
-    t.paint(sl, E.aa(d), oak(t, X, Y, Y, X, 0.80, sl), cover=True, wall=True)
-    t.paint(sl, E.aa(np.abs(X - 150.9) - 0.7) * E.aa(d), rc("oak", 1.0) * 1.25, cover=True, wall=True)
-    t.paint(sl, E.aa(np.abs(X - 157.6) - 0.6) * E.aa(d), rc("oak", 0.30), cover=True)
-    t.paint(sl, E.aa(hole - 1.7) * (X < 159) * E.aa(d), rc("brass", 0.74), cover=True)                     # the rubbed edge of the arch
-    t.paint(sl, E.aa(hole), BG, cover=True)
-    w = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
-    t.lab[w][np.minimum(np.minimum(worn, d), hole)[::2, ::2] < 1.2] = 0
-    pink = rc("copper", 0.96)
-    for k in range(3):                                                     # a tail, always there: his, or somebody's inside
-        cy = (175 + 22 * k) * ASP
-        p = spline([(159, cy + 8.6), (163, cy + 9.0), (166.5, cy + 6.6), (169.5, cy + 7.8), (171.2, cy + 5.6)], 6)
-        t.paint(sl, E.aa(E.sd_pline(X, Y, p) - 0.75), pink * 0.92, cover=True)
-    art = MOUSE.split()
-    FUR, SHADE, HOT = np.array((0.72, 0.74, 0.80)), np.array((0.42, 0.44, 0.52)), np.array((1.0, 0.62, 0.62))
-    col = dict(L=(FUR, FUR, np.array((1.0, 1.0, 1.0))), D=(SHADE, SHADE, FUR), P=(HOT, HOT, HOT), K=(SHADE, SHADE, FUR))
-    for k in range(3):
-        w = (slice(166 + 22 * k, 184 + 22 * k), slice(151, 175))
-        fr = [np.zeros((18, 24, 3), np.float32) + BG for _ in range(4)]
-        for j, row in enumerate(art):
-            for i, ch in enumerate(row):
-                if ch != ".":
-                    for p in (1, 2, 3):
-                        fr[p][j + 1, i] = col[ch][p - 1]
-        for j, i in TWITCH:
-            fr[2][j + 1, i] = fr[3][j + 1, i] = (0.95, 0.97, 1.0)
-        for j, i in LEAP:
-            if art[j].ljust(24, ".")[i] == ".":
-                fr[3][j + 1, i] = (1.0, 0.92, 0.70)
-        m = np.array([np.abs(g - BG).sum(-1) > 0.01 for g in fr]).any(0)
-        t.lab[w][m] = 0
-        t.stamp(w[1].start, w[0].start, m, BG, cover=True)
-        ws = (slice(w[0].start * 2, w[0].stop * 2), slice(w[1].start * 2, w[1].stop * 2))
-        t.poses("mouse%d" % k, ws, [(np.repeat(np.repeat(g, 2, 0), 2, 1), E.scale_mask(m, 2, 2) * 1.0) for g in fr], 5, 600)
+    """Three mice in the pillar. Each is five colours being written, so where he is not there his pixels must be what he
+    stands on: he is cut where the wood ends. Behind that he is in the hole, ONE colour, black when he has gone; in front of
+    it he stands on the shelf, and fur, shade, pink and whiskers are the shelf when he has gone. His eye is the shelf too.
+    The poses: away, look, sniff, leap; and stir, when only what is in the hole can be seen."""
+    for k in range(3):                                                    # (the entries first, in their place among the runs)
+        t.run("mouse%d" % k, 5, [[(0, 0, 0)] * 5] * 5, 600, "state")
+    shelf = pillar(t)
+    fur, shade, hot, white = [tuple(255 * v for v in c) for c in ((0.72, 0.74, 0.80), (0.42, 0.44, 0.52), (1.0, 0.62, 0.62), (0.95, 0.97, 1.0))]
+    s, back, dim = E.TABLE[shelf], tuple(0.91 * v for v in fur), tuple(0.34 * v for v in fur)
+    poses = [[E.TABLE[0], s, s, s, s], [back, fur, shade, hot, s], [back, fur, shade, hot, white], [fur, white, fur, hot, white], [dim, s, s, s, s]]
+    at = [(AT + i, j + 1, ch) for j, row in enumerate(MOUSE.split()) for i, ch in enumerate(row) if ch != "."] + [(AT + i, j + 1, "W") for j, i in TWITCH]
+    for k, y0 in enumerate(HOLES):
+        r = t.runs["mouse%d" % k]
+        r["frames"] = [list(p) for p in poses]
+        for n in range(5):
+            t.pal[r["start"] + n] = np.array(poses[0][n], np.float32)
+        for x, j, ch in at:
+            if x < EDGE:
+                if ch == "D":
+                    continue                                              # his outline, in there, is the dark
+                n = 0
+            else:
+                n = " LDPW".index("D" if ch == "K" else ch)
+            assert t.shelf[y0 + j, x] == (shelf if n else 0), "mouse %d stands on another colour at %d, %d" % (k, x, y0 + j)
+            t.lab[y0 + j, x] = r["start"] + n
 
 
 # ================================================================== the mouse run ==
@@ -2512,13 +2733,18 @@ def mouserun(t):
     t.rich.append((44, 228, 68, 260)), t.rich.append((9, 210, 20, 224))
 
 
+WAY_IN = (251.4, 258.7, 266.2, 303.4, 310.9)                             # the arrows' lines: each lies between two of the rail's sleepers
+
+
 def run_arrows(t):
-    """The way in, up the alley beside the rail."""
+    """The way in, on the floor and half under the rail, as the ball goes: the point and one arm between the wires, the other
+    arm out in the alley. The rail lies over them. The last ones follow it round, to the hole."""
     i = t.runs["climb"]["start"]
-    for k, (x0, y0) in enumerate(((34.5, 254), (35, 264), (35.5, 274), (36.5, 300), (36.5, 310))):
-        w = E.bwin([(x0, y0)], 9, "w")
-        x, y = np.abs(E.XW[w] - x0), E.YW[w] / ASP - y0
-        m = (np.abs(y - x * 0.62) < 1.5) & (x < 5.2) & ~t.railpix[w] & (t.cover_w()[w] < 0.5) & (t.lab[w] == 0)
+    for k, y0 in enumerate(WAY_IN):
+        x0 = 21.5 + 0.0125 * max(0.0, 268.0 - y0) ** 2
+        w = E.bwin([(x0, y0)], 13, "w")
+        x, y = E.XW[w] - x0, E.YW[w] - y0 * ASP
+        m = (np.abs(y - np.abs(x) * 0.66) < 1.75) & (np.abs(x) < 10.4) & ~t.railpix[w] & (t.cover_w()[w] < 0.5) & (t.lab[w] == 0)
         t.lab[w][m] = i + k % 3
 
 
@@ -2754,6 +2980,8 @@ def walls(t, L):
     for w in L["walls"]:
         if w["id"] in ("key", "latch") or (w["id"] or "").startswith("mouse") or w["a"][0] == 152:
             continue
+        if tuple(w["a"]) in BOX and tuple(w["b"]) in BOX:
+            continue                                                     # the cabinet's own edge: see musicbox()
         a, b, r = w["a"], w["b"], w["r"]
         if a[1] < 90 and a[0] > 136 and b[1] < 95 and w["r"] == 2:
             ramp = "brass"
@@ -2992,7 +3220,6 @@ def build():
     rod((156, 281), (118, 275))
     rod((156, 314), (214, 302))
     ramp(t)
-    siding_mouth(t)
     arch(t)
     bezels(t, L)
     lift(t)

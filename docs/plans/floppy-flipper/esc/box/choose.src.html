@@ -25,7 +25,7 @@ p.note{color:var(--dim);font-size:14px}
 <div id="opts"></div>
 <button id="more" aria-expanded="false">The others</button>
 <div id="rest" hidden></div>
-<button id="hold">Hold to see it as it is</button>
+<button id="hold">Hold to see it as it was</button>
 <p id="say"></p>
 <div class="row" id="play"><span>Box</span></div>
 <div class="row" id="ball"><span>Ball</span></div>
@@ -36,10 +36,10 @@ p.note{color:var(--dim);font-size:14px}
 <script>
 const D=/*DATA*/null;
 const $=i=>document.getElementById(i),raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const W=320,Y0=D.y0,H=D.y1-Y0,[PX,PY,QX,QY]=D.patch,PW=QX-PX;
+const W=320,Y0=D.y0,H=D.y1-Y0;
 const bit=(b,n)=>b[n>>3]>>(7-(n&7))&1;
 const base=raw(D.base),ob=raw(D.over),over=new Uint8Array(W*H).map((_,n)=>bit(ob,n));
-const plates=D.opts.map(o=>{const p=base.slice(),v=over.slice(),x=raw(o.px),b=raw(o.ov);
+const plates=D.opts.map(o=>{const p=base.slice(),v=over.slice(),x=raw(o.px),b=raw(o.ov),[PX,PY,QX,QY]=o.patch,PW=QX-PX;
  for(let y=PY;y<QY;y++)for(let c=PX;c<QX;c++){const s=(y-PY)*PW+c-PX,d=(y-Y0)*W+c;p[d]=x[s];v[d]=bit(b,s)}
  for(const f of D.flips){const a=raw(f.px);for(let y=0;y<f.h;y++)for(let c=0;c<f.w;c++){const q=a[y*f.w+c],l=y+f.y-Y0;if(q&&l>=0&&l<H)p[l*W+c+f.x]=q}}
  return{p,v}});
@@ -67,11 +67,11 @@ let spun=0;const tick={},rgb=new Uint8Array(768),lut=new Uint32Array(256);
 const F=new Map(),dec=s=>F.get(s)||(F.set(s,raw(s)),F.get(s));
 function put(at,q){rgb.set(q,at*3)}
 function colours(dt,o,song){const S=D.scenes[st.look];rgb.set(pal0);if(S.art)put(0,dec(S.art));put(48,dec(S.low));
- for(const r of D.runs){let q=S.runs[r.name]||r;if(r.name==='barrel')q=o.barrel[st.look]||q;
+ for(const r of D.runs){let q=S.runs[r.name]||r;if(o.own[r.name])q=o.own[r.name][st.look];
   if(r.on){const on=r.name==='songs'?song:r.name==='wish'?(song==null?1:-1):r.name==='levers'||r.name==='dest'?0:-1,A=dec(r.on),Z=dec(r.off);
    for(let k=0;k<r.n;k++){const s=(k===on?A:Z).subarray(k*3,k*3+3);put(r.start+k,s)}continue}
   let k=0;
-  if(r.kind==='state'){k=D.pose[r.name]||0;if(r.name==='trapbox'&&held>0)k=0}
+  if(r.kind==='state'){k=D.pose[r.name]||0;if(r.name==='trapbox'&&song!=null&&!(shown&&!free))k=0}
   else{if(tick[r.name]==null)tick[r.name]=0;if(r.name!=='barrel'||song!=null||spun>0)tick[r.name]+=dt*1000/q.ms;k=Math.floor(tick[r.name])%q.f.length}
   put(r.start,dec(q.f[Math.min(k,q.f.length-1)]))}
  for(let n=0;n<256;n++)lut[n]=0xff000000|rgb[n*3+2]<<16|rgb[n*3+1]<<8|rgb[n*3];
@@ -89,7 +89,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  for(let k=0,s=t*W;k<64000;k++,s++)out[k]=lut[P.p[s]];
  if(shown){const f=pose()*B.w*B.h,x0=Math.round(bx-B.w/2),y0=Math.round(by-B.h/2);
   for(let y=0;y<B.h;y++)for(let x=0;x<B.w;x++){const q=bf[f+y*B.w+x],X=x0+x,Y=y0+y-st.view;if(q===255||X<0||X>319||Y<0||Y>199)continue;
-   if(free&&P.v[(Y+t)*W+X])continue;if(!free&&D.opts[n].k==='f'&&bx>74&&bx<92&&by>236&&Y+st.view>258-(X-82)*.29)continue;out[Y*320+X]=ball16[q]}}
+   if(free&&P.v[(Y+t)*W+X])continue;if(!free&&'sf'.includes(D.opts[n].k)&&bx>74&&bx<92&&by>236&&Y+st.view>258-(X-82)*.29)continue;out[Y*320+X]=ball16[q]}}
  og.putImageData(im,0,0);g.imageSmoothingEnabled=false;
  if(st.near){const[a,b,w,h]=near();g.drawImage(off,a,b,w,h,0,0,320,200)}else g.drawImage(off,0,0)}
 /* ---- the keys ---- */
