@@ -2,11 +2,13 @@
 """Floppy Flipper, "Reload tables" (FLIPPER-SPEC 85.5): a disk of tables in the game's
 place, changed in the drive while the window is up.
 
-    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|states|damage|scores|ready|fixed]
+    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|swapped|states|damage|scores|ready|fixed]
 
 flow     the game's disk out, a disk with no FLIPPER.O88 in: listed, played, played again,
          another such disk by one press, the game's own back; a best score made on the way
          is written to the game's disk alone, and not a byte to the others
+swapped  the disk changed before the first press: any disk with the same FLIPPER.O88 is read
+         by that one press, one without or of another build is refused
 states   what the window says, and that it stays whole: the wrong disk at the first press, a
          disk that cannot be read, one with no table, damaged and foreign ones, a table's
          disk gone when Play is pressed, no memory (greyed); no claim grows over presses, and
@@ -190,9 +192,9 @@ def flow(card):
         t = r.press("first", "mouse")
         c1 = r.claims()
         r.say("the first press, on the button: change the disk (%.1f s)" % t, r.st() == ("CHANGE", 1, 0), r.st())
-        kept = sum(c1) - -(-(B / "ffshell.bin").stat().st_size // 512) * 512       # (the window's part apart)
-        eng = -(-(B / "ffeng.bin").stat().st_size // 1024) * 1024
-        r.say("...and what is held is the engine and under 22KB", len(c1) == 3 and eng <= kept < eng + 22 * 1024, (c1, eng))
+        eng, win = (-(-(B / f).stat().st_size // 512) * 512 for f in ("ffeng.bin", "ffshell.bin"))
+        r.say("...and what is held is the window's part, the engine and under 22KB",
+              len(c1) == 3 and c1[0] < 22 * 1024 and abs(c1[1] - win) <= 1024 and abs(c1[2] - eng) <= 1024, (c1, win, eng))
         r.shot("change")
         r.swap(tabs)
         t = r.press("second")
@@ -272,6 +274,45 @@ def states(card):
         r.press("home")
         ui.close(ui.window("Floppy Flipper")); M.guest_sleep(m, 1)
         r.say("the window closed: every claim gone", r.claims() == [], r.claims())
+    return not r.bad
+
+
+def swapped(card):
+    """The disk changed BEFORE the first press (FLIPPER-SPEC 85.5): the parts come off any
+    disk with the same FLIPPER.O88, and off no other."""
+    game = (B / "flipper.o88").read_bytes()
+    home, like = (disk("%s-%s.img" % (n, card), B / "flipper.o88", B / t) for n, t in (("alike1", "EVENTHZN.FFT"), ("alike2", "640K.FFT")))
+    six = fresh(card, "six", "640k-360.img")
+    d = OUT / ("w" + card); d.mkdir(exist_ok=True)
+    f = bytearray(game); f[-3000] ^= 0x41; (d / "flipper.o88").write_bytes(f)
+    wrong = disk("wrong-%s.img" % card, d / "flipper.o88", B / "640K.FFT")
+    tabs = disk("tables-%s.img" % card, B / "640K.FFT")
+    was = {p: p.read_bytes() for p in (wrong, tabs)}
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; r.ready(); c0 = r.claims()
+        for what, img in (("no FLIPPER.O88 on it", tabs), ("another build's, of the same size", wrong)):
+            r.swap(img); r.press(what)
+            r.say("%s: refused, and nothing kept" % what,         # (a video module that stood ready may go)
+                  r.st()[0] == "GAME" and all(c in c0 for c in r.claims()), (r.st(), r.claims(), c0))
+        r.shot("refused")
+        r.swap(six)
+        t = r.press("one press", "mouse"); c1 = r.claims()
+        r.say("a disk with the same one: its table, by one press (%.1f s)" % t, r.st() == ("-", 1, 1) and r.name() == "640K", (r.st(), r.name()))
+        r.shot("one press")
+        t = play(r, "640K", 765432)
+        r.say("it plays (%.1f s), and its score waits for the game's disk" % t[0], r.st() == ("KEPT", 1, 1) and r.claims() == c1, (r.st(), r.claims()))
+        r.swap(home); r.press("home")
+        r.say("the game's own again", r.st() == ("-", 1, 0) and r.name() == "EVENT HORIZON", (r.st(), r.name()))
+        r.swap(tabs)
+        c = cfg(home)
+        r.say("...and it has the score", c and record(c, "640K") == 765432, c and record(c, "640K"))
+        r.say("the refused disks have not had a byte written", all(p.read_bytes() == b for p, b in was.items()))
+    home2 = disk("alike1-%s.img" % card, B / "flipper.o88", B / "EVENTHZN.FFT")
+    bad = r.bad
+    with booted(card, home2) as ui:
+        r = Run(ui, card); r.bad = bad; r.cur = home2; r.ready(); r.swap(like)
+        r.press("a disk alike")
+        r.say("a disk whose FLIPPER.O88 lies where the game's does: its own table", r.name() == "640K" and r.st()[:2] == ("-", 1), (r.st(), r.name()))
     return not r.bad
 
 
@@ -552,7 +593,7 @@ def ready(card):
     return not r.bad
 
 
-LEGS = dict(flow=flow, states=states, damage=damage, scores=scores, ready=ready, fixed=fixed)
+LEGS = dict(flow=flow, swapped=swapped, states=states, damage=damage, scores=scores, ready=ready, fixed=fixed)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
