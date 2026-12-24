@@ -78,6 +78,7 @@ def colours(a):
         assert r["start"] >= 96 and (r["zone"] is None) == (r["start"] < 192), r["name"]
         runs.append(rec)
     names = {r["name"]: r for r in runs}
+    assert names["jobs"]["n"] == 10, "a lamp of the night's work is two halves: table.js asks for ten"
     assert set(RUNS) <= set(names), "the picture has no run " + " ".join(set(RUNS) - set(names))
     looks = {}
     for s in a["scenes"]:

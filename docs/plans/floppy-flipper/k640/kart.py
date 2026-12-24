@@ -1901,18 +1901,18 @@ hs["heat"] = lampstate("heat", [[1.0 if k < 5 else (0.5 if k == 5 and f else 0.0
 t.scene("turbo", "TURBO: 10 MHz", "The button is in: everything half as fast again, and the processor glows.",
         art=ARTS["turbo"], runs={**programs("vga", STATES["vga"][0], turbo=True), **hs})
 
-# ---- SCREEN SAVER: the lights are out; what is touched lights (here a can, a slot, two chips and the speaker have been)
+# ---- SCREEN SAVER: the lights are out. This is the table AT REST: what is touched is lit by the game and by the page, from here
+# (it had a can, a slot, two chips and the speaker just touched, and the game showed them so all through). The program that runs
+# is this one, so its own light blinks; a lamp's dark is its dimmest frame
 SVD = 0.30
 sv = {n_: ([[moon(c, SVD) for c in HELD[n_]]], 500) for n_ in FREE}
 SVART = [moon(c, 0.62 if n_ == "wall" else 0.50 if n_ in ("gold", "red") else SVD) for n_, cs in RAMPS for c in cs]
 sl_off = dark(LAMPS, 0.45)
-sl_off["chips"] = ([[moon(CHIP_ON, 0.5) if k not in (4, 12) else (190, 200, 240) for k in range(24)]], 500)
-sl_off["cards"] = ([[t.runs["cards"]["on"][k] if k // 3 == 1 else dim(t.runs["cards"]["off"][k], 0.45) for k in range(15)]], 500)
-sl_off["bay"] = ([[t.runs["bay"]["on"][k] if k == 1 else dim(BAYF, 0.5) for k in range(5)]], 500)
-sl_off["speaker"] = lampstate("speaker", [[max(0.0, 1 - abs(f - 2 * k) * 0.35) for k in range(3)] for f in range(10)], 90)
+sl_off["chips"] = ([[moon(CHIP_ON, 0.5)] * 24], 500)
+sl_off["cards"] = ([[dim(c, 0.45) for c in t.runs["cards"]["off"]]], 500)
+sl_off["bay"] = ([[dim(BAYF, 0.5)] * 5], 500)
 sl_off["launch"] = ([[moon(c, SVD) for c in t.runs["launch"]["off"]]], 500)
 sl_off["prog"] = lampstate("prog", [[1.0 if k == 4 and f < 3 else 0.0 for k in range(5)] for f in range(5)], 90)
-sv["charge"] = ([charge_idle(0)] + [[K.lerp((26, 16, 12), c, 0.9 ** f) for c in charge_idle(0)] for f in range(12)], 90)
 t.scene("saver", "SCREEN SAVER", "Dark, the rails in moonlight; whatever is touched lights, and fades.", art=SVART, runs={**sv, **sl_off})
 
 # ---- PARITY CHECK 1: the tilt. Mono at once, every lamp out, every run stopped; one chip blinks, the bad one

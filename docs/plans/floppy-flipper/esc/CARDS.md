@@ -66,7 +66,7 @@ Fifty props, 56 sprites of the 104. The first pose is the plate, exactly; it is 
 ![the CGA's poses](out/props/CONTACT-cga.png)
 ![the Hercules's poses](out/props/CONTACT-herc.png)
 
-**Where they fit.** CGA: 37,992 bytes, a claim of its own. Hercules: 33,760 behind the ball's blur frames (room
+**Where they fit.** CGA: 38,280 bytes, a claim of its own. Hercules: 34,192 behind the ball's blur frames (room
 34,512, if this ball's frames are Event Horizon's size) and 27,840, the four flippers AND `great`, behind the regions
 grid (room 51,681). So `great` must be the fifth sprite and go where a flipper goes, or it is the first to stand still.
 Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the same picture once.
@@ -117,14 +117,14 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 | `wish2` | she wants the levers, the keys | off on | 120, 336: 32 x 16 | 192 | 240 | now and then |
 | `song2` | the song that is picked, or plays | off on | 100, 280: 24 x 15 | 112 | 160 | now and then |
 | `back2` | turn backs held > 2 | off on | 176, 546: 20 x 18 | 140 | 200 | now and then |
-| `job0` | job 0 is done; blinking, it is the one asked for | off on | 108, 525: 24 x 17 | 112 | 192 | now and then |
-| `job1` | job 1 is done; blinking, it is the one asked for | off on | 128, 518: 24 x 17 | 112 | 160 | now and then |
-| `job2` | job 2 is done; blinking, it is the one asked for | off on | 148, 516: 24 x 16 | 128 | 160 | now and then |
-| `job3` | job 3 is done; blinking, it is the one asked for | off on | 168, 518: 24 x 17 | 112 | 160 | now and then |
-| `job4` | job 4 is done; blinking, it is the one asked for | off on | 188, 525: 24 x 17 | 112 | 192 | now and then |
+| `job0` | job 0 is done; half, it is begun; blinking, it is the one asked for | off on half | 108, 525: 24 x 17 | 168 | 288 | now and then |
+| `job1` | job 1 is done; half, it is begun; blinking, it is the one asked for | off on half | 128, 518: 24 x 17 | 168 | 240 | now and then |
+| `job2` | job 2 is done; half, it is begun; blinking, it is the one asked for | off on half | 148, 516: 24 x 16 | 192 | 240 | now and then |
+| `job3` | job 3 is done; half, it is begun; blinking, it is the one asked for | off on half | 168, 518: 24 x 17 | 168 | 240 | now and then |
+| `job4` | job 4 is done; half, it is begun; blinking, it is the one asked for | off on half | 188, 525: 24 x 17 | 168 | 288 | now and then |
 | `keyl` | keys 0 to 2: want winding; EV KEY | off on | 28, 352: 12 x 12, at 3 places | 72 | 216 | now and then |
 | `keyr` | keys 3 to 5 | off on | 292, 397: 12 x 9, at 3 places | 180 | 144 | now and then |
-| **all 56 sprites** | | | | **37992** | **61600** | |
+| **all 56 sprites** | | | | **38280** | **62032** | |
 <!-- end of the table -->
 
 - **`trapbox` is two things in one box**: the trapdoor in the rail and, 30 lines under it, the mouth in the music box's lid. They open and shut
@@ -134,6 +134,8 @@ Bytes are as `tools/ffk640.py` cuts a box: whole bytes, whole scroll rows, the s
 - **The wheel under the junction is the VGA's alone**: on the small cards it closes up the one clear gap beside the siding's wire.
 - **`spin` is a paddle wheel on the music box's own drum**, at the drum's slope: `escapement.py`'s `paddle()`, pixel for pixel.
 - **A mouse's `in` is an empty hole.** The VGA has a fifth picture, `stir` (only a dim shape in the hole), which the cards do not.
+- **A job's lamp has a third pose, `half`**: begun and not done, the bulb full to its middle. It is the LAST, so `off` is still 0 and `on` still 1.
+  On the Hercules the sign in the dry half is a half tone, or it would be as white as the light.
 - **The songs' lamps are in the box's front**, drawn after its works.
 - **The hour has six places, not twelve**: a night goes from seven to twelve and MISSED from twelve to seven.
 - **The pendulum has seven places** and only what is below its case moves: the case, a fan of brass ribs, hides the top of

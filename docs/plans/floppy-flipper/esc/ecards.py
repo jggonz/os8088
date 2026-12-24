@@ -1402,10 +1402,21 @@ def cartouche():
 
 
 def job(k, lit=False):
+    """A job of the night: dark, lit, or "half": begun and not done, the bulb full to its middle."""
     x, y = JOBS[k]
     rows = PICTURES[k].split()
     a = Bits(int(round(x - len(rows[0]) / 2.0)), int(round(y - len(rows) / 2.0)), PICTURES[k])
-    return lens(x, y, 8.0, lit, a, (1, 2, 1, 2, 2)[k])
+    if lit != "half":
+        return lens(x, y, 8.0, lit, a, (1, 2, 1, 2, 2)[k])
+    dry, wet = lens(x, y, 8.0, False, a, (1, 2, 1, 2, 2)[k]), lens(x, y, 8.0, True, a)
+    top = a.y + WET
+    low = rect(x - 10, top, x + 10, y + 10)                # (the picture's own dry rows are blank, so that it stays where it is)
+    dip = Bits(a.x, a.y, "\n".join("." * len(r) if j < WET else r for j, r in enumerate(rows)))
+    dry = [(q, c, "chk" if isinstance(q, Bits) else h) for q, c, h in dry]                 # (on the Hercules a dark lamp's sign is as white as the light: dimmed)
+    return dry + [(dip if isinstance(q, Bits) else both(q, low), c, h) for q, c, h in wet]
+
+
+WET = 5                                                    # a begun job's bulb is full to here: the first row of its picture that is in the light
 
 
 BACKS = ((134, 555), (160, 562), (186, 555))

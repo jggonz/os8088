@@ -35,7 +35,7 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 | owl's head, cups, cuckoo | kickers | the cuckoo is there only while it is out |
 | mice | three drop targets on a board: a clock-case pillar, a hole for each | a blow anywhere on the board takes the nearest that is up |
 | run | a hole at the head of the left alley | carried under the machine 1.17 s (its clip), out at (20, 178); takes a mouse |
-| music box | an oak cabinet: a mouth in its lid under the trapdoor, which opens and shuts with it; its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
+| music box | an oak cabinet: a mouth in its lid under the trapdoor, which opens and shuts with it; its drawer | holds the ball 2.4 s, the lid's clip among them, and 1.2 s more for a ball that wakes the music towards the job (ROUND7.md, 6: a page says so before the song is chosen); the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
 | latch | a wall over the left drop | shut for a time when the three mice are caught |
 | catch | the foot of the left drop | armed (ball save, or a turn back held) it holds the ball where it is seen; a save springs it up the lane; a turn back holds 0.9 s and then time runs back |
 | turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture; 4.60 s in whole frames): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
@@ -51,7 +51,8 @@ second.
 (what each night changes), `t.job`, `t.stroke`, `t.catch`, `t.rule`. In short:
 
 - **Jobs** in any order; the owl looks at the one asked for (up, across, down);
-  a knock on her head asks for the next still open.
+  a knock on her head asks for the next still open. She never asks for one that
+  must wait (the box shut for its song, the mice away) while another is open.
 - **A job done:** 20,000 if it was the one she asked for, else 10,000 ([ROUND7.md](ROUND7.md)); the hour, a turn back (nights 1 and 2: every job; later
   every second), the cuckoo out for 20 s. **The cuckoo hit:** 10,000 and the
   ball save set again for 15 s.

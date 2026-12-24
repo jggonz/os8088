@@ -1147,9 +1147,15 @@ FFSH_BUFSZ  equ 17408           ; the biggest picture (15,360 bytes: 160 x
 FFSH_HEADB  equ 2048            ; a table's first bytes, read for its name and
                                 ; its directory (126 entries: one read)
 FFSH_CW     equ 608             ; the window's content: its width on every
+%ifdef FFW_LOOK
+FFSH_HT     equ 280             ; (a PROTOTYPE of the window's page: ffshell.asm)
+FFSH_HM     equ 206
+FFSH_HS     equ 134
+%else
 FFSH_HT     equ 272             ; desktop, and its rows on a 480-line one...
 FFSH_HM     equ 198             ; ...a 350 (the Hercules's 348)...
 FFSH_HS     equ 134             ; ...and a 200
+%endif
 FFSH_BARX   equ 168             ; the launch's bar, on the status line: this
 FFSH_BARR   equ 592             ; far in from its text, to this x
 FFSA_NONE   equ 0               ; FFSH_*'s answers: nothing

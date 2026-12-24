@@ -41,8 +41,10 @@ def around(polys, pad=0.0):
     return min(q[0] for q in b) - pad, min(q[1] for q in b) - pad, max(q[2] for q in b) + pad, max(q[3] for q in b) + pad
 
 
-def lamp(pid, fn, driver, layer, box=None, places=None, note="", often="now and then"):
+def lamp(pid, fn, driver, layer, box=None, places=None, note="", often="now and then", half=False):
     ps = dict(off=fn(False), on=fn(True))
+    if half:
+        ps["half"] = fn("half")                            # (the last, so that off stays 0 and on stays 1)
     add(pid, "SLOW", driver, ps, box or around([ps["off"], ps["on"]]), often, layer, places, {"0": [["on", None]]}, note)
 
 
@@ -101,7 +103,7 @@ def records():
         lamp("song%d" % n, lambda v, n=n: C.song(n, v), "the song that is picked, or plays", "song%d" % n)
         lamp("back%d" % n, lambda v, n=n: C.back(n, v), "turn backs held > %d" % n, "back%d" % n)
     for n in range(5):
-        lamp("job%d" % n, lambda v, n=n: C.job(n, v), "job %d is done; blinking, it is the one asked for" % n, "job%d" % n)
+        lamp("job%d" % n, lambda v, n=n: C.job(n, v), "job %d is done; half, it is begun; blinking, it is the one asked for" % n, "job%d" % n, half=True)
     lamp("keyl", lambda v: C.key_left(0, v), "keys 0 to 2: want winding; EV KEY", None, C.STAMPS["keyl"][1], C.STAMPS["keyl"][0])
     lamp("keyr", lambda v: C.key_right(0, v), "keys 3 to 5", None, C.STAMPS["keyr"][1], C.STAMPS["keyr"][0])
 

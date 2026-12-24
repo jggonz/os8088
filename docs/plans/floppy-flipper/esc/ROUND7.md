@@ -81,3 +81,103 @@ instruments and not things to hit: the rail's lamps by the display, the turn bac
 | `strike` | HIT ANY LIGHT for STRIKE IT! | as before |
 
 `hoot` is as it was: the job's page comes after it and says PAYS DOUBLE.
+
+## 6. A job done is SAID when it is done (the owner, 2026-12-24)
+
+"Put a ball into the music box": "This one seems to only 'complete' after the box has played its full song. Can it
+complete on entry, to be less confusing that 'its done'?" The rule already does it on entry (`grab`: the points, the hour,
+the lamp); the display does not say so: the lid's clip and the choice of a song lie over the job's page.
+
+- When the ball that goes in FINISHES the job, the box holds it **1.2 s longer** (3.6 s for 2.4): the lid's clip (0.83 s),
+  then a page `awake` for 1.2 s: THE MUSIC WAKES / {HOUR} O'CLOCK / {POINTS}, then the choice of a song as ever. The flipper
+  keys choose from the first step, as before. A ball that does not finish the job (the box before or after it is done, or
+  1 OF 2 on a later night): 2.4 s, as before; 1 OF 2 is said on the way, if there is room.
+- The sting of a job done, the hour hand and the lamp come at the entry, not after the song.
+- The fifth job of a night: MIDNIGHT's freeze comes first, as before.
+- **Every job**: its page is to be seen within a second of the moment it is done, whatever clip or page is up. Check
+  the mice (taken by the mouse run, under its clip), the clock (struck, or by a ride) and the signals too.
+
+**Built, in the model, the pages and the web page. The engine follows this:**
+
+- `HOLD_WAKE` 168 / 144 / 120 steps, added to `timer` in `grab`, after `job`, if `did[MUSIC]` went up there and `mid` is 0 (6.1: finished or not).
+- `awake` is the LAST page, number 51 (50 from 0): THE MUSIC / WAKES / {HOUR} O'CLOCK / {POINTS}. No new value, no new sprite. 4,768 bytes packed, all 51.
+- A flag of the display's, `wake`: GRAB clears it, or sets it for a ball that does not end the job (6.1); JOB said while the state is `ST_BOX` sets it. While it is set the lid's clip is counted from
+  `HOLD_BOX + HOLD_WAKE - timer`.
+- JOB in the box says `awake` in place of `oclock`, for 1.2 s from the end of the clip; then `song1` to `song3` as ever; `job` waits until the ball is out.
+- **A job's page (`oclock`, `oclock2`, `awake`) has rank 9**, not 8, so that it takes the place of `again` and `up` at once. A page of rank 9 less
+  than a second old had swallowed it whole.
+- **The mouse run**: when the mouse it takes ends the job, the clip `run` gives way to the page at its 8th frame (0.67 s), and the ball is out at 1.17 s.
+  Before, the page came with the ball.
+- The signals, the winding keys, the board, the clock struck and both rides said it at once already. The sting, the hour hand and the lamp came
+  at the entry already.
+- **ONE ball wakes the music, on EVERY night** (a rule: new). The owner meant the LAMP: it went on blinking after the box had
+  taken a ball, until the song was over. Measured on the VGA's engine (night 1, music asked for): the lamp is lit and
+  steady from the entry on, all through the song. But from night 3 the job wanted 2, the box is shut while its song
+  plays, and she went on asking: half a minute of a lamp that says "do it" at a door that is locked. So N_MUSIC is 1
+  in every row of NIGHTS; the other jobs go on growing with the nights. "1 OF 2" above falls away for the box.
+- The same trap elsewhere? A job that is asked for and CANNOT be gone on with just now (the mice while they are away
+  after the third) is worth a look: what does its lamp say then?
+  - Looked at: the mice had it, and as bad (nights 3 to 6: a quarter of the time they were asked for, the board was empty). 6.1 answers it.
+
+### 6.1 Changed the same day: several stay, and are SHOWN (this is what holds; the "ONE ball on EVERY night" above does not)
+
+The owner: "Multiple would be fine if we had a way to display it, and we hinted it in the help/display. Light half the bulb
+maybe? If not, then back to 1 (or 1 set of mice) for completion is fine." There is a way, so N_MUSIC stays 1, 1, 2, 2, 2, 2
+and the mice as they were.
+
+- **A job's lamp has three states**: dark (not begun), HALF (begun, not done), lit (done). For all five jobs. The one
+  asked for blinks: between dark and lit when not begun, between half and lit when begun, slowly enough to be told apart.
+  VGA and page: the lamp's own entry in a middle colour (no entry is free to cut a bulb in two), plainly between the two, in
+  every look. CGA and Hercules: a third pose, the bulb filled to the half.
+- **She never asks for what cannot be gone on with.** Music begun and the box shut for its song; the mice away after the
+  third: she then asks for the next job that is open and can be done (`next_job` passes over them; if nothing else is
+  open she asks for it all the same, and the page says why). When the box opens or the mice are back she does not turn back
+  by herself; a knock does that as ever. The job she asks for pays double as it stands when it is DONE.
+- **The display says it**: when a ball wakes the music and it is not done, the page after the lid: THE MUSIC WAKES / 1 OF 2 /
+  AGAIN AFTER THE SONG (or shorter); the third mouse of a night that wants more: {N} OF {M} / THEY COME BACK. The job's
+  own page keeps its count.
+- **The help says it** where the jobs are: "Later nights want more of each: a lamp half lit is a job begun", and at the
+  music and the mice in a few words.
+- The hold of 1.2 s longer is for a ball that wakes the music, whether it finishes the job or not.
+
+**Built, in the model, the pages and the web page. The engine follows this:**
+
+- **The model.** N_MUSIC 1, 1, 2, 2, 2, 2 and every other night's number as before. No new state word.
+  - `next_job(i)`: round the five from i + 1; the first that is open AND can be done. The music cannot while `song` is not 0 or the state is `ST_BOX`
+    (so not a song left over from the night before either); the mice cannot while `drops` is 0. If none can, the LAST open one the round
+    met, which is i itself if i is open; 5 if none is open.
+  - `pass_over(i)`: if `mid` is 0 and `ask` is i, `ask` = `next_job(i)`. Called twice: in `grab`, after `HOLD_WAKE` is added, if `did[MUSIC]` is still
+    under the night's number; and in `mouse`, first thing under `drops` = 0, if `did[MICE]` is.
+  - `etrace.py` refuses traces that do not do both.
+- **The lamps** `jobs`: 6.2 says how. A lamp's lower half is lit if `did` is over 0, its upper if the job is done, and what is dark of the one asked
+  for blinks, 0.25 s and 0.25 s (`bl`). All dark at midnight. In attract a lamp is both halves. The small cards' third pose is `half`, 2, of job0 to
+  job4 in `out/esc-props.json`.
+- **The pages**, two more at the end, 53 in all, 4,878 bytes packed; no new value or sprite. DID and NEED on both are that JOB's own, from the message,
+  since `ask` has moved on.
+  - 52, `begun`: THE MUSIC WAKES / {DID} OF {NEED} / AGAIN AFTER / THE SONG. GRAB says it, rank 9, 1.2 s, where `awake` stands, if `mid` is 0 and
+    `did[MUSIC]` is under the night's number; then `job`, seen when the ball is out.
+  - 53, `away`: {DID} OF {NEED} / THEY COME / BACK. LATCHED says it, rank 7, 2 s, if `mid` is 0 and `did[MICE]` is under the night's number, and
+    after it `latched`, then `job`. Otherwise `latched` as before.
+  - Where the `job` page would be up for a job that must wait (she asks because nothing else is left): `begun` for `job3` while `song` is not 0, `away` for
+    `job4` while `drops` is 0.
+- **"How to play" on the page**: "Later nights want more of each. A lamp half lit is a job begun. The music box takes the next ball when its
+  song is over, and three mice caught come back." The help pages (`ehelp.py`) are the engine's to say it in.
+
+### 6.2 HALF is a bulb SPLIT IN TWO, on every card (the owner, 2026-12-24; it replaces the middle colour of 6.1)
+
+"Half lit - I was meaning split in half. Otherwise there is no good way for the viewer to tell the difference between 'dim'
+and 'fully lit' since there is no comparison onscreen. That also allows the blink to highlight 'half is not done yet'."
+
+| the job | lower half | upper half |
+|---|---|---|
+| not begun | dark | dark |
+| not begun, and she asks for it | blinks | blinks |
+| begun | LIT, steady | dark |
+| begun, and she asks for it | LIT, steady | blinks |
+| done | lit | lit |
+
+All dark at midnight, as before. The blink is the one the jobs had (`bl`).
+- VGA and page: the run `jobs` has TEN entries for five: 0 to 4 the lower halves in the lamps' order, 5 to 9 the upper halves,
+  each half with its lamp's own `on` and `off`; `half` goes. The five entries come out of the low end's own 64 (`floor`,
+  `well`, `fling`), where it is seen least.
+- CGA and Hercules: the poses there are are right as they stand: off, on, half (half to on is the upper half blinking).

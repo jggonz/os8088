@@ -23,6 +23,7 @@ one behind for each new image).
 import argparse
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -1193,6 +1194,61 @@ LOOKS = (("mono", (0, 0, 0, 0, 0), 0, 0, 0), ("cga", (1, 1, 0, 0, 0), 0, 0, 0), 
          ("parity", (3, 3, 3, 3, 3), 0, 0, 1), ("vga", (3, 0, 0, 0, 0), 0, 0, 0))
 
 
+def saver(g, look, put):
+    """SCREEN SAVER's rule (FLIPPER-SPEC 104), off the card's own palette: at rest every run is the
+    scene's and every lamp dark, but for what the page's dark() keeps a part of, and the running
+    program's; a cap struck lights its run in the VIDEO card's own colours, and it goes out again."""
+    m, B = g.m, ffk640.build_json()
+    art, _, runs, asleep, on, dark, _, _ = ffk640.look_colours(look)
+    keep = set(re.search(r"const keep = /\^\(([\w|]+)\)\$/", (KDIR / "page/kpage.js").read_text())[1].split("|"))
+    six = lambda c, n: [tuple(v >> 2 for v in c[3 * i:3 * i + 3]) for i in range(n)]              # noqa: E731
+
+    def step(n=1):
+        for _ in range(n):
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+
+    def card():
+        m.outb(0x3C7, 0)
+        return [tuple(m.inb(0x3C9) & 63 for _ in range(3)) for _ in range(256)]
+
+    def judged(lit=()):
+        got, bad, at = card(), [], 0
+        for n in ffk640.RUN_ORDER:
+            k, s = B["runs"][n]["n"], B["runs"][n]["start"]
+            sets = [six(f, k) for f in runs[n][1]] if n in lit else [six(asleep[n], k)]
+            if got[s:s + k] not in sets:
+                bad.append(n)
+        for n in ffk640.LAMP_ORDER:
+            for i in range(B["lamps"][n]["n"]):
+                a, d, c = six(on[3 * at:3 * at + 3], 1)[0], six(dark[3 * at:3 * at + 3], 1)[0], got[158 + at]
+                part = [(abs(v - q), abs(p - q)) for v, p, q in zip(c, a, d)]
+                if n not in lit and not (n == "prog" and i == 4) and any(x > (0.4 * y + 1 if n in keep else 0) for x, y in part):
+                    bad.append("%s %d" % (n, i))
+                at += 1
+        return bad
+    put("ffs_parts", 9)
+    put("ffs_kickback", 1)
+    step(60)
+    rest = judged()
+    x, y = T.simmods()[1]["bumpers"][0][:2]                            # a cap, struck from above
+    put("ffs_state", 0)
+    m.write(g.eat("ffs_x"), struct.pack("<iihh", x, y - 24 * 256, 0, 300))
+    hit = []
+    for i in range(24):
+        step()
+        s = B["runs"]["charge"]["start"]
+        if card()[s:s + 3] in [six(f, 3) for f in runs["charge"][1]]:
+            hit.append(i)
+    put("ffs_state", 7)                                                 # (and held where nothing is)
+    m.write(g.eat("ffs_x"), struct.pack("<iihh", 176 * 256, int(150 * 1.2 * 256), 0, 0))
+    step(60)
+    after = judged()
+    print("     %-10s at rest %s; a cap struck lights in %d of 24 images; %d images on %s" % (
+        look, "dark" if not rest else "NOT DARK: %s" % rest[:8], len(hit), 60, "dark again" if not after else "NOT DARK: %s" % after[:8]))
+    return not rest and len(hit) > 8 and not after
+
+
 def looks(card):
     """THE COLOURS BY STATE (FLIPPER-SPEC 82, 83): the ball stopped (the model's
     ST_FREEZE), the cards, the program, Turbo and the tilt written by the host,
@@ -1253,6 +1309,9 @@ def looks(card):
             print("     %-10s look %2d, ball %d: %d of 24 images wrong%s" % (
                 look, now["look"], now["skin"], bad, "; colours not the look's: %s" % off if card == "vga" else ""))
             ok = ok and not bad and not off and now["look"] == ffk640.LOOKS.index(look)
+            if card == "vga" and look.startswith("saver"):
+                ok = saver(g, look, put) and ok
+                prev = older = None                         # (sixty images and a strike since)
         m.bp_exec()
         m.run()
     print("==== %s: %s" % (card, "every look is its own" if ok else "FAILED"))

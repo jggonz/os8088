@@ -4995,7 +4995,7 @@ game to game; the rest is by table:
 | the palette a VIDEO card changes | 256 colours by state (`k640-build.json`): a list of ranges and a few entries a window, as the mood's; the CGA's 3D8h and 3D9h together in the retrace. Runs held in one plain colour until their card is in | `FFV_PAL`'s mood path takes 64 entries; `FFJK_MOOD`'s record holds one state |
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
 | the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
-| SCREEN SAVER | the palette's dark state and what is touched lit | with the VIDEO palettes |
+| SCREEN SAVER | the palette's dark state and what is touched lit (104) | with the VIDEO palettes |
 | attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; 64.7 |
 
 The rows of `FFJ_FL` and `FFJ_BLINK` are in the chunk, empty.
@@ -7223,6 +7223,37 @@ there and nothing else is large yet).
 **Not reached**: the debt gone within the flip. It is paid 5.6 images from the key in the mean (5.9 before),
 and a ball lying on the middle flipper still owes at the ninth. Tried and left out: four or five owed steps an image for
 three, and the displays held while steps are owed; neither was better.
+
+## 104. SCREEN SAVER starts dark, and what is touched lights (640K, the VGA; 2026-12-24)
+
+**What was wrong.** The design's picture of it (`k640/kart.py`) had a can, a slot, two chips and the speaker
+just touched, to show how that looks. The page put them out by hand as it loaded; `tools/ffk640.py` packed them
+as they were. So the three caps' rings and the sling's bolt (one run), the SOUND slot, chips 4 and 12, the cone
+and SAVER's own light shone all through, in play and in attract. And the game had nothing that lights when
+touched: every lamp showed its state at full, and no run ever lit.
+
+**One source.** `kart.py`'s scene is the table at rest; page and game both read it out of `k640.json`, and the
+page's corrections are gone. The scene has the light of the program that runs, SAVER's, blinking, so a lamp's dark
+is its dimmest frame.
+
+**The touch** is `kpage.js`'s `touch()` and `dark()` (`ffk640c.inc`: `ffk_lite`, `ffk_wane`, `ffk_dim`; 464 bytes of
+640K's code). An event lights what it touched, by a table with the page's names: 13 runs, and the lamps by the thing or
+the slot. It goes down 16, 12, 8, 4, 0, a level in 38 steps: 1.1 s.
+
+- A lamp shows no more of itself than that; what tells where to aim (the slot wanted, ANY KEY, the steps,
+  the drive, the heat, Turbo, the programs) never under 6 of 16, the page's 0.35; the program that runs, all.
+- **A run is awake while it is at half or more**: in this look, "awake" has the VIDEO card's own frames (they
+  are in the file already) and "asleep" the scene's. So the module knows nothing of it. Three things are not the
+  page's: a run goes out at once, after some 0.8 s, and does not fade; it lights whatever card it wants; and
+  the inlane's line does not light with the bus's as the ball comes to it.
+- A chip in its socket is as dark as one that is out: its picture says which.
+- **In attract** nothing is touched, and the show's lamps are lit or not, as before.
+
+**The CGA and the Hercules** never had it: a CGA's SCREEN SAVER is two registers and a Hercules has no colours;
+their lamps show their state in it, as before.
+
+`ffk2.py vga --looks` reads the card's palette: every run and lamp dark at rest, with every card in and none; a cap
+struck; dark a second and a half later. No byte more on the disk.
 
 ## 110. A table of another height
 
