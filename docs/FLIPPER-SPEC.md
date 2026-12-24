@@ -7433,6 +7433,21 @@ resumed, twenty times, with time for the displays in one image of the way alone,
 Whatever a line in view says, it must be the line of one canvas the model has held. Without the second mend
 2 or 3 images are mixtures, in each of three runs; with it none.
 
+### 105.6 What is owed is paid top down (the CGA and the Hercules)
+
+`flipper-played-herc` was red in five runs of ten, always at EVERY refresh and in an image that ran late; at
+half refresh, which a 4.77 MHz machine plays by itself (101), it had no wrong image. After the sync the
+sprites went first, in the beam's order (90.6), then the display's rows, and the ball after both unless
+ALL of it began below the ball (52). In the image that was timed a display above two flippers was paid
+40k clocks after the sync, and the beam had passed it.
+
+`ffv_posew` now takes everything in one order. The display's rows go before the first sprite that begins
+below them. The ball's boxes go as soon as all that is left begins below them, which is section 52's
+rule asked before each sprite and not once.
+
+**The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
+(`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
+
 ## 110. A table of another height
 
 ESCAPEMENT (`plans/floppy-flipper/esc/DESIGN.md`) is 640 lines; the others are 600.
