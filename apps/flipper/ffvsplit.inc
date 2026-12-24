@@ -17,6 +17,8 @@
 FFV_ZART    equ 48              ; the bank's entries: 16 from here...
 FFV_ZMOV    equ 192             ; ...and 64 from here
 FFV_ZN      equ 80
+FFV_ZMANY   equ 10              ; so many groups in the queue are a look that goes over
+FFV_ZFEW    equ 3               ; ...until there are fewer than these
 FFV_ZROOM   equ 44              ; what of a bank may be left for the window an image
                                 ; that shows it comes with
 FFV_ZGS     equ FFZ_NG * PG_SIZE
@@ -807,6 +809,7 @@ ffv_zcur:   db 0                ; the end whose bank is in, or going in
 ffv_zleft:  db 0                ; the colours of it still to write
 ffv_zrow0:  db 0                ; FFV_BALLC's last answer (FFR_ROW0)
 ffv_zway:   db 0                ; the way the runs' records have them turn
+ffv_zgo:    db 0                ; a look goes over: the colours before the ball's box
     align 2, db 0
 ffv_zw:     times FFPL_ZSIZE db 0 ; what the engine last asked for
     align 2, db 0

@@ -3538,12 +3538,9 @@ what counts is its length and where it lies in its first sector (64 bytes in,
 now) together. The first drawing of this page, three lists of rects, took what
 a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
 
-**Open (2026-12-24): a VGA holds 24KB now, which is all `FF_KEEPKB` allows.**
-ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375:
-23.5KB with the window as it was before this page, 24 with this one. The row's
-"under 23KB" fails either way, and "Reload tables" works; but one sector more
-in either part and the press is refused on a VGA. The bound is to be moved, or
-the module brought down, before that.
+**The bound is 28KB since 2026-12-24** (the owner), the row's "under 27":
+ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375, and
+a VGA held 24KB, which was all it might.
 
 **A button is its key.** A release that fires goes where O, Enter or R go
 (`ffw_v_up`), and a press on a greyed button is known by the button's own
@@ -5448,9 +5445,8 @@ given back it is asked again, and the face drawn again only if it is grey now.
 claims, less what of it stands ready, the engine if it is not here, and the kept bytes,
 against what the heap has and the window's part would give back. The two figures stand under the button.
 
-**What it costs** (2026-12-23, with section 93 in the same launch). Held after a press (22.5KB on a VGA, 19.5 and 19 since section
-117, for 24, 21 and 21 just before it):
-17.5KB (CGA), 20 (Hercules) or 22 (VGA, with ESCAPEMENT's split palette in its module; the claim is read in 24), three more than when the package was LZB
+**What it costs** (2026-12-23, with section 93 in the same launch). Held after a press: 23KB on a VGA, 19.5 on a CGA
+and 19 on a Hercules since section 117 (24, 20 and 17.5 before it; the claim is read in 28)
 (93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
 Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among them, in 7,
 8 and 8 claims. The first press takes 2 to 7 s, as much of the engine as is not here yet;
@@ -7489,6 +7485,15 @@ end is in; another end's is only kept. While a bank is still going in, the queue
 none is, keeps what both ends have waiting too - and what
 changed since is written over it, not under. **Only the runs of the end in view turn.**
 
+### 111.3 A look that goes over with the ball at the view's top
+
+A ball's box near the view's top goes before the colours (`FFR_ROW0`), and what is left of that window takes some ten
+colours, less than most groups are: the queue stood, and with it all that turns, for as long as the ball was there. Where the
+music box throws the ball out under a view that waits for it (114.4) that was the look of the song itself: 23 images till its last colour
+was in, none of the art for 16. So **while ten groups or more wait, and until fewer than three do, the colours go first**
+(`FFV_ZMANY`, `FFV_ZFEW`, `[ffv_zgo]`; a table with ends only): six images. The ball's box is then behind the beam in the first of an
+image's two refreshes, right in the second, as 52 has it for a flipper's. `ffs1.py vga` and `ffsp.py vga --glass 5` were red without.
+
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
@@ -7934,8 +7939,8 @@ numpy, as the table tools do; `flipper.o88` did not before. What is packed is ke
 sum and the packer's, so a build that changed a table's code packs that chunk alone. A clean `make flipperdisk` is
 127 s on four cores where it was 71; with everything kept, 25.
 
-The disks: `flipperdisk` makes `escape360.img` with the others. `build/flipper3-720.img` has all three tables
-and the game on one 720KB floppy, 659 clusters of 713, by its own name only until the owner has chosen. The settings and
+The disks: `flipperdisk` makes `escape360.img`, and `flipper3-720.img`, all three tables
+and the game on one 720KB floppy, 659 clusters of 713. The settings and
 every table's scores are ONE file of 680 bytes, a cluster (85.5), whatever is on the disk.
 
 The parts go through `os88pkg.py --part-packer` and the parts standard's `OP_UNPACKER` (SPEC.md 20.12.7.8). Every other
