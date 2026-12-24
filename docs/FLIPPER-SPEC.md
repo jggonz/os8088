@@ -6518,6 +6518,8 @@ pages with set 2 on.
 
 **The page.** Difficulty and Camera are gone, and with them the greyed list. The third column
 is the tilt's group of three and the two boxes, six rows, which a CGA's desktop has. Keys: T, G, K.
+A box under a group stands apart from it by 6 to 8 rows (`L_OG`), in all three columns: Ball every
+refresh and Fine scroll read as two more ways of the dot display (the owner, 2026-12-24).
 
 ### 95.6 The checks, and what it takes
 
