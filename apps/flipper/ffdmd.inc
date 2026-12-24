@@ -231,6 +231,9 @@ fd_rm:      db 0xC0, 0xF0, 0xFC, 0xFF   ; ...and its last
 ; fd_init - both layers black, nothing dirty, no clip, the text layer shown.
 ; Clobbers AX, BX, CX, DX, DI
 ; =============================================================================
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 fd_init:
     push es
     push ds
@@ -276,6 +279,9 @@ fd_init:
     pop es
 %ifdef FD_TWO
     jmp fd_repaint2             ; (the other display holds nothing of ours yet)
+%endif
+%ifmacro FFV_STAY 0
+    FFV_STAY
 %endif
 fd_ret:
     ret

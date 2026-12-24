@@ -6,7 +6,7 @@
 ;
 ; The spine runs help in a loop of its own and calls nothing else meanwhile,
 ; so a page may overwrite whatever this module can put back. What it works in:
-;   the ROOM   the cover's fine map ([ffv_cov], FFCOV_ROOM bytes), made again
+;   the ROOM   the cover's fine map ([ffv_cov], FFCOV_HROOM bytes), made again
 ;              as help shuts: the chunk from its first byte, and at its end
 ;              the notes below and the kernel's glyphs, 32 to 126
 ;   the VGA    lines 619 to 818, its memory's last (HP_PAGE), kept whole in the claim
@@ -37,7 +37,7 @@
 %endif
 
 ; --- the room's end: the glyphs, and what help keeps while it is open --------
-FHP_GLY     equ ffv_cov + FFCOV_ROOM - FFH_GLYB
+FHP_GLY     equ ffv_cov + FFCOV_HROOM - FFH_GLYB
 %ifdef HP_VGA
 HP_NSPR     equ FFJ_MAXSPR      ; the sprites this card's module has room for
 %else

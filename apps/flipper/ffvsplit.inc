@@ -24,6 +24,7 @@ FFV_ZGCYC   equ ffv_zgw + FFZ_GCYC * PG_SIZE
 
 ; ffv_zseg - what is this table's block, if it has ends: its segment is the second
 ; ball's, which it has not. Clobbers AX, BX
+    FFV_ONCE
 ffv_zseg:
     mov ax, [ffv_dseg]
     mov [ffv_cseg], ax
@@ -116,6 +117,7 @@ ffv_zinit:
     call ffv_zend
     mov byte [ffv_zleft], 0     ; (the table's own palette has it)
     ret
+    FFV_STAY
 
 ; ffv_zlk - SI = the place in the block of look [ffv_zw + FFPL_LOOK]. Clobbers AX
 ffv_zlk:

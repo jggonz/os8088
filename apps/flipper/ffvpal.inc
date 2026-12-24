@@ -81,6 +81,7 @@ RN_SIZE     equ 10
 
 ; ffv_pinit - the block found: [ffv_pbk] (0: the table has none). Clobbers AX,
 ; BX, CX, DI, ES
+    FFV_ONCE
 ffv_pinit:
     xor bx, bx
     mov [ffv_pbk], bx
@@ -136,6 +137,7 @@ ffv_pinit:
     add bx, PG_SIZE
     loop .l
     ret
+    FFV_STAY
 
 ; ffv_pask - lamps' group BX (a record) is to be made; ffv_powe - group BX is to be
 ; written. Once each. Keep every register

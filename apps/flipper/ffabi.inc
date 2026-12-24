@@ -101,7 +101,9 @@ FFX_NEW     equ 7               ; ...a new game after game over: the table's
                                 ; song from its top (and go on)
 
 ; --- a video module's verbs (FFM_KIND 'V'): ONE table for every card ----------
-FFV_INIT    equ 0               ; after the mode set. ES:DI = the link block
+FFV_INIT    equ 0               ; after the mode set, ONCE to a module as it was
+                                ; fetched (the VGA's lays its map over what does
+                                ; this). ES:DI = the link block
                                 ; (FFL_*) -> CF = 1 refused
 FFV_SHOW    equ 1               ; AX = the top line: the first picture, whole
 FFV_ROWS    equ 2               ; AX = the next image's top line, CX = the
@@ -253,7 +255,7 @@ FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
     dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_half
     dw ffv_v_help
     times FFM_HROOM - ($ - $$) db 0
-    dw ffv_cov, FFCOV_ROOM      ; (help's room: FLIPPER-SPEC 66)
+    dw ffv_cov, FFCOV_HROOM     ; (help's room: FLIPPER-SPEC 66)
  %if $ - $$ != FFM_CARD
   %error "a video module's card block follows FFM_HROOM's two words"
  %endif

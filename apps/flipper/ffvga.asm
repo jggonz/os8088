@@ -48,6 +48,20 @@
     bits 16
     org 0
 
+; WHAT RUNS ONCE LIES WHERE THE COVER'S MAP WILL BE (FLIPPER-SPEC 60.8): FFV_INIT and
+; all that it alone calls are between FFV_ONCE and FFV_STAY, a section that is
+; [ffv_cov]'s first bytes on the disk, and the last thing FFV_INIT does is to unpack the
+; map over them (ffv_covered). A module is fetched for each launch, so nobody
+; misses them
+section .once follows=.text align=1
+ffv_cov:
+section .text
+%macro FFV_ONCE 0
+section .once
+%endmacro
+%macro FFV_STAY 0
+section .text
+%endmacro
 %include "ffabi.inc"
 %include "ffcov.inc"
 
@@ -73,6 +87,7 @@ FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
+FFCOV_HROOM equ FFCOV_ROOM      ; ...and what of it is help's
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
@@ -100,6 +115,7 @@ ffv_hdr:
 ; uploaded in between), the palette and its cycles copied in. CF = 1: the
 ; ball chunk is not the shape this module was built for
 ; -----------------------------------------------------------------------------
+    FFV_ONCE
 ffv_v_init:
     FF_VERB_IN
     cld
@@ -110,22 +126,13 @@ ffv_v_init:
     mov [ffv_dseg], ax
     mov ax, [es:di + FFL_BALL1]
     mov [ffv_b2seg], ax
-    mov ax, [ffv_dseg]
-    push es                     ; the table's cover (FLIPPER-SPEC 60): its
-    push di                     ; block rides the ball's chunk, FFP_COV says
-    mov bx, [es:di + FFL_DESC]  ; where
-    mov es, [es:di + FFL_EDS]
-    mov bx, [es:bx + FFP_COV]
-    mov es, ax
-    call ffv_covinit
-    pop di
-    pop es
-    cld
-    mov bx, [es:di + FFL_DESC]  ; THE TABLE'S HEIGHT (FLIPPER-SPEC 110): the
-    push es                     ; compose buffer and the save areas under it
-    mov es, [es:di + FFL_EDS]
-    mov ax, [es:bx + FFP_TLINES]
-    pop es
+    mov bx, [es:di + FFL_DESC]  ; the table's cover (FLIPPER-SPEC 60): its
+    push es                     ; block rides the ball's chunk, FFP_COV says
+    mov es, [es:di + FFL_EDS]   ; where; it is unpacked last (ffv_covered)
+    mov ax, [es:bx + FFP_COV]
+    mov [ffv_cvb], ax
+    mov ax, [es:bx + FFP_TLINES] ; THE TABLE'S HEIGHT (FLIPPER-SPEC 110): the
+    pop es                      ; compose buffer and the save areas under it
     mov [..@ffv_atl], ax
     call ffv_mul80
     mov si, ffv_att
@@ -238,11 +245,15 @@ ffv_v_init:
     mov byte [ffv_lq + bx], 0
     dec bx
     jns .lq0
-    clc
-    jmp short .out
+    jmp ffv_covered
 .bad:
     stc
-.out:
+    FF_VERB_OUT
+    FFV_STAY
+; ffv_covered - FFV_INIT's end: the cover's map, over all that is behind us
+ffv_covered:
+    call fhp_mend
+    clc
     FF_VERB_OUT
 
 ; -----------------------------------------------------------------------------
@@ -397,6 +408,7 @@ ffv_mul80:
 ; ffv_mode200 - FSXM_MODEX made 320x200 (tests/ffprobe/ffp1.asm fp_mode200;
 ; apps/video/video.asm vp_scrset). CR09 keeps Mode X's 41h: a row is two
 ; scan lines
+    FFV_ONCE
 ffv_mode200:
     mov dx, 3D4h
     mov al, 11h                 ; CR0-7 unprotected (CR11 bit 7)
@@ -427,6 +439,9 @@ ffv_mode200:
     jmp short .vt
 .r:
     ret
+ffv_vt200:  db 0x06, 0xBF, 0x07, 0x1F, 0x10, 0x9C, 0x12, 0x8F
+            db 0x15, 0x96, 0x16, 0xB9, 0x11, 0x8E, 0, 0
+    FFV_STAY
 
 ; =============================================================================
 ; THE BALL (FLIPPER-SPEC 6.6, the plan 7.5)
@@ -1351,6 +1366,7 @@ ffv_clist:
 ; ffv_clinit - [ffv_bcp]: the flippers' lists in the ball's chunk, or 0; each copy's
 ; size made the address of its code, its place in the store one in VRAM. Once a
 ; launch, the chunk being fresh off the disk. Clobbers all but DS
+    FFV_ONCE
 ffv_clinit:
     mov es, [ffv_dseg]
     mov si, [es:FFBV_PAIR]
@@ -1382,6 +1398,7 @@ ffv_clinit:
     loop .l
 .r:
     ret
+    FFV_STAY
 
     align 2, db 0
 ffv_cpw:    dw 0                ; (by the width: its entries, less rows 0's)
@@ -1688,6 +1705,7 @@ ffv_rb%1:
 ; ffv_shinit - the shapes of the ball chunk in segment AX (0: none) made what
 ; ffv_planes reads: each record's last word the address of its code. Once a
 ; launch, the chunk being fresh off the disk. Clobbers AX, BX, CX, DX, SI, DI, ES
+    FFV_ONCE
 ffv_shinit:
     or ax, ax
     jz .r
@@ -1733,6 +1751,7 @@ ffv_shw:
     db ffv_i / 2 + (ffv_i & 1) + 3
  %assign ffv_i ffv_i + 1
 %endrep
+    FFV_STAY
 
 ; -----------------------------------------------------------------------------
 ; FFV_BALLW - the listed copies, onto the glass (FLIPPER-SPEC 5.5)
@@ -2590,6 +2609,7 @@ ffv_ppatch:
 ; is a run of consecutive bytes from 3 x its position (fp_cycinit); and when
 ; each first steps: 2 x (its frame + 1) refreshes on, which is the spread
 ; tools/fftable.py gave them (pal_chunk: no window owes more than it takes)
+    FFV_ONCE
 ffv_cycinit:
     push ds
     pop es
@@ -2649,6 +2669,7 @@ ffv_cycinit:
     loop .c
 .r:
     ret
+    FFV_STAY
 
 ; -----------------------------------------------------------------------------
 ; FFV_PAL - AL = the field, AH = FFVP_*, CL = with field 0, the refreshes that
@@ -2883,6 +2904,7 @@ ffv_moodw:
 ; ffv_moodinit - [ffv_dim]: the mood's colours dimmed, from its record (the
 ; sprite whose FFJF_W is 0 and FFJF_H 0FFFFh: FFJF_AT >> FFJF_ROWS of each).
 ; A table with no mood leaves it unused. Clobbers AX, BX, CX, DX, SI, DI
+    FFV_ONCE
 ffv_moodinit:
     mov si, ffv_fj + FFJ_FLIP
     mov cx, [ffv_nspr]
@@ -2927,6 +2949,7 @@ ffv_moodinit:
     dec dx
     jnz .c
     ret
+    FFV_STAY
 
 ; ffv_lowe - lamp BX's colours are owed to the palette: flagged, and LISTED
 ; ([ffv_ll]: a walk of every sprite's flag was 6k clocks of each window a
@@ -3062,8 +3085,6 @@ ffv_unrolled:
 %include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
 
 ; --- data -----------------------------------------------------------------------
-ffv_vt200:  db 0x06, 0xBF, 0x07, 0x1F, 0x10, 0x9C, 0x12, 0x8F
-            db 0x15, 0x96, 0x16, 0xB9, 0x11, 0x8E, 0, 0
     align 2, db 0
 ; what the host reads back (tests/flipper/ffe1.py)
 ffv_line:   dw 0                ; the top line asked for
@@ -3141,13 +3162,6 @@ ffv_pose:   times FFJ_MAXSPR db 0 ; the pose each is to show
 ffv_fj:     times FFV_FJSZ db 0 ; this card's FFC_FLIP
 ffv_sold:   dw 0                ; (ffv_v_init)
 ffv_snew:   dw 0
-FFV_NAT     equ ffv_nat_
-ffv_att:                        ; where FFV_AT's numbers are
-%assign ffv_i_ 0
-%rep FFV_NAT
-    dw ..@ffv_at_%[ffv_i_]
-%assign ffv_i_ ffv_i_ + 1
-%endrep
 ffv_nfr:    dw 0
 ffv_ofr:    dw 0
 ffv_frun:   dw 0
@@ -3181,5 +3195,14 @@ ffv_pal:    times 768 db 0
     FFCOV_VARS
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
     align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
-    FFCOV_MAP                   ; (last: the cover's fine map, 22KB of 0 on the disk)
+; ...and last, the cover's fine map: FFV_INIT, then 0
+    FFV_ONCE
+FFV_NAT     equ ffv_nat_
+ffv_att:                        ; where FFV_AT's numbers are
+%assign ffv_i_ 0
+%rep FFV_NAT
+    dw ..@ffv_at_%[ffv_i_]
+%assign ffv_i_ ffv_i_ + 1
+%endrep
+    times FFCOV_ROOM - ($ - ffv_cov) db 0
 ffv_end:

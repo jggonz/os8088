@@ -66,6 +66,9 @@ ffv_dbss:   times FD_BSS db 0   ; the module's own (ffdmd.inc)
 
 ; ffv_dinit - ES:DI = the link block: the canvas, the clips, where the two
 ; displays are, the way lines are written to begin with. Preserves ES, DI
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 ffv_dinit:
     push es
     push di
@@ -105,6 +108,9 @@ ffv_dinit:
     pop di
     pop es
     ret
+%ifmacro FFV_STAY 0
+    FFV_STAY
+%endif
 
 ; ffv_dfront - FFV_DSHOW's first part on every card: the display the view
 ; shows pointed at (ffv_dpick), then THE CLIP BROUGHT ON TO THE

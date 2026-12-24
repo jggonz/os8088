@@ -37,6 +37,9 @@ LS_SIZE     equ 34
 FFLO_MAXW   equ 4               ; the small cards: words a line of a picture has
 
 ; ffv_linit - the chunk's loose sprites, all away. Clobbers AX, BX, CX, DI
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 ffv_linit:
     mov word [ffv_lot], 0
     mov word [ffv_lfst], 0FFFFh
@@ -64,6 +67,9 @@ ffv_linit:
     pop es
 .r:
     ret
+%ifmacro FFV_STAY 0
+    FFV_STAY
+%endif
 
 ; -----------------------------------------------------------------------------
 ; ffv_lask - FFV_LOOSE's arguments (AL, DX, CX, SI: ffabi.inc) kept, and its
