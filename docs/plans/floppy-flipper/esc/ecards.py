@@ -1278,11 +1278,15 @@ def lane_arrows():
 
 def way_in():
     """The way to the hole under the rail: on the floor, half under the rail as the ball goes. Laid on the rail's own black, under
-    its sleepers and wires, one between two of them; the point is in the track, and one arm is out in the alley."""
+    its sleepers and wires, each between two of them. On the CGA they are escapement.py's arrows, in a colour of their own; on the
+    Hercules, where rail and arrows are the one white, they are three, and solid."""
     s = []
-    for y in S.WAY_IN:
+    for k, y in enumerate(S.WAY_IN):
         x = 21.5 + 0.0125 * max(0.0, 268.0 - y) ** 2
-        s.append((line([(x - 6.4, y + 4.0), (x, y + 0.4), (x + 10.4, y + 6.4)], 1.5), 1, 1))
+        s.append((line([(x - 6.4, y + 4.4), (x, y + 0.8), (x + 10.4, y + 6.6)], 0.9), 1, None))
+        if k % 2 == 0:
+            p = poly([(x + 10.6, y - 2.8), (x + 18.8, y + 5.4), (x + 2.4, y + 5.4)])
+            s += [(grow(p, 1.6), None, 0), (p, None, 1)]
     return s
 
 

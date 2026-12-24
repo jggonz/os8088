@@ -1044,8 +1044,8 @@ round (92.1), whose late frames it keeps.
   each of those with its reason.
 - **Machines**, on 86Box: XT, 5150, 286 and 386, with CGA, EGA, Hercules and VGA. The EGA was
   black, and shows the CGA's picture now.
-- **Room**: the 360KB disks are at 350 and 351 of 354 clusters. The next thing added to
-  either table wants something taken out.
+- **Room**: the 360KB disks were at 350 and 351 of 354 clusters; they are at 319 and 317
+  since FLIPPER-SPEC 102.
 
 ### 6.3 The ball-at-refresh gate
 

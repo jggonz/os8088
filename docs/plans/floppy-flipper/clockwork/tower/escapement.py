@@ -1387,9 +1387,24 @@ def junction():
 JUNCTION = junction()
 
 
-def junction_bed(t, sl, X, Y):
-    """What lies ON THE FLOOR under the junction, in its window, its shadow already on the iron: the siding's mouth, a
-    rounded bell of copper whose lip lies on the floor. (Anything else that is to lie there goes here, before it.)"""
+def junction_bed(t, sl, X, Y, shadow):
+    """What lies under the junction, in its window: in the floor, a wheel the owl's great wheel drives (gearfloor() painted it);
+    on the floor, the siding's mouth, a rounded bell of copper. `shadow` is the rail's, already on all that is art. The wheel's
+    arms are colours that move and cannot carry a shadow: where one falls they are art, and dark. Between the wires the wheel is
+    dimmer and its arms stand, so that the timbers come first."""
+    w = tuple(slice(q.start // 2, q.stop // 2) for q in sl)
+    i, n = t.runs["train"]["start"], t.runs["train"]["n"]
+
+    def still(m):
+        m &= (t.lab[w] >= i) & (t.lab[w] < i + n)
+        t.lab[w][m] = 0
+        t.rgb[sl][E.scale_mask(m, 2, 2)] = (0.012, 0.010, 0.016)
+    still(shadow.reshape(shadow.shape[0] // 2, 2, shadow.shape[1] // 2, 2).mean((1, 3)) > 0.62)
+    left, right = (np.interp(-Y, *zip(*[(-y, x) for x, y in JUNCTION["wires"][k]])) for k in (0, 3))
+    bed = (Y > RJ[1] + 0.5) & (Y < 374) & (X > left) & (X < right)
+    c = T(t.underwheel.c)
+    t.paint(sl, 0.4 * bed * (np.hypot(X - c[0], Y - c[1]) < t.underwheel.tip + 1), (0.005, 0.005, 0.012))
+    still(bed[::2, ::2].copy())
     d = E.sd_poly(X, Y, BELL) - 1.0
     a = (X - 206) * 0.36 + (Y - 379) * 0.93
     t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
@@ -1427,9 +1442,10 @@ def rail(t, L):
         shw = np.maximum(shw, bed(d, s) * (cap(s, n) & ~mine))
     here = np.maximum(np.clip(1 - wires / 2.6, 0, 1), 0.7 * np.clip(1 - ties / 1.6, 0, 1)) * lo[w]
     shw[w] = np.maximum(shw[w], np.where(Yw > 397, (bed(du, su) * cap(su, "up"))[w], here))
-    t.paint(E.FULL, 0.62 * slide(shw, 7, 12) * (t.wall < 0.5), (0, 0, 0.015))
+    shw = slide(shw, 7, 12)
+    t.paint(E.FULL, 0.62 * shw * (t.wall < 0.5), (0, 0, 0.015))
     over = np.zeros(X.shape, bool)
-    junction_bed(t, w, Xw, Yw)
+    junction_bed(t, w, Xw, Yw, shw[w])
 
     def stroke(sl, d, ramp, top, m, lo=0.05):
         t.paint(sl, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
@@ -1624,6 +1640,7 @@ def gearfloor(t):
     p3 = dress(great.drive(12, 197, ramp="brass"))
     ow = wheel((254, 284), 32, 2.6, "brass", way=-1)
     o2 = dress(ow.drive(16, 57, ramp="brass"))
+    o3 = t.underwheel = dress(ow.drive(20, 180, ramp="brass"))             # and one under the rail, where two roads become one (junction_bed())
     t.owlgear = ow
     sl = E.mwin(0, 312, 320, 640)
     d = E.sd_poly(X[sl], Y[sl], lines(OPEN)) - 2
@@ -1671,10 +1688,11 @@ def gearfloor(t):
     circ = np.min([np.hypot(X[s3] - T(g.c)[0], Y[s3] - T(g.c)[1]) - g.tip - 0.8 for g, _ in movers], 0)
     ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5)
     t.cover[clr & (Y > 424 * ASP) & (Y < 446 * ASP)] = 1                   # where it reaches into the foot, the foot's wheels stay off it
-    # 4: the wheel behind the owl's side
-    s4 = E.mwin(200, 236, 318, 362)
-    d4 = np.minimum(np.hypot(X[s4] - T(ow.c)[0], Y[s4] - T(ow.c)[1]) - ow.tip - 3.5, np.minimum(np.hypot(X[s4] - T(o2.c)[0], Y[s4] - T(o2.c)[1]) - o2.tip - 3, 99))
-    ticker(t, s4, d4, [(o2, 0.48), (ow, 0.48)], 0.5)
+    # 4: the wheel behind the owl's side, and the two it drives
+    s4 = E.mwin(140, 236, 318, 362)
+    d4 = [np.hypot(X[s4] - T(g.c)[0], Y[s4] - T(g.c)[1]) - g.tip - room for g, room in ((ow, 3.5), (o2, 3), (o3, 3))]
+    d4 = np.minimum(np.minimum(d4[0], d4[1]), np.maximum(d4[2], 163.0 - X[s4]))              # (the line shaft and what it drives keep their floor)
+    ticker(t, s4, d4, [(o3, 0.48), (o2, 0.48), (ow, 0.48)], 0.5)
     lip(t, s4, d4, "iron", 2.4, 0.74)
     # the broken edge of the iron: a rolled lip
     lip(t, sl, d, "iron", 2.6, 0.78)
