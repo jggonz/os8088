@@ -173,7 +173,7 @@ class Run:
         if esc:                                      # (nothing of time to turn back, and the cup has given its one)
             words = dict(words, ffs_back=0, ffs_saved=1)
         gone = lambda: self.b("ffn_on") or self.w("ffs_state") == A["FFST_OVER"] or \
-            self.w("ffs_state") == A["FFST_DRAINED"] and (esc or self.w("ffs_bonus_hold"))      # noqa: E731
+            not esc and self.w("ffs_state") == A["FFST_DRAINED"] and self.w("ffs_bonus_hold")      # noqa: E731
         for _ in range(40):                          # (plunged, or let go of the bus, and never flipped)
             self.put(**words)
             self.put(ffs_save_t=0)

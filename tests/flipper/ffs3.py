@@ -597,6 +597,7 @@ if __name__ == "__main__":
     ap.add_argument("--page", action="store_true", help="the rule against the web page's, in node; no emulator")
     a_ = ap.parse_args()
     if a_.page:
+        SH.selfcheck()
         sys.exit(0 if page() else 1)
     if a_.story:
         for c in a_.cards:

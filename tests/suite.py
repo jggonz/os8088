@@ -28231,6 +28231,46 @@ SOAK += (
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
           (("vga", 126),))
+    + [Row("flipper-esc-rule", "soak", py("tests/flipper/ffs3.py", "--page"), 12,
+           "What ESCAPEMENT says, plays and is heard to do, as esc/eshow.py has "
+           "it, against the web page's own code in node: one game, 7,351 images, "
+           "dot for dot; and its pages and clips as packed against their "
+           "drawings (FLIPPER-SPEC 115)? Host only",
+           needs=("node", "numpy", "pil"))]
+    + _ff("esc-show", ("ffs3.py",), _FF_ESC_TEST,
+          "That game on the guest, key for key: at every image the displays' "
+          "words and clips, the glass, and at every frame the effect, sting, "
+          "song and fitting asked of the sound are the rule's (FLIPPER-SPEC "
+          "115.1, 115.2)",
+          (("vga", 180), ("cga", 150), ("herc", 140)))
+    + _ff("esc-music", ("ffs5.py",), ("build/os8088-360.img",),
+          "Does ffsnd.inc play ESCAPEMENT's songs as esc/music/emusic.py's "
+          "model does: both dresses, midnight in three cut in at once, the "
+          "backwards stings, every effect, and the third order table that keeps "
+          "a fitting inside its song (FLIPPER-SPEC 115.2)?",
+          (("fm", 75), ("spk", 70)))
+    + _ff("esc-attract", ("ffs4.py",), _FF_ESC,
+          "ESCAPEMENT's attract against esc/ATTRACT.md, image by image: the "
+          "pan over 640 lines and both ends' colours, an hour a leg, the lamps, "
+          "the words, the quiet song, a pause, a game begun and ended "
+          "(FLIPPER-SPEC 115.4)",
+          (("vga", 90), ("cga", 70), ("herc", 60)))
+    + _ff("esc-help", ("ffs4.py", "--pages"), _FF_ESC_TEST,
+          "ESCAPEMENT's seven help pages, which lie over its own last lines on "
+          "the VGA: each against sim/ffhelp.py's drawing in its end's colours, "
+          "and all as it was when they shut (FLIPPER-SPEC 116)",
+          (("vga", 90), ("cga", 70), ("herc", 60)))
+    + _ff("esc-first-key", ("ffs4.py", "--first"), _FF_ESC,
+          "The same as first-key for ESCAPEMENT",
+          (("cga", 45),))
+    + _ff("esc-scores", ("ffhs.py", "--esc"), _FF_ESC,
+          "The best scores' letters, attract's page of the three and the file, "
+          "over ESCAPEMENT's displays (FLIPPER-SPEC 95.3, 115.3)",
+          (("cga", 70),), needs=("mtools",))
+    + _ff("esc-whole-game", ("ffe18.py", "--esc"), _FF_ESC,
+          "A game of ESCAPEMENT's by keys alone to its own end, and its score "
+          "kept (FLIPPER-SPEC 97.5, 115.3)",
+          (("vga", 90), ("cga", 70), ("herc", 60)), needs=("mtools",))
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "

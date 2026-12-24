@@ -2,6 +2,7 @@
 """ESCAPEMENT's ATTRACT and its HELP PAGES (FLIPPER-SPEC 115.4, 116).
 
     python3 tests/flipper/ffs4.py [vga|cga|herc ...]           # attract, against esc/ATTRACT.md
+    python3 tests/flipper/ffs4.py [cards] --first              # the first key pressed is seen (ffe10.py's: 98.1)
     python3 tests/flipper/ffs4.py [cards] --pages              # the help pages, against sim/ffhelp.py's own drawing
 
 ATTRACT, on the shipped engine, stopped at the end of every image from the launch's first: the view, the turn of the
@@ -234,6 +235,7 @@ def attract(card):
             w.fail(0, "attract after a game: %d images, the rule's %d" % (k, R.over))
         w.run(R, 40, "after the game")
         print("  the game over: attract again after %d images" % k)
+        ffe10.anykey(w)
         m.bp_exec()
         m.key("Escape")
         m.run()
@@ -409,6 +411,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--pages", action="store_true")
+    ap.add_argument("--first", action="store_true")
     a_ = ap.parse_args()
     ffs1.build()
+    if a_.first:
+        ffe1.Game = Game
+        sys.exit(0 if all([ffe10.first(c, "escape-t720.img", boot) for c in a_.cards]) else 1)
     sys.exit(0 if all([(pages if a_.pages else attract)(c) for c in a_.cards]) else 1)
