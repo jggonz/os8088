@@ -81,3 +81,18 @@ instruments and not things to hit: the rail's lamps by the display, the turn bac
 | `strike` | HIT ANY LIGHT for STRIKE IT! | as before |
 
 `hoot` is as it was: the job's page comes after it and says PAYS DOUBLE.
+
+## 6. A job done is SAID when it is done (the owner, 2026-12-24)
+
+"Put a ball into the music box": "This one seems to only 'complete' after the box has played its full song. Can it
+complete on entry, to be less confusing that 'its done'?" The rule already does it on entry (`grab`: the points, the hour,
+the lamp); the display does not say so: the lid's clip and the choice of a song lie over the job's page.
+
+- When the ball that goes in FINISHES the job, the box holds it **1.2 s longer** (3.6 s for 2.4): the lid's clip (0.83 s),
+  then a page `awake` for 1.2 s: THE MUSIC WAKES / {HOUR} O'CLOCK / {POINTS}, then the choice of a song as ever. The flipper
+  keys choose from the first step, as before. A ball that does not finish the job (the box before or after it is done, or
+  1 OF 2 on a later night): 2.4 s, as before; 1 OF 2 is said on the way, if there is room.
+- The sting of a job done, the hour hand and the lamp come at the entry, not after the song.
+- The fifth job of a night: MIDNIGHT's freeze comes first, as before.
+- **Every job**: its page is to be seen within a second of the moment it is done, whatever clip or page is up. Check
+  the mice (taken by the mouse run, under its clip), the clock (struck, or by a ride) and the signals too.
