@@ -181,3 +181,18 @@ All dark at midnight, as before. The blink is the one the jobs had (`bl`).
   each half with its lamp's own `on` and `off`; `half` goes. The five entries come out of the low end's own 64 (`floor`,
   `well`, `fling`), where it is seen least.
 - CGA and Hercules: the poses there are are right as they stand: off, on, half (half to on is the upper half blinking).
+
+## 7. The song is chosen with the box in view (the owner, 2026-12-24)
+
+"The music box's decision lights, and the music box, are not on screen when choosing music." And of the answer: "Partial
+display visibility in the music box would be fine; as long as we can do that without breaking other video's being shown."
+Nothing on the table moves; the VIEW does (esc/songs/, `rule.js`, `choose.html`).
+
+- **The rule, one test an image:** the state is ST_BOX itself (not a freeze over it), no clip is up, and the page is `song1` to
+  `song3`, `awake` or `begun`. Then the view's top is the lower display's first line + 24 less the view's lines: VGA 264,
+  CGA 272. The Hercules needs none: at 271, as now, it has the lamps and the whole display. In every other image the
+  camera is as it was, and every clip has its display whole: the lid's and, for the fifth job, MIDNIGHT's.
+- **The pages:** `song1` to `song3` without their top bar, the words two dots higher, barrel and signs where they are, for the
+  Hercules; `awake`: THE MUSIC WAKES / {HOUR}:00 +{POINTS}, and NOW CHOOSE / A SONG below the cut; `begun` as it is.
+- **A fault that was there, mended with it:** in the last half second of MIDNIGHT's clip in the box the view left for the ball
+  and came back for the lid: the freeze's own timer let it go. The box's hold counts too.
