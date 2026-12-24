@@ -28429,6 +28429,24 @@ SOAK += (
           "render, opened from attract, a ball in flight and a pause, and the "
           "game's memory the same bytes when help shuts (FLIPPER-SPEC 66)",
           (("vga", 65), ("cga", 70), ("herc", 75)))
+    + _ff("auto-rate", ("ffauto.py",), _FF_SHIPPED,
+          "\"Ball every refresh\" chosen by the machine: the window's test, the box "
+          "for a count either side of the card's line and for a 286, a click and a "
+          "click back, a record from before, and the rate the game begins at "
+          "(FLIPPER-SPEC 101.3)",
+          (("vga", 91), ("cga", 61), ("herc", 65)), needs=("mtools",))
+    + _ff("every-refresh", ("ffe12.py", "--every"), _FF_TEST,
+          "The view by LINES at every refresh with the fine scroll: every finished "
+          "frame against the table, every line against the camera's rule, the pan "
+          "of attract, and a whole row again at half refresh (FLIPPER-SPEC 101.4)",
+          (("cga", 26), ("herc", 28)))
+    + _ff("k640-every-refresh", ("ffk2.py", "--halves-every"), _FF_K640,
+          "...over 640K's game, with its loose things",
+          (("cga", 30), ("herc", 30)))
+    + _ff("chase-halved", ("ffe12.py", "--quick"), _FF_TEST,
+          "The Hercules's chase in half-steps too, as a machine with time to "
+          "spare has it (FLIPPER-SPEC 101.5): no torn frame",
+          (("herc", 32),))
     + _ff("half-steps", ("ffe12.py",), _FF_TEST,
           "The scroll in half-steps, read at every refresh: the half line with "
           "the ball halfway, then the whole line, no torn frame, and none "

@@ -16,7 +16,8 @@ game again with the fine scroll off, where no image may be halved.
 
 --every: THE SAME GAME AT EVERY REFRESH with the fine scroll (FLIPPER-SPEC 101.4):
 each image is a refresh of its own and the view goes by lines. Each finished
-frame is held to the table from the image's own line, with its ball; the smallest
+frame is held to the table from the image's own line, with its ball, and the line to
+the camera's rule (ffcam.py, its speeds by lines); the smallest
 step met is a line on the CGA and two on the Hercules; attract's pan moves half a
 row in each of a frame's two images; and the key that goes back to half refresh
 leaves the view on a whole row.
@@ -34,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ffe1                # noqa: E402
 import ffe2                # noqa: E402
+import ffcam               # noqa: E402
 import os88marty as M      # noqa: E402
 
 A = ffe1.T.A
@@ -166,10 +168,13 @@ def follow(g, glass, n, hmax=0):
     return c
 
 
-def follow1(g, glass, n):
-    """n images at every refresh: each one's frame, finished, at the next present"""
-    m = g.m
-    c = dict(images=0, moved=0, torn=0, behind=0, late=g.state()["miss"])
+def follow1(g, glass, n, rule=False):
+    """n images at every refresh: each one's frame, finished, at the next present -
+    and (rule) its line, by the camera's rule in ffcam.py given what the guest's was"""
+    m, word = g.m, lambda k: g.word(g.eat(k))
+    d = ffe1.T.card_desc(g.card)
+    cam = dict(cam=word("ffe_cam"), dir=(m.read(g.eat("ffe_cdir"), 1)[0] ^ 0x80) - 0x80, since=word("ffe_since"))
+    c = dict(images=0, moved=0, torn=0, behind=0, rule=0, late=g.state()["miss"])
     steps, older, prev, poses = {}, None, None, []
     m.bp_exec(g.eat("..@ffe_t_end"))
     for i_ in range(n):
@@ -177,11 +182,19 @@ def follow1(g, glass, n):
         assert m.wait_stop(60) == "breakpoint", "image %d of %d never came" % (i_, n)
         obs, now = glass.pic.observed(m), g.state()
         poses = (poses + [now["pose"]])[-4:]
+        if rule:
+            fl, vy = m.read(g.eat("ffe_tcf"), 1)[0], struct.unpack("<h", m.read(g.eat("ffe_tvy"), 2))[0]
+            want = ffcam.step(d, cam, word("ffe_bmy"), abs(vy) * 2 * d["yk"] >> 16, vy < 0, bool(fl & 1),
+                              word("ffe_tct") if fl & 2 else None, rate2=True, fine=True)
+            if want != now["cam"]:
+                c["rule"] += 1
+                glass.tell("the rule's line is %d (%s)" % (want, cam["why"]), 0, now)
+                cam["cam"] = now["cam"]
         if prev is not None:
             c["images"] += 1
-            d = now["cam"] - prev["cam"]
-            steps[d] = steps.get(d, 0) + 1
-            c["moved"] += bool(d)
+            dy = now["cam"] - prev["cam"]
+            steps[dy] = steps.get(dy, 0) + 1
+            c["moved"] += bool(dy)
             w = glass.wrong(obs, prev, poses)
             if w and older is not None and not glass.wrong(obs, prev, poses, (older, prev)):
                 c["behind"] += 1                   # (the ball's box alone, behind the beam: as in follow)
@@ -216,7 +229,7 @@ def fine(g, on):
     g.m.write(g.eat("ffe_set"), bytes([cur | A["FFS_FINE"] if on else cur & ~A["FFS_FINE"]]))
 
 
-def every(card, images, first):
+def every(card, images, first, attract=True):
     d = ffe1.T.card_desc(card)
     row = d["cam3"]["row"]
     with ffe2.boot(card) as ui:
@@ -242,28 +255,32 @@ def every(card, images, first):
         for at in range(0, images, ffe2.RUN):
             k = min(ffe2.RUN, images - at)
             script(g, inputs[at:at + k])
-            c, h = follow1(g, glass, 2 * k - 3)
+            c, h = follow1(g, glass, 2 * k - 3, rule=True)
             while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
-                m.run(); m.advance(frames=4); m.pause()
+                m.run(); m.advance(frames=4); m.pause()   # host: guest frames, counted
             tot = c if tot is None else {n: tot[n] + c[n] for n in c}
             for v, n in h.items():
                 hist[v] = hist.get(v, 0) + n
         small = min(abs(v) for v in hist if v)
-        print("     the game: %d images, the view moved on %d, %d wrong; the ball's box behind the beam %d; %d late (this machine's)\n"
-              "       lines an image: %s" % (tot["images"], tot["moved"], tot["torn"], tot["behind"], tot["late"],
+        print("     the game: %d images, the view moved on %d, %d wrong, %d not at the rule's line; the ball's box behind the beam %d; %d late (this machine's)\n"
+              "       lines an image: %s" % (tot["images"], tot["moved"], tot["torn"], tot["rule"], tot["behind"], tot["late"],
                                            "  ".join("%d: %d" % v for v in sorted(hist.items()))))
-        ok = not tot["torn"] and tot["behind"] <= tot["images"] // 50 and small == row and any(v % d["rowl"] for v in hist)
+        ok = not tot["torn"] and not tot["rule"] and tot["behind"] <= tot["images"] // 50 and small == row and any(v % d["rowl"] for v in hist)
         # the view between two rows, and back to half refresh by the key
         g.m.write(g.eat("ffe_tgo"), b"\0")
         a = g.eat("ffe_cam")
-        cam = g.word(a) // d["rowl"] * d["rowl"] - row
+        cam = max(g.word(a) // d["rowl"], 1) * d["rowl"] - row
         m.write(a, struct.pack("<H", cam))
         m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] | A["FFS_STILL"]]))
         m.key("Digit1", down=True, up=False)
-        m.run(); m.advance(frames=8); m.key("Digit1", down=False, up=True); m.advance(frames=8); m.pause()
+        m.run(); m.advance(frames=8); m.key("Digit1", down=False, up=True); m.advance(frames=8); m.pause()   # host: guest frames, counted
         now = g.word(a)
         print("     half refresh by its key, the view at line %d: at %d now" % (cam, now))
         ok &= now % d["rowl"] == 0 and not m.read(g.eat("ffe_set"), 1)[0] & A["FFS_RATE2"]
+        if not attract:                            # (640K: ffk2.py --halves-every)
+            m.run(); m.key("Escape"); m.advance(frames=30)   # host: guest frames, counted
+            print("     %s: %s" % (card, "every frame is the table at its line" if ok else "FAILED"))
+            return ok
         # attract's pan
         m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] & ~A["FFS_STILL"] | A["FFS_RATE2"]]))
         m.write(g.eat("ffe_clip"), b"\xff")
@@ -271,16 +288,16 @@ def every(card, images, first):
         m.write(g.eat("ffa_auto"), b"\1")
         m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
         for _ in range(40):
-            m.run(); m.advance(frames=4); m.pause()
+            m.run(); m.advance(frames=4); m.pause()   # host: guest frames, counted
             if m.read(g.eat("ffe_attr"), 1)[0]:
                 break
         else:
             assert False, "attract did not begin"
-        m.run(); m.advance(frames=60); m.pause()
+        m.run(); m.advance(frames=60); m.pause()   # host: guest frames, counted
         c, h = follow1(g, glass, 100)
         print("     attract's pan: %d images, %d wrong; lines an image: %s" % (c["images"], c["torn"], sorted(h.items())))
         ok &= not c["torn"] and set(h) <= {-row, 0, row} and h.get(row, 0) + h.get(-row, 0) > 60
-        m.run(); m.key("Escape"); m.advance(frames=30)
+        m.run(); m.key("Escape"); m.advance(frames=30)   # host: guest frames, counted
         print("     %s: %s" % (card, "every frame is the table at its line" if ok else "FAILED"))
         return ok
 

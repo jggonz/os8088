@@ -24,6 +24,9 @@ this one.
   screen. `vl` is the ball's speed in lines a frame, down positive
   (`vy * 4 / 256 / 1.2` on VGA); `av` is its size. `playing` is state
   `ST_PLAY`.
+- An engine has these at each of its rates, in its card's lines, and rounds a place to
+  what its card can stand on: a scroll row, or with the fine scroll at every refresh a
+  part of one (FLIPPER-SPEC 49, 101.4). The rule is the same.
 - Constants: the zone is lines `50` to `150` of the view (its middle
   half); `EDGE` 24; `CHASE` 24 lines a frame; `TURN` 12 frames.
 

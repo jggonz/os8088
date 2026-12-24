@@ -351,8 +351,9 @@ the whole of a change.
   with the ball at half refresh, 480 with it at every refresh. A hard flip
   climbs at about 19 lines a frame, so at half refresh the ball outruns the
   view on CGA; it is clipped, not wrong, until the view catches up.
-- **Fine scroll** (a setting, off by default): R5 moves the picture by the
-  lines of a row not yet scrolled.
+- **Fine scroll** (a setting, on by default: 65): R5 moves the picture by the
+  lines of a row not yet scrolled. It shows in half-steps at half refresh (67) and
+  in the camera's own steps, by lines, at every refresh (101.4).
 - **The ball is clipped to the rows in the ring.** Nothing is written to a
   row that is not in the view.
 
@@ -1003,6 +1004,9 @@ the chunk's 64,256 bytes - FULL: the next prop there needs the flippers'
 poses stored by their own rows.
 
 ## 17. The start-up speed test (E4)
+
+*(Replaced by section 101: the window runs a test of its own, the line is measured and one a card,
+and the player can say no. `ffe_speed` is gone from the engine.)*
 
 `ffe_speed`, in `FFE_INIT`: 64 rounds of a piece of the strike's own
 arithmetic (a direction, its normal, two signed multiplies, a rounding),
@@ -2568,7 +2572,7 @@ rows, 400k clocks; 78 rows, 620k): there a moved ball is gone after at the
 fourth speed. Nothing in play moves a ball - a held ball's next place is
 where the view already goes - and no run below made a cut.
 
-**The fine scroll (S) has nothing to show now**: every speed is whole rows
+**The fine scroll (S) has nothing to show now** (*at every refresh it has: 101.4*): every speed is whole rows
 and the clip's lines are rows, so the view always stands on a row. The
 module's R5 code and `ffe1.py`'s pass with it on are as they were.
 
@@ -4557,7 +4561,7 @@ at its place.
   `FFE_HMARG`, inside two refreshes. When there is not, **the image is shown
   as it always was**: L(N) and b(N) at P(N), one step. The CGA halves every
   step it has. **The Hercules halves all but the chase's 28 lines** (67.5),
-  and there the clock is not even read.
+  and there the clock is not even read - but on a machine with time to spare (101.5).
 
 **The Fine scroll option turns it on and off on both cards** (the owner,
 2026-12-23), and its default is on. Off, no image is halved: every image is
@@ -6890,3 +6894,118 @@ fall between two. `flipper-k640-attract-*` taps so once, and fails for it now an
 
 The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
 near a part's 65,024 bytes.
+
+## 101. The ball at every refresh by itself, and the view by lines there (2026-12-23)
+
+The owner: "On 286+, or when the speed test shows us we could afford it on an 8088/8086, turn on
+'ball every refresh' - so the default setting for that should be auto", and "if the machine can
+afford it ... can we do cga/herc smooth scrolling on fast frames as well as slow moving ones?"
+
+### 101.1 The machines, measured
+
+`tests/flipper/ffrate.py`, a bench and no row: MartyPC, and 86Box machines it makes in a
+directory of its own (any CPU, clock and card). The bar is the flip's (99): the ball laid on a
+flipper, its key put down, six frames of two refreshes each, a frame late when it is over by half
+a refresh; eight places along each flipper. **640K in its dearest dress**: every card fitted, Turbo
+on. Then the replayed games (50), 756 frames. The fine scroll on; the sound as a machine
+with no card has it.
+
+**86Box against MartyPC** at 4.77 MHz, before the merge with 99: at every refresh 68 of 144 late in Event
+Horizon's flips on the CGA against 73, and on the OTI-037C 75 against 75 and 186 of 192 against 189. The
+window's test runs 8% quicker there (4,469 counts, 4,866): 86Box charges less for code full of
+memory. What is near a line is told with that in mind.
+
+@@TABLE@@
+
+**So "basically anything faster can" is right of a 286, and of an 8088 from 8 MHz with a CGA or a Hercules.
+It is not right of a 7.16 MHz 8088, by a little, nor of any 8088, 8086 or V20 under about
+10 MHz with a VGA**: there a refresh is a sixth shorter than the CGA's and the ball's box goes
+over the slot byte by byte. A V20 is worth an eighth, not the third its multiplies promise.
+Event Horizon alone holds on every one of these faster machines but for a frame or five in 144.
+
+**The bar taken**: at most one frame in fifty of a flip, on either table. An 8 MHz 8088 with a CGA has
+2 of 150, a 10 MHz one with the VGA 3 of 192, each in the dearest dress alone; the next machine down has 4% or
+more. At half refresh every machine faster than 4.77 MHz has none.
+
+### 101.2 The test
+
+`ffw_speed`, in the window's part (`ffshell.asm`), so that nothing of it is in memory in a game: sixteen
+rounds of a signed multiply, bytes put together, a jump and a call, timed on the PIT (`os88pit.inc`), the
+least of eight runs. A run is 4 ms on a 4.77 MHz 8088, all of it 35. It is run once a loading of that part,
+when the options are opened or Play is pressed. ONE multiply a round: the old test was mostly
+multiplies, and called a V20 at 8 MHz as quick as an 8088 at 10, which the game does not find.
+
+| counts, on 86Box (on a real machine some 8% more) | 4.77 MHz | 7.16 | 8 | 10 |
+|---|---|---|---|---|
+| 8088 | 4,469 (MartyPC: 4,866) | 2,944 | 2,594 | 2,062 |
+| V20 | 3,941 | 2,557 | 2,278 | 1,806 |
+| 8086; V30 | | | 2,462; 1,593 | |
+
+**The line** (`ffw_fastn`, one a card): 2,900 on the CGA and the Hercules, 2,260 on the VGA. **A 286 and
+up is not timed**: yes. The card itself is not timed. The slowest looked at, an IBM VGA's eight-bit
+timing, on the slowest 286: @@SLOWVGA@@
+
+### 101.3 The setting
+
+`FFY_SET` keeps the player's word: `FFS_RATE2` yes, `FFYO_HALF` no, neither: the machine's. An older
+file reads as it did: the tick was a yes, and no tick was "by the speed test".
+
+- **The box shows what will happen on this machine**, whoever chose it (`ffw_ball`).
+- A click is the player's yes or no; **a click back to what the machine would choose is the machine's
+  again**, and nothing is kept. So a disk carried to another machine keeps a choice that
+  meant something, and no other.
+- Another control's click leaves the kept word as it is, a yes on a machine that would say yes too.
+- Play: the window answers with the rate (`FFSB_RATE`), and the engine is told it in `FFL_SET` as ever.
+- Keys 1 and 2 in a game are as they were, and are not kept.
+
+A greyed Fine scroll box (a VGA) no longer takes the setting off the record.
+
+### 101.4 The view by lines
+
+At every refresh the view moved every refresh already, but in whole rows: its slowest speeds were
+2 lines a refresh on the CGA and 4 on the Hercules, twice what they are at half refresh, and attract's
+pan moved a row in one refresh and stood in the next. With the fine scroll on, `FFP_CAM3`:
+
+| lines a refresh | the four speeds | top, up and down | a place is brought to |
+|---|---|---|---|
+| CGA, fine off / on | 2, 2, 4, 8 / **1, 2, 4, 8** | 8, 12 / the same | 2 / **1** |
+| Hercules | 4, 4, 8, 16 / **2, 4, 8, 14** | 16 / **14** | 4 / **2** |
+
+The rule (49, `sim/CAMERA.md`) is as it was; `FFPC_ROW` is what its steps 3 and 9 round to. The start address
+and R5 land together in `FFV_FLIP`, as ever, and the modules take any line (65). The ball in view:
+120,000 images of the model's autoplay, never out of it on the CGA; on the Hercules 21 images, one ball let go by
+the finale (94), where the rows' speeds have 18.
+
+- A view between two rows is this setting's alone: a key that ends it (1, S) puts the view on its row.
+- Attract's pan is half a row in each of a frame's two images, the same speed.
+- With the fine scroll off, and on the VGA in play, nothing is other than it was.
+
+### 101.5 Half refresh with time to spare
+
+The Hercules's chase, 28 lines, was not halved (67.2): a 4.77 MHz machine has not the time. A machine whose
+test is 3,500 counts or fewer and which plays at half refresh all the same is told (`FFYO_QUICK`), and there every
+step may be halved; the clock still says when (`ffe_half`). A 7.16 MHz 8088 with a Hercules: 0 of 156 and 0 of
+756 late with it. **Since the ring's rows are written ahead (90) even 4.77 MHz halves 100 of 120 steps
+with it, for 53 without**, and no frame of Event Horizon late for it; 640K's flips have 20 of 156 late for 15,
+so its play is left as it was. For the owner, if the look is wanted there.
+
+### 101.6 The normals at every refresh
+
+The faces' normals (37) are made in the wait that samples the Shifts (92.3), which is half refresh's alone.
+**At every refresh on a VGA they were never made**, and every strike of the game paid the long way. `ffe_ahead` makes
+them now in what an image has left before its present, at every refresh, on any card.
+
+### 101.7 The checks, and what it takes
+
+- `ffauto.py` (`flipper-auto-rate-*`): the window's test, the box for a count at the line and one past it, a
+  286, the record's three words with the machine's two and what a click and a click back make of each,
+  the file, and the rate and half-steps of the game that begins.
+- `ffe12.py --every` (`flipper-every-refresh-*`; 640K: `ffk2.py --halves-every`): every finished frame at
+  every refresh against the table, and every image's line against `ffcam.py`. Broken on purpose: R5 left
+  alone, 485 of 496 images wrong on the CGA and 379 on the Hercules; the slowest speed a row again, seen by the steps.
+- `ffe12.py --quick` (`flipper-chase-halved-herc`).
+
+@@SIZES@@
+
+**Not run**: any real machine; an EGA (it has no fine scroll and the CGA's line); kern_mega, where a 286 is not
+timed and the rest is data.

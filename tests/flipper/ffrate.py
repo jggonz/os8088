@@ -99,7 +99,7 @@ def machine(name):
     cpu, mhz, vid = t
     hz = HZ.get(mhz) or int(float(mhz) * 1e6)
     card = vid if vid in ("cga", "herc") else "cga" if vid == "ega" else "vga"
-    d = Path(os.environ.get("FF_VMDIR", "/tmp/ffrate-vm")) / ("%s-%s" % (cpu, mhz))
+    d = Path(os.environ.get("FF_VMDIR", ROOT / "build/ffrate-vm")) / ("%s-%s" % (cpu, mhz))
     d.mkdir(parents=True, exist_ok=True)
     at = cpu in ("286", "386sx")
     if at:                                        # the port's own AT, at another clock
@@ -139,7 +139,7 @@ def box_start(g):
     m.key("Enter")
     was, up = None, 0
     for _ in range(400):
-        m.advance(frames=30)
+        m.advance(frames=30)   # host: guest frames, counted
         eds = g.word(g.at("ff_eds"))
         now = g.word(m.lin(eds, g.e["ffe_frames"])) if eds else None
         up = up + 1 if None not in (now, was) and 9 <= (now - was & 0xFFFF) <= 20 else 0
@@ -170,7 +170,7 @@ class Bench:
         # (ffe2.normals, with an end: every face's normal is made)
         n = {"eh": 6, "k640": 8}[table]
         for _ in range(60):
-            m.advance(frames=60)
+            m.advance(frames=60)   # host: guest frames, counted
             if n <= g.word(g.eat("ffp_nfi")) < 100:
                 break
         else:
@@ -193,7 +193,7 @@ class Bench:
         g, m = self.g, self.m
         near = lambda e, a: max([(0, "?")] + [(v, k) for k, v in e.items() if v <= a]) if 0 <= a < 65536 else None     # noqa: E731
         for _ in range(8):
-            m.advance(frames=1)
+            m.advance(frames=1)   # host: guest frames, counted
             r = m.regs()
             ip = r["cs"] * 16 + r["ip"]
             print("     %04x:%04x frames %d tgo %d; the engine %s, the module %s, the spine %s" % (
@@ -215,7 +215,7 @@ class Bench:
         self.st.poke("ffe_tn", len(keys))
         m.write(g.eat("ffe_tgo"), bytes([go]))
         for _ in range(500):
-            m.advance(frames=2)
+            m.advance(frames=2)   # host: guest frames, counted
             if m.read(g.eat("ffe_tgo"), 1)[0] == 4:
                 return
         raise AssertionError("the batch never ended")
@@ -238,7 +238,7 @@ class Bench:
         self.st.poke("ffe_tn", len(keys)); self.st.poke("ffe_ti", 0)
         m.write(g.eat("ffe_tgo"), b"\3")
         for _ in range(60):
-            m.advance(frames=max(4, len(keys)))
+            m.advance(frames=max(4, len(keys)))   # host: guest frames, counted
             if m.read(g.eat("ffe_tgo"), 1)[0] == 4:
                 break
         else:
