@@ -162,3 +162,22 @@ and the mice as they were.
     `job4` while `drops` is 0.
 - **"How to play" on the page**: "Later nights want more of each. A lamp half lit is a job begun. The music box takes the next ball when its
   song is over, and three mice caught come back." The help pages (`ehelp.py`) are the engine's to say it in.
+
+### 6.2 HALF is a bulb SPLIT IN TWO, on every card (the owner, 2026-12-24; it replaces the middle colour of 6.1)
+
+"Half lit - I was meaning split in half. Otherwise there is no good way for the viewer to tell the difference between 'dim'
+and 'fully lit' since there is no comparison onscreen. That also allows the blink to highlight 'half is not done yet'."
+
+| the job | lower half | upper half |
+|---|---|---|
+| not begun | dark | dark |
+| not begun, and she asks for it | blinks | blinks |
+| begun | LIT, steady | dark |
+| begun, and she asks for it | LIT, steady | blinks |
+| done | lit | lit |
+
+All dark at midnight, as before. The blink is the one the jobs had (`bl`).
+- VGA and page: the run `jobs` has TEN entries for five: 0 to 4 the lower halves in the lamps' order, 5 to 9 the upper halves,
+  each half with its lamp's own `on` and `off`; `half` goes. The five entries come out of the low end's own 64 (`floor`,
+  `well`, `fling`), where it is seen least.
+- CGA and Hercules: the poses there are are right as they stand: off, on, half (half to on is the upper half blinking).
