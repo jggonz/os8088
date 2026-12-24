@@ -28242,6 +28242,14 @@ SOAK += (
           "three, FLIPPER.CFG from 680 bytes to 1,020 and another boot from it "
           "(FLIPPER-SPEC 95.2 to 95.4)",
           (("vga", 78), ("cga", 56), ("herc", 59)), needs=("mtools",))
+    + _ff("window-scores", ("ffhs.py", "--window"), _FF_BOTH,
+          "what the window says after each of four games, from the disk that "
+          "ships: the best, and under it the player's own with its letters; "
+          "\"Reload tables\" is not left grey by a game (FLIPPER-SPEC 95.3)",
+          (("vga", 90), ("cga", 80)))
+    + _ff("k640-window-scores", ("ffhs.py", "--window", "--k640"), _FF_BOTH,
+          "...and 640K, whose own 640,000 stands over the first of them",
+          (("cga", 90),))
     + _ff("options", ("ffhs.py", "--options"), _FF_SHIPPED,
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",

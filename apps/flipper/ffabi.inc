@@ -1135,6 +1135,7 @@ FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game'
 FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
                                 ; be, 0: nothing (the button is never greyed)
 FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
+FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back (KB)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read
