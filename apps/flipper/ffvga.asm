@@ -1050,6 +1050,29 @@ ffv_v_ballc:
     jge .o9                     ; the view changed pose a refresh late in a
     or al, FFR_ROW0             ; frame that ran long (FLIPPER-SPEC 26)
 .o9:
+    ; BUT NOT WHILE A WHOLE LOOK WAITS (a table with ends: FLIPPER-SPEC 111.3). After the box a
+    ; window has room for ten colours, and a look is over two hundred: with the ball at the
+    ; view's top its colours, and all that turns, stood for as long as it was there - half a
+    ; second as ESCAPEMENT's music box throws it out. For the images a look takes, some ten, the
+    ; box is behind the beam in the first of an image's two refreshes
+    cmp word [ffv_zbk], 0
+    je .o10
+    mov bx, [ffv_pwt]
+    sub bx, [ffv_pwh]
+    and bx, 2 * FFV_PQ - 1
+    cmp bx, 2 * FFV_ZMANY
+    jae .many
+    cmp byte [ffv_zgo], 0       ; (and till all but its last are in)
+    je .o10
+    cmp bx, 2 * FFV_ZFEW
+    jb .few
+.many:
+    mov byte [ffv_zgo], 1
+    and al, ~FFR_ROW0
+    jmp short .o10
+.few:
+    mov byte [ffv_zgo], 0
+.o10:
     mov [ffv_zrow0], al
 ..@ffv_t_comp1:
     FF_VERB_OUT

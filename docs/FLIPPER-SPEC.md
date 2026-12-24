@@ -7485,6 +7485,15 @@ end is in; another end's is only kept. While a bank is still going in, the queue
 none is, keeps what both ends have waiting too - and what
 changed since is written over it, not under. **Only the runs of the end in view turn.**
 
+### 111.3 A look that goes over with the ball at the view's top
+
+A ball's box near the view's top goes before the colours (`FFR_ROW0`), and what is left of that window takes some ten
+colours, less than most groups are: the queue stood, and with it all that turns, for as long as the ball was there. Where the
+music box throws the ball out under a view that waits for it (114.4) that was the look of the song itself: 23 images till its last colour
+was in, none of the art for 16. So **while ten groups or more wait, and until fewer than three do, the colours go first**
+(`FFV_ZMANY`, `FFV_ZFEW`, `[ffv_zgo]`; a table with ends only): six images. The ball's box is then behind the beam in the first of an
+image's two refreshes, right in the second, as 52 has it for a flipper's. `ffs1.py vga` and `ffsp.py vga --glass 5` were red without.
+
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
