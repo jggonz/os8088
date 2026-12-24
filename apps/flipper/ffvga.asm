@@ -1989,7 +1989,7 @@ ffv_lmode:
 ; =============================================================================
 FFV_MAXPOSE equ 8
 FFV_PM      equ 0               ; lines beyond the view a flipper is still due
-FFV_FJSZ    equ FFJ_BYTES
+FFV_FJSZ    equ FFJ_BYTESV
 
 ; FFV_POSE - AX = a flipper, DX = its pose: the lines of its box either
 ; pose's flipper is on are owed, joined to what is owed already

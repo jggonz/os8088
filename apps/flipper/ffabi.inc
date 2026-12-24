@@ -855,7 +855,10 @@ FFJ_MAXSPR  equ 72              ; sprites a card may have
 FFJ_MAXSPR2 equ 104             ; ...and a CGA or a Hercules, whose lamps are
                                 ; boxes, in a table with 640K's engine
 FFJ_BYTES   equ 3072            ; ...and the most the chunk may be (a video
-                                ; module keeps a copy)
+                                ; module keeps a copy)...
+FFJ_BYTESV  equ 1928            ; ...and the most of it the VGA's module does: up to
+                                ; FFBK_PLAY's bytes, or all (Event Horizon's 1,927;
+                                ; tools/fftable.py refuses more)
 FFBK_N      equ 0               ; word: how many sprites are not on the plate, the
                                 ; first ones, flippers all (FFJ_MAXFL at most)
 FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE

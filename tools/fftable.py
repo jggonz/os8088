@@ -2401,7 +2401,13 @@ def build():
     assert FLIP_STORE + len(store) <= 65536 // 80, "the poses do not fit the VGA's memory"
     big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_band(store)))
     big.append((A["FFC_ART"], K["vga"], 5, SIDE_Y, SIDE_H, vga_band(vga_side_rows())))
-    inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, flip_chunk("vga", FLIP_STORE * 80)))
+    fl = flip_chunk("vga", FLIP_STORE * 80)
+    fls, = struct.unpack_from("<H", fl, A["FFJ_FLS"])     # (what the VGA's module copies: all, or what is before the engine's own)
+    kept = struct.unpack_from("<H", fl, fls + A["FFBK_PLAY"])[0] if fls else 0
+    if (kept or len(fl)) > A["FFJ_BYTESV"]:
+        raise SystemExit("fftable: the VGA's module keeps %d bytes of FFC_FLIP and this table's needs %d (FFJ_BYTESV)"
+                         % (A["FFJ_BYTESV"], kept or len(fl)))
+    inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, fl))
     # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
     # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)
     big.append((A["FFC_BALL"], K["cga"], 0, 0, 0, turned(ball_chunk("cga"), ball_boxes("cga", ball_chunk("cga")))))
