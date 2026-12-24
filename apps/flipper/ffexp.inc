@@ -38,6 +38,6 @@
     FFX ffp_reset, ffa_at, ffa_pgi, ffa_wait, ffa_down
     FFX ffe_balls
     FFX ffs_fp, ffs_fd
-    FFX ffe_camh, ffe_clipq
+    FFX ffe_camh, ffe_clipq, ffe_field
 ; --- the test build's (FF_TEST), numbered behind all of the others
     FFXT ffe_tlist, ffe_bmy

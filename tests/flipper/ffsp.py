@@ -166,7 +166,8 @@ class Clock:
     """The rounds, begun where the guest's are and gone on with here: a phase each, with what a round's whole steps are out by."""
 
     def __init__(self, g):
-        self.p = {n: g.word(g.eat("ffz_h") + o) / g.word(g.ebase + g.word(g.eat("ffz_hd") + o)) for n, (o, _) in ROUNDS.items()}
+        owed = g.word(g.eat("ffz_dt"))            # (steps the walk has not taken yet)
+        self.p = {n: (g.word(g.eat("ffz_h") + o) + owed) / g.word(g.ebase + g.word(g.eat("ffz_hd") + o)) for n, (o, _) in ROUNDS.items()}
         self.n = -1
 
     def go(self, rate, watch):
@@ -211,7 +212,7 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                           ",".join(FIELDS)], check=True, capture_output=True, text=True).stdout
     inputs, snaps, nights, pull, met = json.loads(got)
     r = Rules(rate, nights, pull)
-    behind, worst = {}, {}
+    behind, worst, oldest = {}, {}, 0
     wrong, seen, looks, judged, bad_glass, first = {}, {}, set(), 0, 0, []
     with ffs2.boot(card) as ui:
         g = ffs2.Game(ui, card)
@@ -219,7 +220,7 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
         m = g.m
         pic = ffs1.Picture(card) if glass else None
         ffs2.replay(g, [])
-        end, clock, st = g.eat("..@ffe_t_end"), None, None
+        end, clock, older, st = g.eat("..@ffe_t_end"), None, None, None
         i = 0
         for i0 in range(0, len(inputs), ffe2.RUN):
             chunk = inputs[i0:i0 + ffe2.RUN]
@@ -242,10 +243,14 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                 if clock is None:
                     clock = Clock(g)
                 bl = clock.go(rate, 1 / 3 if r.s["state"] == N.BACK else 4 / 9)
+                age = m.read(g.eat("ffz_age"), 1)[0]
+                oldest = max(oldest, age)
                 fr, (lm, white) = states(r, bl), lamps(r, bl)
                 looks.add(r.look())
                 shown = {}
-                if card == "vga":
+                if age:                            # (the walk is not made in every image: what it left stands)
+                    pass
+                elif card == "vga":
                     b = m.read(g.eat("ffz_fr"), A["FFPL_ZSIZE"] - A["FFPL_FR"])
                     for k, n in enumerate(ffesc.STATERUNS):
                         if n in fr:
@@ -255,14 +260,16 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                     w = b[A["FFZ_NST"] + A["FFZ_NLG"]]
                     shown["white"] = w, white
                     shown["the look"] = ffesc.LOOKS[m.read(g.eat("ffz_pl"), 1)[0]], {r.look()}
-                elif not m.read(g.eat("ffe_long"), 1)[0]:      # (a long image: the boxes an image later)
-                    b = m.read(g.eat("ffe_ptru"), A["FFZP_N"])
+                else:
+                    b, cam = m.read(g.eat("ffe_ptru"), A["FFZP_N"]), g.word(g.eat("ffe_cam"))
                     names = [f["name"] for f in ffesc.sprites(card)]
                     for k, v in poses(r, bl, fr, lm).items():
-                        shown[names[k]] = b[k], v
+                        f = ffesc.sprites(card)[k]    # (one far from the view is left as it is)
+                        if f["y"] < cam + ffesc.card_desc(card)["view"] + 40 and f["y"] + f["h"] > cam - 40:
+                            shown[names[k]] = b[k], v
                     d = pic.d if pic else None
                     if glass:                      # how long the glass has been behind, of a box that is in the view
-                        gp, cam = m.read(g.vat("ffv_gp"), A["FFZP_N"]), g.word(g.eat("ffe_cam"))
+                        gp = m.read(g.vat("ffv_gp"), A["FFZP_N"])
                         for k, f in enumerate(ffesc.sprites(card)):
                             if k >= A["FFZP_GREAT"]:
                                 due = gp[k] != b[k] and f["y"] < cam + d["view"] and f["y"] + f["h"] > cam
@@ -275,20 +282,12 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                         if len(first) < 12:
                             first.append("image %d: %s shows %s, not %s (state %d, %s)" % (
                                 i, n, v, sorted(ok), r.s["state"], {k: r.s[k] for k in ("hour", "ask", "dest", "song", "drops", "mid")}))
-                older, st = st, g.state() if glass else None
+                oldest_, older, st = older, st, g.state() if glass else None
                 if glass and i % glass == 0 and i % ffe2.RUN > 1:
                     obs = pic.observed(m)
                     # (the finished frame of the emulator's is this image's or the last one's)
-                    w_, q, at = min((pic.judge(obs, v) for v in (older, st)), key=lambda v: v[0])
-                    if w_ and card != "vga":       # (a box that has just changed went before the beam or after it: whole in the
-                        for v in (older, st):      # one pose or the other)
-                            v = dict(v, pose=list(v["pose"]))
-                            for k in [k for k in range(A["FFZP_N"]) if older["pose"][k] != st["pose"][k]]:
-                                keep, was = v["pose"][k], pic.judge(obs, v)[0]
-                                v["pose"][k] = older["pose"][k] + st["pose"][k] - keep
-                                if pic.judge(obs, v)[0] >= was:
-                                    v["pose"][k] = keep
-                            w_ = min(w_, pic.judge(obs, v)[0])
+                    pic.note(st)                   # (its colours may be in already)
+                    w_, q = pic.either(obs, st, older)
                     judged += 1
                     if w_:
                         bad_glass += 1
@@ -296,6 +295,10 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                             ffe1.M.write_png_rgb(str(ffe1.OUT / ("sp-%s-wrong%d.png" % (card, bad_glass))), *m.fbuf())
                             print("     image %d: %d pixels of the glass wrong (%d the other end's), %s; view %d ball %d,%d" % (
                                 i, w_, q, pic.where, st["cam"], st["bx"], st["by"]))
+                            if os.environ.get("FF_LOOK"):
+                                for v in (oldest_, older, st):
+                                    print("         %s: %d wrong" % ({k: v[k] for k in ("frames", "miss", "cam", "bx", "by", "bfr", "floor", "long", "hide", "pose")
+                                                                    if k != "pose"} | {"pose": v["pose"][:4]}, pic.judge(obs, v)[0]))
                 i += 1
             m.bp_exec()
             m.run()
@@ -305,9 +308,10 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
         m.pause(); m.write(g.eat("ffe_tgo"), b"\0"); m.run()
     print("==== %s: %d images of a game (seed %d), %d things each; looks %s; %d kinds of event" % (card, len(inputs), seed, len(seen), sorted(looks), len(met)))
     print("     shown: %s" % ", ".join("%s %s" % (n, len(v)) for n, v in seen.items()))
+    print("     the walk's age, images at most: %d" % oldest)
     if worst:
         w = sorted(worst.items(), key=lambda v: -v[1])
-        print("     the glass behind the model, images at most, a box in view: %s" % ", ".join("%s %d" % v for v in w[:8]))
+        print("     the glass behind the walk, walks at most, a box in view: %s" % ", ".join("%s %d" % v for v in w[:8]))
     for f in first:
         print("     " + f)
     print("     %s; %d glasses judged, %d wrong" % ("ALL AS THE MODEL SAYS" if not wrong else "WRONG: %s" % wrong, judged, bad_glass))

@@ -144,6 +144,11 @@ class Picture(ffe1.Picture):
         self.mood = min(range(len(self.MOODS)), key=lambda k: int((read(k)[::4, ::4] == 9).sum()))
         return read(self.mood)
 
+    def note(self, st):
+        """The colours the module has been told by now."""
+        if self.card == "vga" and (not self.told or self.told[-1][0] != st["show"] and st["show"] not in [v for v, _ in self.told[-3:]]):
+            self.told.append((st["show"], st["frames"]))
+
     def judge(self, obs, st):
         """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame})."""
         np = self.np
@@ -153,8 +158,7 @@ class Picture(ffe1.Picture):
             self.where = str(self.bbox(obs, e)) if w else ""
             return w, 0, {}
         exp, top = self.expect(st), st["cam"]
-        if not self.told or self.told[-1][0] != st["show"]:
-            self.told.append((st["show"], st["frames"]))
+        self.note(st)
         # (a change goes over in some seven windows: until then the old colour is as good)
         self.told = [v for k, v in enumerate(self.told) if k == len(self.told) - 1 or st["frames"] - self.told[k + 1][1] < 9]
         obs = obs[:200, :320]
@@ -184,6 +188,23 @@ class Picture(ffe1.Picture):
         zoned = (exp >= 192) | ((exp >= 48) & (exp < 64))
         return int(bad.sum()), int((bad & zoned & foreign).sum()), {}
 
+    def either(self, obs, st, older):
+        """The emulator's finished frame is this image's or the last one's; and on a CGA and a Hercules a box that has
+        just changed went before the beam or after it: it is whole in the one pose or the other. -> (wrong, the other end's)."""
+        both = [v for v in (older, st) if v]
+        w, q, _ = min((self.judge(obs, v) for v in both), key=lambda v: v[0])
+        if not w or self.card == "vga" or len(both) < 2:
+            return w, q
+        for v in both:
+            v = dict(v, pose=list(v["pose"]))
+            for k in [k for k in range(len(v["pose"])) if older["pose"][k] != st["pose"][k]]:
+                keep, was = v["pose"][k], self.judge(obs, v)[0]
+                v["pose"][k] = older["pose"][k] + st["pose"][k] - keep
+                if self.judge(obs, v)[0] >= was:
+                    v["pose"][k] = keep
+            w = min(w, self.judge(obs, v)[0])
+        return w, q
+
 
 def follow(g, pic, n, act=None, shots=None):
     """n images, both their refreshes judged. act(i): called before image i. -> (judged, wrong, the other
@@ -207,10 +228,12 @@ def follow(g, pic, n, act=None, shots=None):
         at_end = m.lin(s["cs"], s["ip"]) == end
         if g.card == "herc" and pic.yoff is None:
             pic.wrong(obs, pic.expect(st))
-        w, q, at = pic.judge(obs, st)
+        now = g.state()                            # (what has been told since: the colours in the middle of an image, a box
+        pic.note(now)                              # that went in the spare time)
+        w, q, _ = pic.judge(obs, st)
         where = pic.where
-        if w and older:                            # (the emulator's frame may end just after the stop)
-            w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
+        if w:
+            w, q = min(pic.either(obs, st, older), pic.either(obs, dict(st, pose=now["pose"]), st))
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
@@ -308,9 +331,8 @@ def cross(card, rate2=False):
                     continue
                 obs = pic.observed(m)
                 if st and i > 3:
-                    w, q, _ = pic.judge(obs, st)
-                    if w and older:
-                        w, q, _ = min((w, q, 0), pic.judge(obs, older), key=lambda v: v[0])
+                    pic.note(g.state())
+                    w, q = pic.either(obs, st, older)
                     seen += 1
                     if w:
                         wrong += 1

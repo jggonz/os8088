@@ -145,7 +145,9 @@ ffz_sr:     dw 0, 0             ; ...and the VGA's rings round the clock
 ffz_srd:    db FFZD_13, FFZD_9, FFZD_17, FFZD_13, FFZD_13 ; (by the look)
 
 ffz_was:    dw 0                ; the model's clock when it was last looked at
-ffz_dt:     dw 0                ; steps since
+ffz_dt:     dw 0                ; the steps the walk has not seen yet
+ffz_age:    db 0                ; frames since it was made
+ffz_new:    db 0                ; an event has lit something since
 ffz_bout:   dw 0                ; the cuckoo's way out, in ninths of a step: 3 seconds' worth
 ffz_st:     db 0                ; the ball's state, or what a freeze stopped
 ffz_bk:     db 0                ; time runs back
@@ -154,9 +156,12 @@ ffz_cards:  db 0                ; this card has boxes: a CGA, a Hercules
 ffz_owlp:   db 1, 2, 0, 3, 4, 5 ; her eyes' frames as their poses
 ffz_wants:  db 2, 2, 1, 1, 0    ; where she looks for each job
 ffz_vmul:   db 59, 28, 19, 14, 11, 9, 8, 7 ; the vane slows, in sixteenths of its time a step
-ffz_lg:     db FFZP_LAMP, FFZP_LAMP + 3, FFZP_LAMP + 6, FFZP_LAMP + 9, FFZP_LAMP + 12 ; a
-            db FFZP_LAMP + 15, FFZP_LAMP + 20 ; group's first box
-ffz_lo:     times FFZ_NLG db 0  ; the lamps as the boxes were last told
+ffz_lo:     times FFZ_NLG db 0  ; the lamps as they were last made boxes of
+ffz_ln:     db 3, 3, 3, 3, 3, 5, 6, 0 ; how many boxes a group has
+ffz_bp:     times FFZP_N db 0   ; what each box is to show
+    align 2, db 0
+ffz_n0:     dw 0                ; the lines boxes are told in
+ffz_n1:     dw 0
     align 2, db 0
 
 ; -----------------------------------------------------------------------------
@@ -227,6 +232,7 @@ ffz_event:
     cmp ah, FFEV_JOB            ; (the clock strikes for that too)
     jne .nj
     mov dx, [ffz_d + FFZD_RING]
+    add dx, [ffz_dt]
     mov [ffz_tm + 2 * FFZT_RING], dx
 .nj:
     test bl, 40h
@@ -239,14 +245,24 @@ ffz_event:
     xor dh, dh
     mov si, dx
     mov dx, [ffz_d + si]
+    add dx, [ffz_dt]            ; (what the walk has not taken off the others yet)
     shl bx, 1
     mov [ffz_tm + bx], dx
+    mov byte [ffz_new], 1
 .r:
     ret
 
 ; -----------------------------------------------------------------------------
-; ffe_props - THE WALK, once an image. Clobbers everything but DS
+; ffe_props - THE WALK. Clobbers everything but DS
+; Not in every image: every second frame's, or at once when an event has lit something -
+; the state is 6k to 9k clocks to work out - and on a CGA and a Hercules not in one that
+; has the view on the move or a flipper to draw, FFZ_WAITS images running at the most
+; (FLIPPER-SPEC 114.7)
 ; -----------------------------------------------------------------------------
+FFZ_EVERY   equ 2
+FFZ_WAITS   equ 4
+FFZ_FAR     equ 5               ; lines the view moves in an image that is full
+FFZ_NEAR    equ 48              ; lines past the view a box is kept up to date in
 ffe_props:
 ..@ffz_t_props0:
     mov byte [ffe_wcn], 0
@@ -262,9 +278,42 @@ ffe_props:
 .st1:
     mov ax, [ffq + FFQ_STEPS]
 .dt:
-    mov [ffz_dt], ax
+    add [ffz_dt], ax
     push ds
     pop es
+    cmp byte [ffe_field], 0     ; (the frame's second image, at every refresh)
+    jne .same
+    inc byte [ffz_age]
+    cmp byte [ffz_new], 0
+    jne .due
+    cmp byte [ffz_age], FFZ_EVERY
+    jb .same
+.due:
+    cmp byte [ffz_age], FFZ_WAITS
+    jae .walk
+    mov al, [ffe_long]
+    cmp byte [ffz_cards], 0
+    je .busy
+    or al, [ffe_posed]
+    mov dx, [ffe_cam]
+    sub dx, [ffe_shown]
+    jns .d
+    neg dx
+.d:
+    cmp dx, FFZ_FAR
+    jb .busy
+    inc ax
+.busy:
+    or al, al
+    jz .walk
+.same:
+    mov ah, FFPL_SAME
+    cmp byte [ffz_cards], 0
+    jne .q
+    jmp .tell
+.walk:
+    mov byte [ffz_age], 0
+    mov byte [ffz_new], 0
     call ffz_clock
     mov al, [ffs_state]
     cmp al, FFST_FREEZE
@@ -278,23 +327,19 @@ ffe_props:
     inc ah
 .bk:
     mov [ffz_bk], ah
-    cmp byte [ffz_cards], 0
-    je .see
-    cmp byte [ffe_long], 0      ; (a long image: the boxes an image later)
-    jne .q
-.see:
     call ffz_frames
     call ffz_lamps
     call ffz_look_              ; AL = the look
     cmp byte [ffz_cards], 0
     je .vga
     cmp al, [ffz_look]          ; a CGA's two registers (a Hercules's module does
-    je .same                    ; nothing with it)
+    je .lk                      ; nothing with it)
     mov [ffz_look], al
     mov ah, FFV_CSET
     FFE_VCALL FFV_POSE
-.same:
+.lk:
     call ffz_boxes
+    mov word [ffz_dt], 0
 .q:
     call ffe_queue
 ..@ffz_t_props1:
@@ -371,6 +416,8 @@ ffe_props:
     mov [ffz_pl + FFPL_MUL + 3], al
     mov ah, FFPL_NRUN
 .vs:
+    mov word [ffz_dt], 0
+.tell:
     cmp byte [ffe_long], 0      ; (a long image steps no run)
     je .b
     or ah, FFPL_BUSY
@@ -379,6 +426,7 @@ ffe_props:
     mov si, ffz_pl
     mov ax, FFVP_LOOK
     FFE_VCALL FFV_PAL
+..@ffz_t_props2:
     ret
 
 ; ffz_look_ - AL = the look (FFPL_LOOK; tools/ffesc.py LOOKS, and the CGA's five pairs)
@@ -861,17 +909,18 @@ ffz_lamps:
     ret
 
 ; -----------------------------------------------------------------------------
-; ffz_boxes - A CGA AND A HERCULES: every box whose picture is another. Clobbers
-; everything but DS, ES
+; ffz_boxes - A CGA AND A HERCULES: [ffz_bp], the picture each box is to show; and those
+; that show another, near the view, told. ONE FAR FROM IT IS LEFT AS IT IS: it is whole,
+; and is told when the view comes near. Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffz_boxes:
     cmp word [ffs_state], FFST_FREEZE
     je .still
     call ffz_steps              ; the wheels and the barrel
 .still:
-    mov di, FFZP_GREAT
+    mov di, ffz_bp + FFZP_GREAT
     mov al, [ffz_s + 4 * 2 + 2]
-    call .put
+    stosb
     ; the bob, by its angle: seven places, their middles at sines of 0.155, 0.455, 0.73
     mov ax, [ffs_phase]         ; (its place in the quarter it is in)
     cmp ax, 4000h
@@ -906,28 +955,26 @@ ffz_boxes:
     mov al, 4
     sub al, bl
 .p4:
-    mov di, FFZP_PEND
-    call .put
+    stosb
     mov dl, [ffz_lm + 7]        ; the cups
-    mov di, FFZP_CUP
+    mov cx, 3
 .cup:
     xor al, al
     shr dl, 1
     adc al, al
-    call .put
-    cmp di, FFZP_CUP + 3
-    jb .cup
+    stosb
+    loop .cup
     mov al, [ffz_s + 2]         ; (FFZP_FLING)
-    call .put
+    stosb
     mov al, [ffz_s + 4 + 2]
-    call .put
+    stosb
     mov al, [ffz_fr + 4]        ; (FFZP_POINTS)
-    call .put
+    stosb
     mov al, [ffz_fr + 5]        ; (the box's trapdoor: 0 open)
     xor al, 1
-    call .put
+    stosb
     mov al, [ffz_fr + 6]
-    call .put
+    stosb
     mov si, ffz_fr + 1          ; the mice: 0 look, 1 in, 2 sniff, 3 leap
 .mo:
     lodsb
@@ -935,11 +982,11 @@ ffz_boxes:
     ja .mo1
     xor al, 1
 .mo1:
-    call .put
-    cmp di, FFZP_MOUSE + 3
+    stosb
+    cmp di, ffz_bp + FFZP_MOUSE + 3
     jb .mo
     mov al, [ffz_fr + 11]       ; (FFZP_LATCH)
-    call .put
+    stosb
     mov ah, [ffz_fr + 12]       ; the catch: 0 not armed, 1, 2 to 5 going round, 6 it
     mov al, 0                   ; springs. Its bowl: set, gone, up
     or ah, ah
@@ -950,7 +997,7 @@ ffz_boxes:
     jne .bo1
     mov al, 2
 .bo1:
-    call .put
+    stosb
     mov ah, [ffz_fr + 12]       ; ...its watch: up, left, down, right, dead
     mov al, 4
     or ah, ah
@@ -961,7 +1008,7 @@ ffz_boxes:
     mov al, ah
     dec ax
 .wa:
-    call .put
+    stosb
     xor al, al                  ; the shaft, in thirds of what winds it
     cmp word [ffs_state], FFST_WAIT
     jne .pl
@@ -973,7 +1020,7 @@ ffz_boxes:
     jbe .pl
     mov al, 2
 .pl:
-    call .put
+    stosb
     xor al, al                  ; the vane: a blur, and it swings to rest
     mov bx, [ffz_tm + 2 * FFZT_WHIRL]
     or bx, bx
@@ -994,7 +1041,7 @@ ffz_boxes:
     jb .va
     dec ax
 .va:
-    call .put
+    stosb
     xor al, al                  ; the spinner: half, edge, half, flat, half, edge
     mov bx, [ffz_tm + 2 * FFZT_SPIN]
     or bx, bx
@@ -1012,18 +1059,18 @@ ffz_boxes:
     cmp cx, [ffz_d + bx]
     jae .sl
 .sp:
-    call .put
+    stosb
     mov bl, [ffz_fr + 7]        ; her eyes
     xor bh, bh
     mov al, [ffz_owlp + bx]
-    call .put
+    stosb
     mov al, [ffz_fr + 8]        ; (FFZP_CUCKOO)
-    call .put
+    stosb
     mov al, [ffs_hour]
     sub al, 7
-    call .put
+    stosb
     mov al, [ffz_s + 4 * 3 + 2]
-    call .put
+    stosb
     mov cl, [ffs_dest]          ; the arms: the first is over as the plate has it
     xor ch, ch
 .ar:
@@ -1036,64 +1083,86 @@ ffz_boxes:
     jnz .ar2
     xor al, 1
 .ar2:
-    push cx
-    call .put
-    pop cx
+    stosb
     inc ch
     cmp ch, 3
     jb .ar
 %if FFZP_ARM + 3 != FFZP_LAMP
  %error "ffz_boxes: the lamps come after the arms"
 %endif
-    ; THE LAMPS: a group whose byte is another
+    ; THE LAMPS, a byte a box, when one has changed
     mov ax, [ffz_lw]            ; (a white one is lit)
     or [ffz_lm], ax
-    xor si, si
+    push di
+    mov si, ffz_lm
+    mov di, ffz_lo
+    mov cx, FFZ_NLG / 2
+    repe cmpsw
+    pop di
+    je .tell
+    mov si, ffz_lm
+    mov bx, ffz_lo
 .lg:
-    mov al, [ffz_lm + si]
+    lodsb
+    mov [bx], al
     mov ah, al
-    xor ah, [ffz_lo + si]
-    jz .ln
-    mov [ffz_lo + si], al
-    mov bl, [ffz_lg + si]
-    xor bh, bh
-    mov di, bx
-.lb:                            ; AH = those that change, AL = lit
+    mov cl, [bx + ffz_ln - ffz_lo]
+    xor ch, ch
+    jcxz .lc                    ; (the last, the cups: boxes of their own above)
+.lb:
+    xor al, al
     shr ah, 1
-    jnc .l1
-    push ax
-    push si
-    push di
-    and ax, 1
-    call ffe_due
-    pop di
-    pop si
-    pop ax
-.l1:
-    shr al, 1
-    inc di
-    or ah, ah
-    jnz .lb
-.ln:
-    inc si
-    cmp si, FFZ_NLG - 1
-    jb .lg
-    ret
-.put:                           ; box DI shows AL -> DI the next. Keeps CX, DX, SI
-    cmp al, [ffe_ptru + di]
-    je .p
-    push cx
-    push dx
-    push si
-    push di
+    adc al, al
+    stosb
+    loop .lb
+    inc bx
+    jmp short .lg
+.lc:
+.tell:
+    mov dx, [ffe_cam]           ; the lines a box is kept up to date in
+    sub dx, FFZ_NEAR
+    mov [ffz_n0], dx
+    mov bx, [ffe_l + FFL_DESC]
+    add dx, [bx + FFP_VIEW]
+    add dx, 2 * FFZ_NEAR
+    mov [ffz_n1], dx
+    mov si, ffz_bp + FFZP_GREAT
+    mov di, ffe_ptru + FFZP_GREAT
+    mov cx, FFZP_N - FFZP_GREAT
+.c:
+    repe cmpsb
+    je .r
+    mov ax, si                  ; its record: twelve bytes a sprite
+    sub ax, ffz_bp + 1
+    mov dx, ax
+    shl ax, 1
+    add ax, dx
+    shl ax, 1
+    shl ax, 1
+    add ax, [ffe_l + FFL_FLIP]
+    mov bx, ax
+    mov ax, [bx + FFJ_FLIP + FFJF_Y]
+    cmp ax, [ffz_n1]
+    jge .n
+    add ax, [bx + FFJ_FLIP + FFJF_H]
+    cmp ax, [ffz_n0]
+    jle .n
+    mov al, [si - 1]
     xor ah, ah
+    push cx
+    push si
+    push di
+    mov di, dx
     call ffe_due
     pop di
     pop si
-    pop dx
     pop cx
-.p:
-    inc di
+    push ds
+    pop es
+.n:
+    or cx, cx
+    jnz .c
+.r:
     ret
 
 ffz_spl:    db 2, FFZD_6, 1, FFZD_12, 2, FFZD_20, 0, FFZD_28, 2, FFZD_38, 1, FFZD_SPIN, 0, 0
