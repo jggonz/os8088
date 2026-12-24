@@ -65,8 +65,8 @@ Each three seconds, both displays, in the look of the pages the table has alread
 
 1. `640K` / `FLOPPY FLIPPER`
 2. `PRESS ANY KEY` / `(WHERE IS IT?)`
-3. `BEST SCORE` / the figures, with `640K IS ENOUGH` under them while it is still the table's own
-   640,000 (the page the game's end has)
+3. `BEST SCORE` / the figures, with `640K IS ENOUGH` under them from 640,000 up; the title again while there is no score
+   (the page the game's end has)
 4. `ABORT, RETRY,` / `PLAY?`
 5. `PRESS H` / `FOR HELP`
 

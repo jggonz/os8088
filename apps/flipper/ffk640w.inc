@@ -30,12 +30,6 @@ ffkw_new:
     rep stosw
     mov byte [ffkw_m + FFKW_PAGE], 0FFh
     mov byte [ffkw_ball0], 1
-    mov ax, [ffe_hi]            ; the best the table came with: 640,000
-    or ax, [ffe_hi + 2]
-    jnz .r
-    mov word [ffe_hi], 640000 & 0FFFFh
-    mov word [ffe_hi + 2], 640000 >> 16
-.r:
     ret
 
 ; ffkw_ask - a step's events are done: AL = the clip its hold is for, when it has just
@@ -530,6 +524,13 @@ ffkw_page:
     mov bl, [ffa_pgi]
     xor bh, bh
     mov al, [ffka_pages + bx]
+    cmp al, FFWP_HIGH
+    jne .ar
+    mov dx, [ffe_hi]            ; (no score yet: the name again for the best one)
+    or dx, [ffe_hi + 2]
+    jnz .ar
+    mov al, FFWP_ATITLE
+.ar:
     ret
 .n0:
     mov ah, [ffs_state]
@@ -858,12 +859,12 @@ ffkw_val:
     je .sr
     mov si, ffkw_lit
     ret
-.enough:
+.enough:                        ; the best score is 640,000 or more
     mov si, ffkw_none
     cmp word [ffe_hi], 640000 & 0FFFFh
-    jne .sr
-    cmp word [ffe_hi + 2], 640000 >> 16
-    jne .sr
+    mov ax, [ffe_hi + 2]
+    sbb ax, 640000 >> 16
+    jc .sr
     mov si, ffkw_640
     ret
 

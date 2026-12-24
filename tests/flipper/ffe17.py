@@ -92,7 +92,18 @@ class Show:
         self.fps, self.late, self.shots = T.FPS[card], [], {}
         k = load("kclips", KDIR / "clips/kclips.py")
         P = {p["name"]: p for p in k.PAGES}
-        self.words = [{ffdmd.pack([int(v) for row in k.page_dots(P[n], lit) for v in row]) for lit in (True, False)} for n in WORDS]
+        self.dots = lambda n, lit, **now: ffdmd.pack([int(v) for row in k.page_dots(P[n], lit, **now) for v in row])
+        self.words = [{self.dots(n, lit) for lit in (True, False)} for n in WORDS]
+
+    def page(self, pg, hi):
+        """The rule's page by its name and its dots: the best score's is the title again while there is none,
+        and says 640K IS ENOUGH from 640,000 up."""
+        if WORDS[pg] != "high":
+            return WORDS[pg], self.words[pg]
+        if not hi:
+            return WORDS[0], self.words[0]
+        d = self.dots("high", True, HIGH="{:,}".format(hi))
+        return "high", {d if hi >= 640000 else d[:19 * 16] + bytes(5 * 16)}
 
     def fail(self, i, what):
         if len(self.bad) < 30:
@@ -180,7 +191,9 @@ class Show:
                         self.fail(i, "lamp %d's pose is %d: not the rule's in the last %d images" % (x, p, LAG))
                     elif p != R.lit[x]:
                         most = max(most, next(j for j in range(1, LAG + 1) if was[-1 - j] == p))
-            pg = R.words(1)[0]
+            hi = struct.unpack("<I", m.read(g.eat("ffe_hi"), 4))[0]
+            pg = R.words(hi)[0]
+            pname, pdots = self.page(pg, hi) if pg != ffe10.THREE else (None, None)
             turned = 0 if i == 1 or pg != was_pg else turned + 1
             was_pg = pg
             if (pg == ffe10.THREE) != self.byte("ffn_pg"):
@@ -188,15 +201,15 @@ class Show:
             if pg == ffe10.THREE:
                 if turned == self.fps and m.read(g.vbase + g.word(g.vat("fd_src")), 384) != ffe10.three(self):
                     self.fail(i, "a second after the turn the text layer is not the three best scores")
-            elif s["pgi"] != pg or ffk2.ffk640.PAGE_ORDER[s["page"]] != WORDS[pg]:
-                self.fail(i, "page %d (%s), the rule's %s" % (s["pgi"], ffk2.ffk640.PAGE_ORDER[s["page"]], WORDS[pg]))
+            elif s["pgi"] != pg or ffk2.ffk640.PAGE_ORDER[s["page"]] != pname:
+                self.fail(i, "page %d (%s), the rule's %s" % (s["pgi"], ffk2.ffk640.PAGE_ORDER[s["page"]], pname))
             if pg != ffe10.THREE and turned >= self.fps and turned % 5 == 0:
                 got = m.read(g.vbase + g.word(g.vat("fd_src")), 384)
-                if got not in self.words[pg]:
+                if got not in pdots:
                     # (a word that blinks is half sent: its rows are of either)
-                    a, b = self.words[pg]
+                    a, b = min(pdots), max(pdots)
                     if any(got[r:r + 16] not in (a[r:r + 16], b[r:r + 16]) for r in range(0, 384, 16)):
-                        self.fail(i, "a second after the turn the text layer is not the page %s" % WORDS[pg])
+                        self.fail(i, "a second after the turn the text layer is not the page %s" % pname)
             if s["per"] > refp * 5 // 2 and (i > 3 or name != "from the launch"):
                 self.late.append(i)
             if obs is not None and older:

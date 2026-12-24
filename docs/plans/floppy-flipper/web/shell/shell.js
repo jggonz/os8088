@@ -20,7 +20,7 @@
   function keep() {                                // a best score is written as soon as it is one: a game left half way loses nothing
     if (!game || game.robot || touched) return;
     const n = game.score();
-    if (n > Math.max(best(id), game.floor || 0)) { store.set("best." + id, n); marks(); }
+    if (n > best(id)) { store.set("best." + id, n); marks(); }
   }
   function marks() { links.forEach((a, i) => { const n = best(IDS[i]); a.querySelector("span").textContent = n ? "Best " + commas(n) : "Not played yet"; }); }
 
@@ -227,7 +227,7 @@
     if (!game) return;
     text($("goal"), game.help ? TOUCH ? "Help. Left and Right turn the page; " + def.act.name + " goes back." : "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : def.goal(game));
     text($("who"), game.show ? "A script plays when nobody does." : game.robot ? "A script is playing. Press a key to take over." : touched ? "You are playing, with help: this game keeps no best score." : "You are playing.");
-    const v = [...def.stats(game).map(s => s[1]), commas(Math.max(best(id), game.floor || 0))];
+    const v = [...def.stats(game).map(s => s[1]), commas(best(id))];
     $("stats").querySelectorAll("dd").forEach((e, i) => text(e, v[i]));
     if (panel) panel();
   }

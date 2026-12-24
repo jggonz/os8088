@@ -97,7 +97,7 @@ def run(card, k640, limit=600):
         say("left alone, attract begins (%d s after)" % secs(), bool(attr()))
         hi = struct.unpack("<I", m.read(g.eat("ffe_hi"), 4))[0]
         say("the best score has taken it in", hi >= got, (hi, got))
-        first = hi == (max(got, 640000) if k640 else got)      # (640K's own best is 640,000)
+        first = hi == got
         m.run()
         m.key("Escape")
         M.guest_sleep(m, 9)

@@ -5418,8 +5418,8 @@ Ported from the page the owner has played (`k640/page/kpage.js`: `say`, `tickPag
 objective and the status page by turns, four seconds and two; Turbo's page by turns
 with both; the bus's page with the ball on it; the bonus counting; at the game's end
 the score, the new best if it is one, the best. The clock is the model's steps, so a
-pause stops it. Turbo does not hurry it: four of its five steps are counted. The best
-score a table came with is 640,000.
+pause stops it. Turbo does not hurry it: four of its five steps are counted. No best
+score comes with the table (95.3).
 
 - **The clips are asked for by `ffs_clip`**, which says which clip a hold is for
   (`k640/MODEL.md` 3): a clip begins with its hold and ends with it, and a lost
@@ -6421,8 +6421,10 @@ words are looked at, both of `[ffn_on]`.
 letters. The spine writes them before `FFE_INIT` and reads them after the game
 (`FFE_HSP`, a word more in the engine's header; `[ffn_on]` is the byte behind them). So
 the engine knows the third best, and the spine need not know there was an entry.
-`[ffe_hi]`, the best score a table shows, starts as the first of them; a table that
-brings a best score of its own (640K: 640,000) has it put there, with no name.
+`[ffe_hi]`, the best score a table shows, starts as the first of them; no table
+brings one of its own. (640K did, 640,000: the window said NO SCORE YET until a game was
+over and BEST 640,000 after it, which the owner took for a fault, on 2026-12-24. Its page of
+the best says 640K IS ENOUGH from 640,000 up instead, and is not shown while there is no score.)
 
 **When a game ends** its score is held to the three. A better one goes in at its place
 AT ONCE, with the last name given (or A), so that a player who leaves in the middle of
