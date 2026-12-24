@@ -7212,12 +7212,15 @@ was made twice a frame. Nothing was cut; four things changed:
 - **A box more than 48 lines from the view stands as it is**, whole, and is told when the view comes near: two wheels at the
   foot were ten changes a second to a picture nobody saw.
 - What each box is to show is written down for all of them, and one string compare finds those that differ.
+- **No box is offered to spare time while the view moves.** On the ring cards the glass is half a step on by then (67) and
+  `ffe_wheel` reckons the beam from `[ffe_shown]`, the view before it: 3 refreshes of 995 had half of a wheel at the foot in
+  each of two poses. Now 0 of 1,960. It is any table's fault, seldom seen where little moves; the mend here is this table's own.
 
 | late images of 768, the same replayed game's count on the same tree | VGA | CGA | Hercules |
 |---|---|---|---|
-| ESCAPEMENT, half refresh | 1 | 0 | 2 |
+| ESCAPEMENT, half refresh | 1 | 1 | 0 |
 | 640K, half refresh | 8 | 1 | 2 |
-| ESCAPEMENT, every refresh | 94 | 122 | 95 |
+| ESCAPEMENT, every refresh | 75 | 109 | 94 |
 | 640K, every refresh | 212 | 102 | 118 |
 
 On 86Box, an XT with an OTI-067, half refresh: 1 image of 768 late, none of the 31 about the gap; from a present to the
@@ -7228,8 +7231,10 @@ game's clock in the mean and at worst.
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| ESCAPEMENT | 0; 1.00, 1.00 | 6; 0.98, 0.92 | 4; 0.99, 0.99 |
+| ESCAPEMENT | 0; 1.00, 1.00 | 5; 0.98, 0.89 | 4; 0.99, 0.99 |
 | 640K, the same tree | 3; 1.00, 1.00 | 13; 0.99, 0.94 | 20; 0.97, 0.78 |
+
+(`fffeel.py --table esc`; on 86Box's OTI-067 0 late of 144, the clock 1.00.)
 
 **The split with images of different step counts** (99): the rule is the image's own, whatever steps are in it, and it holds.
 The hard flip of 113.1 now goes from line 440 to 192 in 15 images, by 232, 216 and 200: 33 refreshes judged, none wrong, none late,
