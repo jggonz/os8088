@@ -168,8 +168,7 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; from DH, CL bytes of each from DL, ES:SI the
                                 ; first of them in a canvas of 16 a row: stored
                                 ; and marked, nothing compared
-FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH = ffdmd's
-                                ; FDP_*) -> AX = its frames, 0 when the card
+FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH: 0) -> AX = its frames, 0 when the card
                                 ; has not got it; 0FFh stop the clip (the
                                 ; words show again), 0FEh the next line mode
 FFV_COMMIT  equ 12              ; THE WHEEL's (FLIPPER-SPEC 19): AX = a sprite,

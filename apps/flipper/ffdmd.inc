@@ -34,6 +34,12 @@
 ;                               at a time, by the card's own writer, for the
 ;                               time a frame has to spare. fd_swap changes
 ;                               which is which when the view changes display
+;   [%define FD_STEPPED]        THE INCLUDER HAS THE CLIPS' CLOCK: it calls
+;                               fd_next itself, never past a clip's last frame
+;                               ([fd_left]), and draws by fd_textd, fd_smalld
+;                               and fd_bar. Left out: fd_tick and its clock,
+;                               FDP_*, fd_clear, fd_text, fd_setrow, fd_xline,
+;                               [fd_wn], [fd_mode]
 ;   %include "flipper/ffdmd.inc"     BEFORE its first use: fd_tcv and the
 ;                               other storage names are macros
 ; once:              call fd_init
@@ -176,8 +182,12 @@ fd_wvec:    dw fd_ret           ; what fd_write calls a row (the card's row
 ; --- what the caller may read ------------------------------------------------------
 fd_play:    db 0                ; 0 no clip, 1 playing, 2 held on its last frame
 fd_nd:      db 0                ; dirty rows
+%ifndef FD_STEPPED
 fd_mode:    db 0                ; FDM_*
+%endif
+%ifndef FD_STEPPED
 fd_wn:      dw 0                ; rows the last fd_write wrote
+%endif
 fd_rowv:    dw fd_ret           ; the card's row writer, as the mode set it
 fd_dst:     dw 0, 0             ; the display's first byte (fd_point)
 fd_ls:      dw 80               ; from a line of a dot row to its next
@@ -189,9 +199,11 @@ fd_c0:      dw 0                ; the clip's first record
 fd_cn:      dw 0                ; its frames
 fd_left:    dw 0                ; frames not yet shown
 fd_tmask:   dw 0                ; a shade, as a mask
+%ifndef FD_STEPPED
 fd_cfps:    db 0                ; the clip's frames a second
 fd_acc:     db 0                ; the clock: game frames x clip rate, mod
 fd_pflags:  db 0                ; FDP_*
+%endif
 fd_cur:     db 0                ; the row fd_write starts at
 fd_nd0:     db 0                ; dirty rows as its call began
 fd_skip:    db 0                ; the first group a call left waiting (FD_GROUPS)
@@ -467,6 +479,7 @@ fd_repaint:
     mov [fd_cur], cl
     ret
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_clear - the text layer black. Clobbers AX, CX, DX, DI
 ; -----------------------------------------------------------------------------
@@ -505,6 +518,7 @@ fd_setrow:
     xor dl, dl
     mov cx, 1 * 256 + 15
     jmp fd_mark
+%endif
 
 ; -----------------------------------------------------------------------------
 ; fd_bar - a bar of one shade on the text layer: DL = its first dot (0..63),
@@ -592,8 +606,10 @@ fd_bar:
 ; was (as long as the text, rounded up to pairs): only a pair that differs
 ; is drawn, and the copy is brought up to date. A score's digits.
 ; -----------------------------------------------------------------------------
+%ifndef FD_STEPPED
 fd_text:
     xor di, di
+%endif
 fd_textd:
     push es
     push bp
@@ -619,8 +635,10 @@ fd_textd:
     dec si                      ; (the 0 again, next time round)
 .two:
     inc si
+%ifndef FD_STEPPED
     or di, di
     jz .draw
+%endif
     cmp ax, [di]
     lea di, [di + 2]
     je .next
@@ -807,7 +825,9 @@ fd_start:
     jne .bad
     cmp al, [es:bx + 3]
     jae .bad
+%ifndef FD_STEPPED
     mov [fd_pflags], ah
+%endif
     xor ah, ah
     mov cl, 3
     shl ax, cl
@@ -819,8 +839,10 @@ fd_start:
     mov ax, [es:bx + 6]
     add ax, [fd_blob]
     mov [fd_c0], ax
+%ifndef FD_STEPPED
     mov al, [es:bx + 10]
     mov [fd_cfps], al
+%endif
     mov [fd_pseg], es
     pop es
     call fd_rewind
@@ -840,12 +862,14 @@ fd_rewind:
     mov [fd_ptr], ax
     mov ax, [fd_cn]
     mov [fd_left], ax
+%ifndef FD_STEPPED
     mov al, [fd_gfps]           ; due at the next tick
     sub al, [fd_cfps]
     jnc .a
     xor al, al
 .a:
     mov [fd_acc], al
+%endif
     push es
     push ds
     pop es
@@ -868,6 +892,7 @@ fd_stop:
     mov word [fd_src], fd_tcv
     jmp fd_repaint
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_tick - once a displayed game frame. The clip advances at ITS rate from
 ; the game's: [fd_acc] gains the clip's frames a second each call and gives
@@ -897,9 +922,11 @@ fd_tick:
 .r:
     or al, al
     ret
+%endif
 
 ; fd_next - the clip's next frame, or its end
 fd_next:
+%ifndef FD_STEPPED
     cmp word [fd_left], 0
     jne .go
     test byte [fd_pflags], FDP_LOOP
@@ -912,6 +939,7 @@ fd_next:
     mov byte [fd_play], 2
     ret
 .go:
+%endif
     dec word [fd_left]          ; (and on into the frame)
 
 ; -----------------------------------------------------------------------------
@@ -1322,7 +1350,9 @@ fd_n_end:
     sub al, [%3]
     xor ah, ah
 .none:
+%ifndef FD_STEPPED
     mov [fd_wn], ax
+%endif
     or ax, ax
     ret
 %endmacro
@@ -1490,7 +1520,9 @@ fd_write:
     je .none
     inc byte [fd_starve]
 .none:
+%ifndef FD_STEPPED
     mov [fd_wn], ax
+%endif
     or ax, ax
     ret
 %endif
@@ -1597,7 +1629,9 @@ FDS_T1      equ 6               ; word: the second's, or 0
 FDS_W       equ 8               ; word: the row writer
 FDS_SIZE    equ 10
 fd_setmode:
+%ifndef FD_STEPPED
     mov [fd_mode], al
+%endif
     mov ah, FDS_SIZE
     mul ah
     add si, ax
@@ -1636,6 +1670,7 @@ fd_setmode:
     pop es
     ret
 
+%ifndef FD_STEPPED
 ; -----------------------------------------------------------------------------
 ; fd_xline - ONE line of a span, for a caller that places lines itself (the
 ; Hercules ring, whose three lines a dot row are in three banks; the ball's
@@ -1653,6 +1688,7 @@ fd_xline:
     call bp
     pop bx
     ret
+%endif
 
 ; =============================================================================
 ; THE 6845 CARDS' ROW WRITERS: a span on one, two or three lines [fd_ls]
