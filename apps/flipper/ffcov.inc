@@ -47,8 +47,9 @@ ffv_ounder: db 0                ; ...and the ball on the glass was
 ffv_cyn:    dw 0                ; the near map's first line, and the lines it
 ffv_cyh:    dw 0                ; has rows for (FFCOV_NEAR)
 ffv_near:   dw 0                ; the near map, in the block's segment
+ffv_cvb:    dw 0                ; ...and the block there (ffhelp.inc makes the map again)
 ffv_cze:    dw ffv_cz           ; the zones' end
-ffv_cz:     times FFCV_MAXZ * Z_SIZE db 0
+ffv_cz:     times FFCV_ZONES * Z_SIZE db 0
 ffv_cvl:    dw 0
 ffv_cvn:    dw 0
 ffv_czp:    dw 0
@@ -73,6 +74,7 @@ ffv_covinit:
     cld
     mov byte [ffv_cvmask], 0
     mov byte [ffv_ounder], 0
+    mov [ffv_cvb], bx
     or bx, bx
     jnz .some
 .r0:
@@ -80,9 +82,17 @@ ffv_covinit:
 .some:
     mov cx, [es:bx + FFCV_NZONE]
     jcxz .r0
-    cmp cx, FFCV_MAXZ
+    cmp cx, FFCV_ZONES
     ja .r0
-    lea ax, [bx + FFCV_NEAR]
+    mov al, cl                  ; (the near map is behind the zones' records, or the
+    cmp al, FFCV_MAXZ           ; room for two)
+    jae .nz
+    mov al, FFCV_MAXZ
+.nz:
+    mov ah, FFCZ_SIZE
+    mul ah
+    add ax, FFCV_ZONE
+    add ax, bx
     mov [ffv_near], ax
     mov ax, [es:bx + FFCV_NY0]
     mov [ffv_cyn], ax
@@ -141,6 +151,8 @@ ffv_covinit:
     mov ah, al
     or ah, ah
     jz .next
+    cmp al, FFCV_AGAIN          ; (or: the line above, again)
+    je .again
 .run:
     mov cx, [es:si]             ; CL = its place in the line, CH = its bytes
     add si, 2
@@ -160,6 +172,19 @@ ffv_covinit:
     pop ds
     dec ah
     jnz .run
+    jmp short .next
+.again:
+    push es
+    push si
+    push ds
+    pop es
+    mov di, bx
+    mov cx, [ds:bp + Z_STRIDE]
+    mov si, bx
+    sub si, cx
+    rep movsb
+    pop si
+    pop es
 .next:
     add bx, [ds:bp + Z_STRIDE]
     dec dx

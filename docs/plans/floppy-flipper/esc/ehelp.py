@@ -122,23 +122,24 @@ def pages(H, F):
         displays name it. Knock on her head and she asks for another.""")
     p.text(14, 12, 26, """A job hands you a {TURN BACK} too, and the {CUCKOO} comes out: hit it, 10,000, and
         the ball save is set.""")
-    p.text(0, 18, 40, """What each job wants is on the next pages; how much of it, on the displays:
-        1 OF 4.""")
+    p.text(0, 18, 40, """Later nights want more of each. A lamp {HALF LIT} is a job begun, and
+        the displays say how far: 1 OF 4.""")
     out.append((p, LOW))
 
     p = H.Page(F, "THE JOBS: SPRING, SIGNALS, MUSIC")
-    p.pict(0, 1, 5, 9, ["keys left"])
-    p.tag("1", "keys left", "r")
-    p.pict(35, 1, 5, 8, ["keys right"])
-    p.tag("1", "keys right", "l")
-    p.text(6, 1, 28, """<1> {WIND THE SPRING}. Hit the brass {WINDING KEYS} in both side walls, three on
+    p.pict(0, 1, 8, 9, ["keys left"])
+    p.tag("1", "keys left", "r", dx=2)
+    p.pict(32, 1, 8, 8, ["keys right"])
+    p.tag("1", "keys right", "l", dx=-1)
+    p.text(9, 1, 22, """<1> {WIND THE SPRING}. Hit the brass {WINDING KEYS} in both side walls, three on
         the left and three on the right.""")
-    p.pict(0, 11, 12, 4, ["levers"])
+    p.pict(0, 11, 12, 5, ["levers"], up=8)
     p.tag("2", "levers", "r")
-    p.text(0, 16, 26, """<2> {SET THE SIGNALS}. Hit each of the three {LEVERS} over the great wheel.""")
+    p.text(0, 17, 26, """<2> {SET THE SIGNALS}. Hit each of the three {LEVERS} over the great wheel.""")
     p.pict(28, 10, 12, 10, ["box"])
     p.tag("3", "box", "c")
-    p.text(0, 21, 40, """<3> {WAKE THE MUSIC}. Put a ball into the {MUSIC BOX}: the rail leads there.""")
+    p.text(0, 20, 40, """<3> {WAKE THE MUSIC}. The rail takes a ball into the {MUSIC BOX}; the next, when
+        its song is over.""")
     out.append((p, LOW))
 
     p = H.Page(F, "THE JOBS: MICE AND CLOCK")
@@ -148,7 +149,7 @@ def pages(H, F):
     p.tag("5", "pendulum", "r")
     p.tag("4", "mice", "l")
     p.text(23, 12, 17, """<4> {CATCH THE MICE}. A shot from the owl's claw at""")
-    p.text(0, 16, 40, """their board. All three: 5,000, and the left drop is shut for a while.""")
+    p.text(0, 16, 40, """their board. All three: 5,000, the left drop is shut a while, and later they come back.""")
     p.text(0, 19, 40, """<5> {START THE CLOCK}. Send the ball over it, by the rail or past its left side; or
         hit it from below, past the {PENDULUM}: more points the later the hour.""")
     out.append((p, TOP))

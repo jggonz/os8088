@@ -181,3 +181,41 @@ All dark at midnight, as before. The blink is the one the jobs had (`bl`).
   each half with its lamp's own `on` and `off`; `half` goes. The five entries come out of the low end's own 64 (`floor`,
   `well`, `fling`), where it is seen least.
 - CGA and Hercules: the poses there are are right as they stand: off, on, half (half to on is the upper half blinking).
+
+## 7. The song is chosen with the box in view (the owner, 2026-12-24)
+
+"The music box's decision lights, and the music box, are not on screen when choosing music." And of the answer: "Partial
+display visibility in the music box would be fine; as long as we can do that without breaking other video's being shown."
+Nothing on the table moves; the VIEW does (esc/songs/, `rule.js`, `choose.html`).
+
+- **The rule, one test an image:** the state is ST_BOX itself (not a freeze over it), no clip is up, and the page is `song1` to
+  `song3`, `awake` or `begun`. Then the view's top is the lower display's first line + 24 less the view's lines: VGA 264,
+  CGA 272. The Hercules needs none: at 271, as now, it has the lamps and the whole display. In every other image the
+  camera is as it was, and every clip has its display whole: the lid's and, for the fifth job, MIDNIGHT's.
+- **The pages:** `song1` to `song3` without their top bar, the words two dots higher, barrel and signs where they are, for the
+  Hercules; `awake`: THE MUSIC WAKES / {HOUR}:00 +{POINTS}, and NOW CHOOSE / A SONG below the cut; `begun` as it is.
+- **A fault that was there, mended with it:** in the last half second of MIDNIGHT's clip in the box the view left for the ball
+  and came back for the lid: the freeze's own timer let it go. The box's hold counts too.
+
+### 7.1 ONE move, and it stands (the owner, the same day; it replaces "no clip is up" in 7)
+
+"Higher is good, but can it stop at the first point? Instead of all the way down, then back up. I know it cuts off some video; but
+the down, up, then back up is jerky."
+
+- From the image the box takes the ball the view goes ONCE to its line (VGA 264, CGA 272; the Hercules as it is) and stands
+  there: under the lid's clip, `awake` or `begun`, and the choice, until it leaves for the ball.
+- **The clip `lid` is made for it**: what happens in it happens in the display's first 12 rows on a VGA (16 on a CGA), and it is
+  still a good picture whole, as a Hercules has it: the lid rising and the notes above, the barrel below the cut. Same length,
+  same last picture as the ground of the song's page.
+- The one clip that keeps its display whole here is MIDNIGHT's, when the music is the fifth job: 294 for it, then 264, once.
+- Every other clip and place: as it was.
+
+**Built on the page. The engine follows this:**
+
+- State ST_BOX: the view goes to its line, whatever is on the display. No page is asked, no clip, and the test of the hold's last steps goes.
+- **It does not go up to meet the ball.** It used to leave 31 steps before the end, up to 219, and then follow the ball down to 298: the same jerk on the way
+  out. The ball comes out of the drawer at line 270, 6 lines inside the VGA's view, and falls into it. So in ST_PLAY, while `song_t` is over 292 (its first
+  0.8 s) and the ball is less than 50 lines under the view's top, the view stands; then it follows the ball as ever. On the CGA, at 272, the
+  ball is first seen a few images later.
+- A freeze over the box is as section 7 has it: `left` is the freeze's `timer` and `fz_t`.
+- The clip `lid`: 10 frames as before, 1,953 bytes packed (1,601), worst units 531 (431); all ten clips 24,610 bytes.

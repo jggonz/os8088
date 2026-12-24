@@ -426,8 +426,13 @@
     look_() {                                      // the owner's DEAD ZONE, a clip's display first (sim/CLIPS-RULE.md)
       const S = this.S, C = this.cam, st = this.doing, T = this.D.table, l = line(S.y);
       const next = st === ST_CARRY ? line((S.path ? T.under : T.launch).at(-1)[1]) : st === ST_BOX ? line(T.drawer[1]) : l;      // where the ball is, or will come out
-      if (S.state === ST_CARRY || S.state === ST_BOX || S.state === ST_FREEZE) {
-        const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer);
+      // THE MUSIC BOX HAS THE BALL (esc/ROUND7.md, 7 and 7.1): once to where the box, its lamps and the top 12 rows of the lower display are seen, and there it stands, under the
+      // lid's clip too, which is drawn for those rows. The ball is thrown out at the top of that view and falls into it: the view waits for it, and does not go up to meet it
+      if (S.state === ST_BOX) return C.to(T.displays[1][1] + 24 - VIEW);
+      if (S.state === ST_PLAY && S.song_t > S.K.SONG_T - 8 && l - C.at < 50) return;
+      if (S.state === ST_CARRY || S.state === ST_FREEZE) {
+        const box = S.state === ST_FREEZE && st === ST_BOX ? S.fz_t : 0;       // (the table stopped with the ball in the box: that hold is still to come)
+        const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer + box);
         return t < 0 ? C.held(next) : C.to(t);
       }
       if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(this.foot());
