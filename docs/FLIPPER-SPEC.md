@@ -6243,6 +6243,7 @@ now. 1.74 s became 0.48 on the CGA, 2.80 became 0.5 on the Hercules.
 it was 0.4 s of every launch for 1.2KB, and one of the eight claims an owner may
 hold. The spine's image is 1.8KB bigger with all of this section in it.
 
+*(Its parts are packed as the tables are now: section 117.)*
 **The package is LZ4**, not LZB: 7 clusters more on the disk, and unpacking the
 engine and a video module is 0.55 s where it was 1.55.
 
@@ -7274,6 +7275,8 @@ the clips, the balls as shifted, the poses, the picture, the VGA's four planes. 
 **A read that does not follow the last MOVES the cursor** (SPEC.md 18.4.8.2) where it was zeroed: the
 kernel then looked the file up by its name again, the root directory's first sector, 0.3 s a time.
 
+*(Since section 117 the chunks are not LZ4: the disks stand at 251, 249 and 313, and the seconds are 117.5's.)*
+
 ### 102.6 Offered, and not built
 
 | | off each file | costs |
@@ -7284,7 +7287,7 @@ kernel then looked the file up by its name again, the root directory's first sec
 | `FFC_PATH`, the scripted path | 0.3KB | the T key and `ffe1.py` use it |
 | 640K's 12,000 bytes of regions are there twice (the VGA's, the CGA's) | 0.7KB | one copy for all is unpacked by the Hercules for nothing, 0.13 s |
 | a search four times as deep in `os88lz.py` | 0.6KB | 45 s of every build |
-| the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it |
+| the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it (117 has 5KB of it for nothing) |
 
 ## 103. Turbo's flips (2026-12-24)
 
@@ -7488,7 +7491,7 @@ changed since is written over it, not under. **Only the runs of the end in view 
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
-`escape-t720.img` (115.5: `escape-360.img` when it fits). Its code is `ffesc.asm` and what that names.
+`escape360.img`. Its code is `ffesc.asm` and what that names.
 No level 1. Its props are 114's, its words, sound and attract 115's, its help 116's.
 
 - **The VGA's plate** is `out/escapement.json`'s index picture, whole; the flippers' five
@@ -7806,9 +7809,8 @@ Hercules 458 / 379 (429.5 less the shell's part, which goes there if it must).
 Of `ffe_tab`'s 34,816 bytes, where a table's code goes with its head, some 3,300 are left on the VGA, as
 many on the others.
 
-ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has, and 439 with the package: **it needs
-closer packing before `escape-360.img` can be built.** Until then `flipperdisk`, and the rows, make a 720KB
-disk, `escape-t720.img`.
+ESCAPE.FFT was 359 clusters of the 354 a 360KB disk has, and 439 with the package. Section 117 has how the
+two came to be on one, `escape360.img`.
 
 **The Hercules's cover, whole.** The clips lie behind the picture's second claim there, so the first is 656
 lines and the cover's map, in the 64,000 bytes that a chunk and its read may be: 1,048 too many as 114.5 had it. Two lines of
@@ -7865,3 +7867,77 @@ the block is.
 
 `tests/flipper/ffs4.py --pages` opens help from four states and holds every page, on the glass and in
 the card's memory, to `sim/ffhelp.py`'s own drawing, every colour to its end's.
+
+## 117. A packer of its own (2026-12-24)
+
+ESCAPEMENT and the game were 400 clusters of a 360KB floppy's 354. **Every chunk of a table and every part of
+`FLIPPER.O88` is packed by `tools/ffpack.py` now**, and unpacked by `ffunz.inc` in the spine: 313.
+Nothing the player sees or hears has changed. `docs/plans/floppy-flipper/esc/FIT.md` has every
+idea that was measured first.
+
+### 117.1 The format
+
+Matches and Huffman codes, a bit stream; `tools/ffpack.py`'s head has every field, and its `unpack` is the
+reference. What makes it small: **an offset that is met often has a code of its own**. A painted, dithered picture's matches
+have some sixty offsets (2, a line, a line and two aside), and each is 3 to 8 bits where LZ4 writes 16.
+So it packs better than deflate and near LZMA: ESCAPEMENT's chunks are 324,000 bytes by LZ4, 252,000 by deflate,
+219,000 by LZMA and 238,000 by this.
+
+- No code is over 8 bits. A literal or an offset too rare for one has a way to be written whole.
+- A stream ends in at least 9 bytes of the output as they are. With them it can be unpacked OVER ITSELF, its end where
+  the output's is, as an LZ4 stream could (`tools/fftable.py`'s groups and `op_fetch` rest on it: `ahead`).
+- A chunk that would be no smaller is stored as it is (`FFDF_PACKED` 0).
+
+### 117.2 The parse weighs clocks
+
+The packer knows what the unpacker takes (`CLOCKS`: a literal 122, a copy 440 and 18 a byte, ...) and what a byte costs a
+launch, 640 clocks: 85 microseconds to read it and 49 for its place on the disk at the owner's 20KB a second
+(102.2). It chooses the literals and copies that cost least by both. Told a copy cost 265, as first
+reckoned, it made ESCAPEMENT's file 5KB smaller and a VGA's launch 1.2 s slower.
+
+### 117.3 The unpacker
+
+On an 8088 the bytes of an instruction are what it costs, so its loops are written for few of them (the head of
+`ffunz.inc`). By MartyPC, clocks an unpacked byte: a picture's band 75 to 100, a map 53, code and words 125 to 135; LZ4's
+were 55 in the mean. A chunk's tables are 60,000 to 200,000 clocks to make.
+
+1,300 bytes of code and 1,809 of tables: the spine is 2.7KB bigger. No claim of a launch has changed.
+
+### 117.4 What a bad disk can do to it
+
+Bytes off a disk are hostile, and with no press of "Reload tables" a chunk is not added up (85.5). So:
+
+- **no byte is written past the size asked for**: the loops run while four literals and the longest coded copy still fit, and
+  from there on a symbol at a time, each copy held to the end. A copy over 126 bytes always is;
+- **none is read past the stream**: no symbol begins past the tail's first byte, and the tail is as long as a
+  symbol can be. SI is not looked at in the loops: a symbol takes four bytes of the stream at most for each it makes, so a quarter
+  of what is left says how far they may run (`.near`);
+- none is read from before the output's first byte;
+- every symbol makes a byte or refuses, so it ends.
+
+`tests/flipper/ffunz86.py` (row `flipper-unpack`) runs it under Unicorn: every stream of the build, whole, and 1,200 damaged ones, with
+a watch on every address it may not touch; `--break offset`, `end` and `source` take a check out, and it goes red.
+It found four holes in the first version: codes longer than their length, a copy of no bytes, a tail longer than the stream, and
+an offset from before the start.
+`tests/flipper/ffhurt.py` (rows `flipper-hurt-*`) puts a wrong byte in a chunk of each kind and presses Enter: "Table damaged", in the
+window, every claim given back, a band of the VGA's picture inside the bracket too.
+
+### 117.5 Measured
+
+@@TIMES@@
+
+### 117.6 The build
+
+The same bytes on every host: whole numbers throughout, and `flipper-unpack` holds the made streams' sum. It wants
+numpy, as the table tools do; `flipper.o88` did not before. What is packed is kept in `build/ffpack` by its input's
+sum and the packer's, so a build that changed a table's code packs that chunk alone. A clean `make flipperdisk` is
+127 s on four cores where it was 71; with everything kept, 25.
+
+The parts go through `os88pkg.py --part-packer` and the parts standard's `OP_UNPACKER` (SPEC.md 20.12.7.8). Every other
+package is byte for byte what it was.
+
+### 117.7 Offered, and not built
+
+- The sines' quarter (102.6): 1.4KB off each file still, for 45 bytes of the spine.
+- One set of tables for the picture's five bands: 0.1 s of a VGA's launch, about as many bytes lost as gained.
+- Unpacking where source and output are one segment without the two changes of DS: 0.1 s, for 60 bytes.

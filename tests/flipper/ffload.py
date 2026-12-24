@@ -38,7 +38,7 @@ import fftable as T        # noqa: E402
 
 A = T.A
 TABLES = {"eh": ("flipper360.img", "EVENTHZN.FFT", "ffeh"), "k640": ("640k-360.img", "640K.FFT", "ffk640"),
-          "esc": ("escape-360.img", "ESCAPE.FFT", "ffesc")}
+          "esc": ("escape360.img", "ESCAPE.FFT", "ffesc")}
 OLD = "escape-t720.img"            # (what a build before FLIPPER-SPEC 117 has in its place: a 720KB disk and its drives)
 BIG = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
 FFTH_LEN = 4                       # apps/flipper/ffthead.inc: the linked program's bytes

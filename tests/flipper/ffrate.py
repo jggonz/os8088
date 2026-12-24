@@ -355,7 +355,7 @@ def main():
         for table in ("eh", "k640") if a.table == "both" else (a.table,):
             card, mach = machine(name)
             rec = host(table, card, a.flips, a.plain) if table != "esc" else None
-            img = {"eh": "flipper360.img", "k640": "640k-360.img", "esc": "escape-t360.img"}[table]
+            img = {"eh": "flipper360.img", "k640": "640k-360.img", "esc": "escape360.img"}[table]
             with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=mach, quick=True) as ui:
                 b = Bench(ui, table, card, name)
                 print("==== %s, %s: the card's %s; a refresh %d counts" % (

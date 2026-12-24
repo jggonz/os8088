@@ -23709,7 +23709,7 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 # study's renderer: it needs Pillow and numpy, which is why no part of `all`
 # builds it). Not on any standard image yet: apps/RETIRED.txt, `local`.
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size and each table's code (docs/FLIPPER-SPEC.md)
-#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K
+#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K, escape360.img with ESCAPEMENT
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
 FF_MODS := ffeng ffvga ffcga ffherc ffshell
@@ -23750,11 +23750,10 @@ $(BUILD)/640K.FFT: $(FF_FFT) $(FF_K640SRC) $(BUILD)/ffk640.bin
 FF_ESCSRC := tools/ffesc.py tools/ffescshow.py tools/ffpages.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/sim/ffhelp.py docs/plans/floppy-flipper/esc/clips/*.json docs/plans/floppy-flipper/esc/music/emusic.py docs/plans/floppy-flipper/esc/music/bank.bmb docs/plans/floppy-flipper/esc/music/*.bmu docs/plans/floppy-flipper/esc/music/sfx.map docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/out/escapement-still.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png docs/plans/floppy-flipper/esc/out/*.json docs/plans/floppy-flipper/esc/out/props/flip_*.png docs/plans/floppy-flipper/esc/ball/out/*.json)
 $(BUILD)/ESCAPE.FFT: $(FF_FFT) $(FF_ESCSRC) $(BUILD)/ffesc.bin
 	python3 tools/ffesc.py --build $(BUILD) -o $@ --report
-flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape-t720.img
+flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape360.img
 # ESCAPEMENT's floppy, with the package beside the table as "Reload tables" wants it (FLIPPER-SPEC 85.5).
-# NOT IN flipperdisk YET: the two are 399 clusters of its 354 until table files are packed closer (115.5);
-# escape-t720.img is there for it
-$(BUILD)/escape-360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
+# (Section 117 has how the two came to fit. The game wants one cluster more, for FLIPPER.CFG)
+$(BUILD)/escape360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # (ESCAPE.FFT joins this one when the owner says so)
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
@@ -23767,8 +23766,7 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-# ...and with the package, for the rows (tests/flipper/ffs1.py): the two are more than a 360KB
-# disk, so this one is for a 720KB drive
+# ...and for a 720KB drive, which the rows that began before 117 boot (tests/flipper/ffs1.py)
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # ...and with its other picture, whose wheels' teeth stand still (one engine for both; the owner chooses)

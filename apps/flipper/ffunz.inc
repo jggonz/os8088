@@ -60,6 +60,7 @@ fpk_unpack:
     cmp al, FPK_TAIL
     jb .not
     sub cx, ax                  ; CX = where in the stream the tail begins
+    jb .not
     mov [es:..@fpk_e1 + 2], cx  ; (WRITES CODE, through a data selector, before it runs)
     mov [es:..@fpk_e2 + 2], cx
     mov [es:..@fpk_e3 + 1], cx
@@ -231,7 +232,7 @@ fpk_unpack:
 .m1:
     cbw
     dec ax                      ; AX = the length
-    js .odd0
+    jle .odd0                   ; (0, which no packer writes, is LONG too: a copy of nothing has no end)
 .offset:
     mov bx, [si]
     shr bx, cl
@@ -413,7 +414,10 @@ fpk_table:
     push cx
     mov al, [es:bp + di - 1]
     mov ah, [cs:di + fpk_bit - 1]
-    mov cl, al                  ; CX = its code; the next one: one more, from the other end
+    mov cl, ah                  ; CX = its code, and no more bits than it has; the next one: one
+    shl cl, 1                   ; more, from the other end
+    dec cl
+    and cl, al
     xor ch, ch
     mov dl, ah
     xor dh, dh                  ; DX = 1 << its length - 1

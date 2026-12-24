@@ -9,14 +9,18 @@ game and every chunk of its table files) - unpacked behind their own packed byte
 launch has them, and in one of its own. Then every stream damaged: a bit, some bytes, half of it noise,
 its end cut off, its size told wrong. Of a damaged one it asks what a bad disk must never do:
 
-    a byte written outside its place, or into the code's segment but for the tables and the words
-    the include says it writes; a byte READ outside the stream and what has been made of it (kern_mega
-    stops a package that reads past a segment's end); a run that does not end.
+    a byte written outside its place, or into the code's segment but for the unpacker's own; a byte READ
+    outside the stream and the place of its output (kern_mega stops a package that reads past a
+    segment's end); a run that does not end.
+
+And THE PACKER IS THE SAME EVERYWHERE: the made streams' sum is PACKED below, whatever Python and numpy this
+is. A change of tools/ffpack.py's choices moves it, and then it is written again.
 
 --break takes a check out of the include - a copy's offset, where a copy ends, where the stream does - and
 the row must go red.
 """
 import argparse
+import hashlib
 import random
 import struct
 import subprocess
@@ -41,6 +45,7 @@ code_end:
 os88_image_end:
     times FPK_ROOM db 0
 """
+PACKED = "9428f3e76045ea8b"
 BREAKS = {"offset": ("    jnc .bad3", 2), "end": ("    ja .bad2", 1), "source": ("    jb .bad\n", 1)}
 CODE, SRC, DST, STK = 0x1000, 0x2000, 0x4000, 0x7000
 
@@ -65,54 +70,53 @@ class Machine:
     def __init__(self, code, sy):
         import unicorn
         import unicorn.x86_const as X
-        self.X, self.code, self.sy = X, code, sy
-        self.u = u = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_16)
-        u.mem_map(0, 0x100000)
-        self.bad = None
-        u.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.wrote)
-        u.hook_add(unicorn.UC_HOOK_MEM_READ, self.read)
+        self.X, self.uc, self.code, self.sy = X, unicorn, code, sy
+        self.u = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_16)
+        self.u.mem_map(0, 0x100000)
 
-    def wrote(self, u, kind, at, size, value, _):
-        lo, hi = self.out
-        if lo <= at and at + size <= hi:
-            self.top = max(self.top, at + size)
-            return
-        if STK * 16 <= at < STK * 16 + 0x10000:
-            return
-        a = at - CODE * 16
-        if self.sy["fpk_unpack"] <= a and a + size <= len(self.code):    # (its words, its tables)
-            return
-        self.bad = self.bad or "wrote %d at %05Xh" % (size, at)
-
-    def read(self, u, kind, at, size, value, _):
-        lo, hi = self.src
-        if lo <= at and at + size <= hi or STK * 16 <= at < STK * 16 + 0x10000 or CODE * 16 <= at < CODE * 16 + len(self.code):
-            return
-        lo, hi = self.out
-        if lo <= at and at + size <= self.top:       # (what it has made)
-            return
-        self.bad = self.bad or "read %d at %05Xh" % (size, at)
+    def watch(self, kind, good, what):
+        """A hook on every address that is in none of `good`, [(first, past)]."""
+        def hit(u, k, at, size, value, _):
+            self.bad = self.bad or "%s %d at %05Xh" % (what, size, at)
+        at, hooks = 0, []
+        for a, b in sorted(good) + [(0x100000, 0)]:
+            if a > at:
+                hooks.append(self.u.hook_add(kind, hit, begin=at, end=a - 1))
+            at = max(at, b)
+        return hooks
 
     def run(self, z, n, said=None, over=True):
         """-> (CF, the n bytes, what it did that it must not). over: in the output's own segment, the stream's end
         where the output's is (or as low as the stream goes)."""
-        u, X = self.u, self.X
+        u, X, uc = self.u, self.X, self.uc
         size = said or n
         u.mem_write(CODE * 16, self.code)
         seg, at = (DST, max(0, size - len(z))) if over else (SRC, 7)
         u.mem_write(DST * 16, b"\xA5" * 0x10000)
         u.mem_write(seg * 16 + at, z)
-        self.src, self.out, self.top = (seg * 16 + at, seg * 16 + at + len(z)), (DST * 16, DST * 16 + size), DST * 16
+        out, own = (DST * 16, DST * 16 + size), (CODE * 16 + self.sy["fpk_unpack"], CODE * 16 + len(self.code))
+        stack = (STK * 16, STK * 16 + 0x10000)
         self.bad = None
+        # (a hook sees where an access BEGINS: a word at an end's last byte goes over it, which `last` is for)
+        hooks = self.watch(uc.UC_HOOK_MEM_WRITE, [out, own, stack], "wrote")
+        hooks += self.watch(uc.UC_HOOK_MEM_READ, [out, (seg * 16 + at, seg * 16 + at + len(z)), (CODE * 16, own[1]), stack], "read")
+
+        def last(u, k, at, size, value, _):
+            if size > 1:
+                self.bad = self.bad or "%d bytes at %05Xh, over an end" % (size, at)
+        hooks.append(u.hook_add(uc.UC_HOOK_MEM_WRITE, last, begin=out[1] - 1, end=out[1] - 1))
+        if not over:
+            hooks.append(u.hook_add(uc.UC_HOOK_MEM_READ, last, begin=seg * 16 + at + len(z) - 1, end=seg * 16 + at + len(z) - 1))
         for r, v in dict(CS=CODE, DS=CODE, ES=DST, SS=STK, SP=0xFFFE, BP=seg, SI=at, DI=0, CX=len(z), DX=size, EFLAGS=2).items():
             u.reg_write(getattr(X, "UC_X86_REG_" + r), v)
-        # (an instruction a clock and a half: no stream takes 40 a byte it could make and 40 a byte it has)
-        u.emu_start(CODE * 16, CODE * 16 + 3, count=400 * (size + len(z)) + 200000)
+        u.emu_start(CODE * 16, CODE * 16 + 3, count=60 * (size + len(z)) + 100000)
         ip, ds, es, sp = (u.reg_read(getattr(X, "UC_X86_REG_" + r)) for r in ("IP", "DS", "ES", "SP"))
+        for h in hooks:
+            u.hook_del(h)
         if ip != 3:
             self.bad = self.bad or "did not end"
         elif (ds, es, sp) != (CODE, DST, 0xFFFE):
-            self.bad = self.bad or "DS, ES or SP is not what it was"
+            self.bad = self.bad or "left DS, ES or SP another"
         return u.reg_read(X.UC_X86_REG_EFLAGS) & 1, bytes(u.mem_read(DST * 16, size)), self.bad
 
 
@@ -182,6 +186,9 @@ def main():
         wrong += 1
         if wrong <= 20:
             print("ffunz86: " + what)
+    own = hashlib.sha256(b"".join(ffpack.pack(b) for _, b in made())).hexdigest()[:16]
+    if own != PACKED:
+        say("the packer packs the made streams to %s and not to %s" % (own, PACKED))
     for name, b in [*made(), *files(a.files)]:
         z, n = b if isinstance(b, tuple) else (ffpack.packed(b, ROOT / "build/ffpack")[0], len(b))
         b = ffpack.unpack(z, n)
