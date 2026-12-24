@@ -1,10 +1,66 @@
-# ESCAPEMENT: the music box, five options
+# ESCAPEMENT's music box: THE CABINET
+
+**The owner chose C** (2026-12-24): "Cabinet is best, because the ball can "go into" the music box". This is C
+finished. **Open `choose.html`**: today's box, the C they saw and the finished one come first. Nothing outside this
+folder has changed, and none of it is in the engine or has been played yet.
+
+![today, C as it was, C finished](out/crops.png)
+![the CGA and the Hercules](out/cabinet-cards.png)
+
+## What was done
+
+- **The arrows** turn. The last one points up and to the left, at the hole under the rail; the one before it leans that
+  way. Same five, same colours and rhythm.
+- **The wire** was `spinner()`'s, and the dark square was a mistake: it is painted with a cover, and the second
+  `clear_under()` in `build()` then wipes the `train` colours off whatever is covered. It is now a small brass **paddle
+  wheel** on the drum's own arbor, which leaves the cabinet at that very line: a boss on its side, a bearing by the rail.
+- **It turns with the drum**, in `barrel`'s five colours, so it cost none.
+- **The drive** at the right is a threaded steel rod into a copper gland. The gold runs in its thread.
+- **The lamps** are the old size again, radius 7.2: 90, 89 and 95 lit pixels, where today's have 92, 89 and 104.
+- **A mouth**, as wide as a ball, in the lid's edge under the trapdoor. Without it a ball let go at (84, 223) simply
+  vanished over a closed lid. The sun has moved left to make room for it, whole, and the stars are both on the right.
+- The silk shows less red than today's: 285 pixels against 368. The mouth took it.
+
+## To merge it
+
+Move from `cabinet.py` into `../../clockwork/tower/escapement.py`:
+
+| there | becomes | note |
+|---|---|---|
+| `musicbox` | `musicbox`, with `drive_in` | `drive_in` is new, and called by it |
+| `spinner` | `spinner` | |
+| `run_arrows` | `run_arrows` | |
+| `song_lamps` | `song_lamps` | which is `boxes.lamps` with the new places |
+| `barrel` | `barrel`, with `paddles` and `drive_turns` | which is `boxes.works`, and the two new ones |
+| `walls` | the same, less the box's four walls | the cabinet's edge is drawn by `musicbox`; the four in `layouts.json` stay for the ball |
+
+They use these from `boxes.py`: `at Sheet cast _world silk drum comb works lamps BODY SHADE NIGHT`. The order in `build()` does not change.
+
+Move from `cabcards.py` into `../ecards.py`: `musicbox barrel song spin lane_arrows shafts SONGAT`. Four of them lean on
+`sun star works` in `boxcards.py`. In `layers()` the three `song` lines go **after** `barrel`, because the lamps are now on the box.
+
+**`../eprops.py` needs no change.** Its own check, run over these painters: 56 sprites as before, no two boxes meet, 582 bytes
+fewer on the CGA and 656 fewer on the Hercules. It must be run again, since the boxes of `barrel`, `spin` and the `song`s have moved.
+
+**The lamps' new places**: VGA (65, 301.5), (88, 294.5), (111, 287.5); CGA and Hercules (65.5, 301.5), (88.5, 294.5), (111.5, 287.5).
+
+**Two things for the engine**, both optional and both shown in `choose.html`:
+
+1. On the VGA run `barrel` for about 0.75 s on `EV SPIN`, as well as while a song plays. Without it the wheel stands still
+   when a ball goes by, and only the score answers, as today. The small cards already have their three poses on that event.
+2. Let the ball be seen falling from the trapdoor into the mouth, (84, 223) to (82, 262), nothing of it drawn below the near lip.
+   Today it is hidden the moment it is let go.
+
+**Cost**: common 96, top 64, low 64, as today. The plate is +50 bytes packed, by the estimate below; the CGA's is -93 and the Hercules's -153.
+
+**Beside the others' work**: this part changes x 0 to 149, lines 240 to 330. `../rail/` changes x 160 to 230. `../mice/` changes x 143 to 183, lines 150 to
+245. No function is replaced by two of us. The three have not been built together: the owner had not chosen among the other two.
+
+# The first round: five options
 
 The owner: "can we "integrate" the music box a bit more for VGA?" **Open `choose.html`** (from the
-file, it needs nothing else): it flips between today's box and the five in place, on the moving screen.
+file, it needs nothing else): the other four are behind "The others".
 Nothing outside this folder has changed, and nothing here is in the engine yet.
-
-![all six, a song playing](out/crops.png)
 
 | | the idea | song lamps |
 |---|---|---|
@@ -32,8 +88,8 @@ shadow. D is the most striking and the most like clockwork, but it has little mo
 ## What stays
 
 The walls: all five are painted to `layouts.json`'s four, and `out/ball.png` has a ball lying against
-each. The trapdoor, the sign, the levers and every other colour run. `sheet.py` stops if an option
-differs outside x 32 to 167, y 224 to 331, or changes any run but `barrel`'s own five colours.
+each, for today, C and the finished one. The trapdoor, the sign, the levers and every other colour run. `sheet.py` stops if an option
+differs outside x 0 to 167, y 224 to 331, or changes any run but `barrel`'s own five colours.
 
 `barrel` now does three things with those five: the pins pass, the comb's teeth ring as they do, and
 the end wheels turn. It moves only while a song plays, as before.
@@ -63,6 +119,8 @@ a drum and a comb on black, and belongs there. **C, D and E do**, because they m
 
     python3 docs/plans/floppy-flipper/esc/box/boxes.py       # out/plates/KEY: o a b c d e
     python3 docs/plans/floppy-flipper/esc/box/boxcards.py    # out/cards.png
+    python3 docs/plans/floppy-flipper/esc/box/cabinet.py     # out/plates/f: the finished one
+    python3 docs/plans/floppy-flipper/esc/box/cabcards.py    # out/cabinet-cards.png, cabinet-props.png; checks the prop boxes
     python3 docs/plans/floppy-flipper/esc/box/sheet.py       # out/sheet.png, crops.png, ball.png, choose.html
 
 `boxes.py` borrows `../../clockwork/tower/escapement.py` and swaps the box's painters while it builds.
