@@ -140,6 +140,8 @@ clusters.
 | clips and pages | `clips/` |
 | ball | `ball/` |
 | music | `music/` |
+| what is said and heard, and attract | `eshow.py`, `ATTRACT.md` |
+| help | `ehelp.py` |
 | the table's file | `tools/ffesc.py`; the code `apps/flipper/ffesc*.inc`, `ffesc.asm`; ESCAPE.FFT |
 
 ## 11. The order

@@ -23750,11 +23750,13 @@ $(BUILD)/640K.FFT: $(FF_FFT) $(FF_K640SRC) $(BUILD)/ffk640.bin
 FF_ESCSRC := tools/ffesc.py tools/ffescshow.py tools/ffpages.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/sim/ffhelp.py docs/plans/floppy-flipper/esc/clips/*.json docs/plans/floppy-flipper/esc/music/emusic.py docs/plans/floppy-flipper/esc/music/bank.bmb docs/plans/floppy-flipper/esc/music/*.bmu docs/plans/floppy-flipper/esc/music/sfx.map docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png docs/plans/floppy-flipper/esc/out/*.json docs/plans/floppy-flipper/esc/out/props/flip_*.png docs/plans/floppy-flipper/esc/ball/out/*.json)
 $(BUILD)/ESCAPE.FFT: $(FF_FFT) $(FF_ESCSRC) $(BUILD)/ffesc.bin
 	python3 tools/ffesc.py --build $(BUILD) -o $@ --report
-flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape-360.img
-# ESCAPEMENT's floppy: the table ALONE, for "Reload tables" (FLIPPER-SPEC 85.5)
-$(BUILD)/escape-360.img: $(BUILD)/ESCAPE.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/ESCAPE.FFT
-# (ESCAPE.FFT joins this one when the table is finished: its displays are dark and its props still)
+flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape-t720.img
+# ESCAPEMENT's floppy, with the package beside the table as "Reload tables" wants it (FLIPPER-SPEC 85.5).
+# NOT IN flipperdisk YET: the two are 439 clusters of its 354 until table files are packed closer (115.5);
+# escape-t720.img is there for it
+$(BUILD)/escape-360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
+# (ESCAPE.FFT joins this one when the owner says so)
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/640k-360.img: $(BUILD)/flipper.o88 $(BUILD)/640K.FFT tools/os88disk.py
@@ -23766,7 +23768,7 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 # ...and with the package, for the rows (tests/flipper/ffs1.py): the two are more than a 360KB
-# disk, so this one is for a 720KB drive. The table's own, escape-360.img, has nothing else on it
+# disk, so this one is for a 720KB drive
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's

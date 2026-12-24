@@ -6994,9 +6994,8 @@ changed since is written over it, not under. **Only the runs of the end in view 
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
-`escape-360.img`, the table alone (85.5). Its code is `ffesc.asm` and what that names.
-No level 1, and for now no clips, no words, no attract show, no help, no props, Event
-Horizon's bank and no song.
+`escape-t720.img` (115.5: `escape-360.img` when it fits). Its code is `ffesc.asm` and what that names.
+No level 1. Its props are 114's, its words, sound and attract 115's, its help 116's.
 
 - **The VGA's plate** is `out/escapement.json`'s index picture, whole; the flippers' five
   poses are its own, laid under what it says is overhead (`over`) and kept in bands (80).
@@ -7067,7 +7066,8 @@ MartyPC by the same count: 0 late, 53,341 (71,444, 132,356).
 the answer, not what an image costs.
 
 Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
-CGA 317.5 / 238, Hercules 371.5 / 321.
+CGA 317.5 / 238, Hercules 371.5 / 321. With its props, its clips and its music: 371.5 / 292,
+386.5 / 307, 458 / 379 (429.5 less the shell's part, which goes there if it must).
 
 ## 114. What moves and lights on ESCAPEMENT
 
@@ -7225,9 +7225,12 @@ A replay's image has its four steps whatever they cost (99), so these are the mo
 | the code | 4,834 | 6,079 |
 | attract; the pages of help | 130; 2,564 | 130; none until H |
 
-ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has: **it needs the closer packing
-that is on its way before `escape-360.img` can be built, with the package or without.** The rows use a
-720KB disk, `escape-t720.img`.
+Of `ffe_tab`'s 34,816 bytes, where a table's code goes with its head, some 3,300 are left on the VGA, as
+many on the others.
+
+ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has, and 439 with the package: **it needs
+closer packing before `escape-360.img` can be built.** Until then `flipperdisk`, and the rows, make a 720KB
+disk, `escape-t720.img`.
 
 **The Hercules's cover ends at line 648.** The clips lie behind the picture's second claim there, so the
 first is 656 lines and the cover's map in 64,000 bytes, and 1,048 were too many: a ball under the left
