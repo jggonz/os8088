@@ -54,10 +54,12 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
   const stage = q.stage.map(([i, f]) => { f = Object.assign({}, f.to ? found[f.to] : {}, f); delete f.to; return [i, f]; });
   g.now = 0;
   const heard = [];                                // what it asks of the sound, an image at a time
-  let ops = [];
+  let ops = [], drove = -1e9;
   g.sound = (...m) => { ops.push(m[0] === "fx" || m[0] === "fxlate" ? [m[0], g.D.sfx[m[1]]] : m); };
   for (let i = 0; i < q.images; i++) {
     ops = [];
+    if (g.S.state === M.ST_DRIVE) drove = i;        // (a read the game began itself: a staged one waits till the ball could be back)
+    for (const s of stage) if (s[0] === i && "next_mode" in s[1] && i - drove < q.rate / q.per) s[0]++;
     for (const [at, f] of stage) if (at === i) {
       for (const k in f) Array.isArray(f[k]) ? g.S[k].splice(0, 5, ...f[k]) : g.S[k] = f[k];
       if ("clip" in f && f.clip !== g.clip) { g.clip = f.clip; g.clip0 = g.S.t; g.clipK = -1; }   // (a hold a stage cuts short: step() sees a clip end only within a step, and the drive's noises ran on)
