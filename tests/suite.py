@@ -28396,7 +28396,7 @@ SOAK += (
           "Reload tables, so no sum is asked but the head's and the code's: "
           "the launch ends in \"Table damaged\" with nothing held, where the "
           "unpacker does not notice too (FLIPPER-SPEC 117.4)",
-          (("vga", 145), ("cga", 130), ("herc", 135)), needs=("unicorn",))
+          (("vga", 156), ("cga", 169), ("herc", 131)), needs=("unicorn",))
     + [Row("flipper-page", "soak", py("docs/plans/floppy-flipper/web/mkpage.py", "--check"), 25,
            "Is the checked-in browser page (docs/flipper-page/) what this tree "
            "builds, byte for byte, or did a table move without `make "
@@ -28617,7 +28617,7 @@ SOAK += (
           "room made the next one is in the file (FLIPPER-SPEC 85.5). Red "
           "with ff_cfgflush taking a refused write for a write. And a settings' "
           "file that cannot be read is never written over (57.4)",
-          (("cga", 85),), needs=("mtools",))
+          (("cga", 87),), needs=("mtools",))
     + _ff("reload-scores", ("ffe15.py", "--only", "scores"), _FF_BOTH,
           "...a close that would lose a score is refused once, a copy of the "
           "game's disk is not written, eight records are read and twenty "
