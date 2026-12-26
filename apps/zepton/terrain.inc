@@ -20,10 +20,9 @@ C_BCOL equ 280                  ; its colour, 16 = smoking crater
 C_LINK equ 320                  ; the nearest cell to look at, this or leftward
 ROWB   equ 360
 K_GND  equ 1
-K_BOX  equ 2
+K_BOX  equ 16
 K_FOE  equ 4
 K_OPT  equ 8
-K_LAVA equ 16
 EYE    equ 32 * 64              ; cz, the camera's distance behind z = 0
 SHIPZ  equ 6 * 64               ; sz
 
@@ -61,7 +60,6 @@ m192:
 voxel:
     call row_ptr
     mov [vx_row],si
-    mov [vx_cell],si
     push es
     push ds
     pop es
@@ -103,12 +101,16 @@ voxel:
     shl ax,1
     shl ax,1
     call m192
-    mov [vx_a],al
+    xor ah,ah
+    shl ax,1
+    mov bp,ax                   ; BP, DI = their table offsets from here on
     mov ax,[tn]
     mov cl,3
     shl ax,cl
     call m192
-    mov [vx_b],al
+    xor ah,ah
+    shl ax,1
+    mov di,ax
     ; the bridge: ry = py + 8*cos(max(az,24)/24)
     mov al,[az]
     cmp al,24
@@ -125,16 +127,11 @@ voxel:
     add ax,[vx_py]
     mov [vx_ry],ax
     mov byte [vx_j],0
+    mov si,[vx_row]
 .cell:
-    mov bl,[vx_a]
-    xor bh,bh
-    shl bx,1
     mov dx,[vx_base]
-    sub dx,[sin192+bx]
-    mov bl,[vx_b]
-    xor bh,bh
-    shl bx,1
-    mov ax,[sin192+bx]          ; 24*sin = 16*sin * 3/2
+    sub dx,[ds:sin192+bp]
+    mov ax,[sin192+di]          ; 24*sin = 16*sin * 3/2
     sub dx,ax
     sar ax,1
     sub dx,ax
@@ -265,7 +262,6 @@ voxel:
     mov byte [vx_bc],5
 .store:
     call .height
-    mov si,[vx_cell]
     mov [si+C_TOP],al
     mov [si+C_COL],cl
     mov al,[vx_bt]
@@ -279,19 +275,21 @@ voxel:
     mov al,[vx_bc]
     mov [si+C_BCOL],al
 .next:
-    inc word [vx_cell]
-    sub byte [vx_a],16          ; tn - 4j
-    jnc .a
-    add byte [vx_a],192
+    inc si
+    sub bp,2*16                 ; tn - 4j
+    jns .a
+    add bp,2*192
 .a:
-    add byte [vx_b],8
-    cmp byte [vx_b],192
+    add di,2*8
+    cmp di,2*192
     jb .b
-    sub byte [vx_b],192
+    sub di,2*192
 .b:
     inc byte [vx_j]
     cmp byte [vx_j],NX
-    jb .cell
+    jae .built
+    jmp .cell
+.built:
     call road
     call objects
     call merge
@@ -303,12 +301,10 @@ voxel:
     jl .shore
     mov ax,1<<8
 .shore:
-    mov si,[vx_cell]
     mov [si+C_TOP],al
     mov [si+C_COL],ah
     jmp .next
 .plain:
-    mov si,[vx_cell]
     mov bx,32*256               ; whole steps: (32 - y)*2
     sub bx,ax
     shl bx,1
@@ -551,25 +547,52 @@ merge:
     mov si,[vx_row]
 ; merge_at - the same for the row at SI. Keeps nothing.
 merge_at:
+    push bp
     mov di,si
-    call row_top
     lea bx,[di+NX-1]
-    mov dl,1
-    mov ax,0FFFFh
+    mov dx,1                    ; DL = the run, DH = the tallest thing: it
+    mov bp,0FFFFh               ; bounds dt()'s height table
 .cell:
     mov cl,[bx+C_TOP]
     mov ch,[bx+C_COL]
-    cmp cx,ax
+    cmp cx,bp
     je .same
     mov dl,0
-    mov ax,cx
+    mov bp,cx
 .same:
-    inc dl
+    inc dx
     mov [bx+C_WID],dl
-    call kind
+    cmp cl,dh
+    jbe .ground
+    mov dh,cl
+.ground:
+    mov al,[bx]                 ; C_KIND keeps its foe and bonus bits
+    and al,K_FOE | K_OPT
+    cmp ch,1
+    je .sea
+    or al,K_GND
+.sea:
+    mov ah,[bx+C_BTOP]
+    or ah,ah
+    jz .plain
+    or al,K_BOX
+    cmp ah,dh
+    jbe .plain
+    mov dh,ah
+.plain:
+    mov [bx],al
     dec bx
     cmp bx,di
     jae .cell
+    pop bp
+    mov bl,dh
+    mov ax,di                   ; which row this is
+    sub ax,cells
+    xor dx,dx
+    mov cx,ROWB
+    div cx
+    xchg ax,bx
+    mov [row_max+bx],al
     mov si,di
 ; links - C_LINK of the row at SI. Keeps SI.
 links:
@@ -596,55 +619,6 @@ links:
     jb .cell
     pop si
     ret
-; kind - C_KIND of the cell at BX, keeping its foe and bonus bits.
-kind:
-    push ax
-    mov al,[bx]
-    and al,K_FOE | K_OPT
-    cmp byte [bx+C_COL],1
-    je .sea
-    or al,K_GND
-.sea:
-    cmp byte [bx+C_BTOP],0
-    je .done
-    cmp byte [bx+C_BCOL],16
-    or al,K_BOX
-    jb .done
-    xor al,K_BOX | K_LAVA
-.done:
-    mov [bx],al
-    pop ax
-    ret
-; row_top - the tallest thing in the row at DI bounds dt()'s height table.
-row_top:
-    push si
-    xor dl,dl
-    mov cx,NX
-    lea si,[di+C_TOP]
-    call .scan
-    mov cx,NX
-    lea si,[di+C_BTOP]
-    call .scan
-    mov ax,di                   ; which row this is
-    sub ax,cells
-    push dx
-    xor dx,dx
-    mov cx,ROWB
-    div cx
-    pop dx
-    mov bx,ax
-    mov [row_max+bx],dl
-    pop si
-    ret
-.scan:
-    lodsb
-    cmp al,dl
-    jbe .lower
-    mov dl,al
-.lower:
-    loop .scan
-    ret
-
 ; --- the view ------------------------------------------------------------------
 ; zoom - AX = stored depth: [zf] = 128/z in 4.12. CF = 1: too near to draw.
 ; Keeps SI, DI, BX.
@@ -695,7 +669,7 @@ sc_w:
 ; the screen than a nearer one, so what lies below that line is covered.
 ; The rectangles that survive are painted from the list's end: the cart's
 ; order, less the pixels nobody sees.
-LIST_MAX equ 640
+LIST_MAX equ 576                ; the most seen in 800 frames of 48 rows is 498
 terrain:
     push es
     push ds
@@ -795,8 +769,7 @@ terrain_row:
     lea ax,[fog_map+bx]
 .clear:
     mov [t_fog],ax
-    ; Heights to screen rows: sea level, then one step every 4 units.
-    mov ax,[py]
+    mov ax,[py]                 ; the sea's own row
     add ax,32*64
     mul word [zf]
     shr dx,1
@@ -810,49 +783,6 @@ terrain_row:
 .seen:
     mov [t_sea],ax
     mov [t_sea+2],dx
-    mov si,dx
-    cmp si,VIEW_H-1
-    jle .floor
-    mov si,VIEW_H-1
-.floor:
-    mov bx,si
-    mov [t_bot],bl
-    mov bl,[t_i]
-    xor bh,bh
-    mov bl,[row_max+bx]
-    mov cl,3
-    add bx,7
-    shr bx,cl
-    inc bx                      ; entries
-    push ax
-    mov ax,[zf]
-    mov cl,6
-    mov bp,ax
-    shl bp,cl
-    mov cl,10
-    shr ax,cl
-    mov si,ax                   ; SI:BP = 4 units on the screen
-    pop ax
-    mov cx,bx
-    mov di,t_y
-.level:
-    or dx,dx
-    js .above
-    mov bl,dl
-    cmp dx,VIEW_H
-    jb .on
-    mov bl,VIEW_H
-.on:
-    mov [di],bl
-    inc di
-    sub ax,bp
-    sbb dx,si
-    loop .level
-    jmp .leveled
-.above:
-    xor al,al
-    rep stosb
-.leveled:
     ; The left edge of column 0, then of every column that shows.
     mov ax,[px]
     sub ax,(NX/2)*8*64
@@ -906,6 +836,22 @@ terrain_row:
 .fits:
     add di,ax
     mov [t_xend],di
+    ; Open sea, or nothing in the view worth a look? Half the rows end here.
+    mov bx,[t_cells]
+    mov cx,[t_firstc]
+    lea bp,[bx+di-t_x-1]
+    cmp byte [ds:bp+C_LINK],0FFh
+    je .bare
+    cmp [ds:bp+C_LINK],cl
+    jae .shows
+.bare:
+    add bx,cx
+    test byte [bx],K_GND
+    jnz .shows
+    ret
+.shows:
+    mov bx,[zf]
+    shr bx,1
     sub di,NX
     mov dx,ax                   ; five bytes a step in the ladder
     shl ax,1
@@ -927,7 +873,62 @@ terrain_row:
     jb .walls
     mov byte [di],127
 .walls:
-    lea bx,[di-1]
+    ; Heights to screen rows: sea level, then one step every 4 units.
+    mov ax,[t_sea]
+    mov dx,[t_sea+2]
+    mov si,dx
+    cmp si,VIEW_H-1
+    jle .floor
+    mov si,VIEW_H-1
+.floor:
+    mov bx,si
+    mov [t_bot],bl
+    mov bl,[t_i]
+    xor bh,bh
+    mov bl,[row_max+bx]
+    mov cl,3
+    add bx,7
+    shr bx,cl
+    inc bx                      ; entries
+    push ax
+    mov ax,[zf]
+    mov cl,6
+    mov bp,ax
+    shl bp,cl
+    mov cl,10
+    shr ax,cl
+    mov si,ax                   ; SI:BP = 4 units on the screen
+    pop ax
+    mov cx,bx
+    mov di,t_y
+    xchg ax,dx                  ; AX:DX, and it starts on or below the top
+.below:
+    cmp ax,VIEW_H
+    jb .level
+    mov byte [di],VIEW_H
+    inc di
+    sub dx,bp
+    sbb ax,si
+    js .low
+    loop .below
+    jmp .leveled
+.low:
+    dec cx
+    jz .leveled
+    jmp .above
+.level:
+    stosb
+    sub dx,bp
+    sbb ax,si
+    js .low
+    loop .level
+    jmp .leveled
+.above:
+    xor al,al
+    rep stosb
+.leveled:
+    mov bx,[t_xend]
+    dec bx
     sub bx,t_x
     ; Links lead from each cell worth a look to the next on its left.
 .walk:
@@ -941,7 +942,7 @@ terrain_row:
     add si,bx
     lea di,[t_x+bx]
     mov al,[si]
-    test al,K_FOE | K_BOX | K_OPT | K_LAVA
+    test al,K_FOE | K_BOX | K_OPT
     jnz .busy
 .ground:
     mov bl,[si+C_WID]
@@ -989,7 +990,7 @@ terrain_row:
     dec dl
     jnz .foe
 .box:
-    test byte [si],K_BOX | K_LAVA
+    test byte [si],K_BOX
     jz .bground
     call box
 .bground:
@@ -1100,13 +1101,12 @@ emit:
     xor bl,bl
 .column:
     lodsb
-    cmp al,bl
-    jbe .lower
-    mov bl,al
-.lower:
     cmp al,dl
     jbe .hid
     mov [si-1],dl
+    cmp al,bl
+    jbe .hid
+    mov bl,al
 .hid:
     loop .column
     jmp emit_end

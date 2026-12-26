@@ -722,6 +722,8 @@ foes_step:
     add bx,128
     mov ax,[t]
     sub ax,[si+F_T]
+    test al,3                   ; BX is a multiple of 4
+    jnz .next
     xor dx,dx
     div bx
     or dx,dx
@@ -888,11 +890,16 @@ sqrt32:
     ret
 
 lasers_step:
-    mov si,lasers
-    mov cx,LSR_N
-.laser:
-    cmp byte [si+S_ON],0
-    je .next
+    mov si,lasers-LSR_B
+    mov cx,LSR_N+1
+.scan:                          ; CH = 0
+    add si,LSR_B
+    cmp [si+S_ON],ch
+    loope .scan
+    or cx,cx
+    jnz .live
+    ret
+.live:
     mov ax,[si+S_OZ]            ; it lasts until its muzzle passes the player:
     sub ax,[dist]               ; a wide one can still cross from behind
     cmp ax,0C000h               ; (one just fired is 8000h away)
@@ -959,12 +966,7 @@ lasers_step:
 .gone:
     mov byte [si+S_ON],0
 .next:
-    add si,LSR_B
-    dec cx
-    jz .done
-    jmp .laser
-.done:
-    ret
+    jmp .scan
 
 ; dead() - and the high scores.
 dead:
@@ -1102,33 +1104,36 @@ aim:
     call column
     mov bx,ax
     mov al,[ring]
-    mov [aim_i],al
     call row_ptr
     add si,bx
+    mov byte [aim_i],NZ         ; to the ring's end, then from its start
     mov cx,NZ
+    sub cl,al
     mov al,[aim_h]
+    mov dx,ROWB
 .row:
     cmp al,[si+C_TOP]
     jb .found
     cmp al,[si+C_BTOP]
     jb .test
 .on:
-    add si,ROWB
-    inc byte [aim_i]
+    add si,dx
+    loop .row
     cmp byte [aim_i],NZ
-    je .wrap
-    loop .row
-    ret
-.wrap:
-    mov byte [aim_i],0
+    jne .flown
     sub si,NZ*ROWB
-    loop .row
-    ret
+    mov cl,[ring]
+    mov [aim_i],cl
+    jcxz .flown
+    jmp .row
 .test:
+    push dx
     call hit_cell               ; keeps AL
+    pop dx
     jz .on
 .found:
     mov bl,[aim_i]
+    sub bl,cl
     xor bh,bh
     shl bx,1
     mov ax,[row_z+bx]
@@ -1196,28 +1201,37 @@ fire:
     jmp sfx
 
 bullets_step:
-    mov si,bullets
-    mov word [loop_n],BUL_N
-.shot:
-    cmp byte [si+S_ON],0
-    je .next
-    mov ax,683                  ; uz a step, over the ground
-    add [si+S_Z],ax
+    mov si,bullets-BUL_B
+    mov cx,BUL_N+1
+.next:                          ; CH = 0
+    add si,BUL_B
+    cmp [si+S_ON],ch
+    loope .next
+    jcxz .done
     mov ax,[si+S_Z]
+    add ax,683                  ; uz a step, over the ground
+    mov [si+S_Z],ax
     sub ax,[dist]
     cmp ax,512*64
     jae .gone                   ; unsigned: past the horizon
     cmp word [si+S_Y],-32*64
     jge .ground
+    push cx
     call shot_air
+    pop cx
     jmp .next
+.done:
+    ret
 .ground:
+    push cx
     mov al,[si+S_COL]
     xor ah,ah
     mov di,ax
     mov ch,[si+S_H]
     call shot_rows.row
+    pop cx
     jnc .next
+    push cx
     push si
     push ax
     mov bx,[si+S_X]
@@ -1230,13 +1244,10 @@ bullets_step:
     mov si,[hit_at]
     call crater
     pop si
+    pop cx
 .gone:
     mov byte [si+S_ON],0
-.next:
-    add si,BUL_B
-    dec word [loop_n]
-    jnz .shot
-    ret
+    jmp .next
 
 ; shot_air - SI = bullet against every foe it has reached.
 shot_air:
@@ -1244,14 +1255,20 @@ shot_air:
     jcxz .none
     mov di,si                   ; DI = the bullet, SI = the foe
     mov si,foes
+    mov bx,[di+S_Z]
+    dec bx
 .foe:
+    mov ax,bx                   ; neither moves sideways: test as it passes
+    sub ax,[si+E_Z]
+    cmp ax,683                  ; less one, so 1 to 683 away
+    jb .near
+    add si,FOE_B
+    loop .foe
+    mov si,di
+    ret
+.near:
     cmp byte [si+E_ON],0
     je .next
-    mov ax,[di+S_Z]             ; neither moves sideways: test as it passes
-    sub ax,[si+E_Z]
-    jle .next
-    cmp ax,683
-    ja .next
     mov ax,[di+S_X]
     mov dx,[di+S_Y]
     call near_foe
@@ -1270,13 +1287,16 @@ shot_air:
     pop si
     pop cx
     cmp word [si+F_E],0
-    jle .next
+    jle .again
     sub word [si+F_E],10
     jg .chip
     call destroy
-    jmp .next
+    jmp .again
 .chip:
     inc word [score]
+.again:
+    mov bx,[di+S_Z]
+    dec bx
 .next:
     add si,FOE_B
     loop .foe
@@ -1313,7 +1333,6 @@ shot_rows:
     mov al,[si+S_I]
     cmp al,NZ
     jae .clear
-    mov [hit_i],al
     xor ah,ah
     mov bx,ax
     shl bx,1
@@ -1322,13 +1341,11 @@ shot_rows:
     jle .clear
     mov bx,[row_ofs+bx]
     add bx,di
-    mov al,ch
-    cmp al,[bx+C_TOP]           ; most rows are clear air
+    cmp ch,[bx+C_TOP]           ; most rows are clear air
     jb .test
-    cmp al,[bx+C_BTOP]
+    cmp ch,[bx+C_BTOP]
     jb .test
-.past:
-    mov al,[si+S_I]
+.past:                          ; AL = the row
     inc ax
     cmp al,NZ
     jb .in
@@ -1344,12 +1361,17 @@ shot_rows:
     clc
     ret
 .test:
+    mov [hit_i],al
     push si
     mov si,bx
+    mov al,ch
     call hit_cell
     mov [hit_at],si
     pop si
-    jz .past
+    jnz .hit
+    mov al,[hit_i]
+    jmp .past
+.hit:
     stc
     ret
 
@@ -1666,11 +1688,16 @@ add_opt:
     jmp flag_cell
 
 bonus_step:
-    mov si,opts
-    mov cx,OPT_N
-.opt:
-    cmp byte [si+E_ON],0
-    je .next
+    mov si,opts-OPT_B
+    mov cx,OPT_N+1
+.scan:                          ; CH = 0
+    add si,OPT_B
+    cmp [si+E_ON],ch
+    loope .scan
+    or cx,cx
+    jnz .live
+    ret
+.live:
     mov ax,[si+E_X]
     sub ax,[mx]
     add ax,4*64-1
@@ -1725,12 +1752,7 @@ bonus_step:
     pop si
     pop cx
 .next:
-    add si,OPT_B
-    dec cx
-    jz .done
-    jmp .opt
-.done:
-    ret
+    jmp .scan
 
 ; --- the stick ---------------------------------------------------------------------------
 ; [pad]: the cart's buttons, B_* bits.

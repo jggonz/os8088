@@ -628,7 +628,6 @@ bss_from equ os88_image_end
     RES cam_x,2
     RES cam_y,2
     RES vx_row,2
-    RES vx_cell,2
     RES vx_py,2
     RES vx_base,2
     RES vx_ry,2
@@ -665,7 +664,6 @@ bss_from equ os88_image_end
     RES pt_y,2
     RES ship_pl,7*PL_B
     RES near_n,2
-    RES near_puffs,SMO_N*2
     RES tg_x,2
     RES tg_y,2
     RES tg_w,2
@@ -683,6 +681,9 @@ bss_from equ os88_image_end
     RES p3_r,2
     RES p3_z,2
     RES tr_y,2
+    RES sc_ptr,2
+    RES sc_src,2
+    RES sc_has,16
     RES lg_n,2
     RES tri_xy,48
     RES snd_last,2
@@ -694,8 +695,7 @@ bss_from equ os88_image_end
     RES pal_tmp,16
     RES nib_pat,32
     RES row_ofs,NZ*2
-    RES nib_row,256
-    RES pl_line,260
+    RES nib_row,0                ; a card has one or the other
     RES pl_ofs,260
     RES adapter,1
     RES video_mode,1
@@ -719,11 +719,16 @@ bss_from equ os88_image_end
     RES ink,1
     RES pl_col,1
     RES pl_msk,1
+    RES bar_new,1
+    RES planar,1                ; 0 nibbles, 1 EGA, 2 VGA
+    RES sc_ink,1
+    RES sc_bit,1
+    RES sc_wd,1
+    RES sc_ht,1
+    RES sc_c,1
     RES sp_two,1
     RES puff_step,1
     RES sp_h,1
-    RES vx_a,1
-    RES vx_b,1
     RES vx_j,1
     RES vx_bt,1
     RES vx_bc,1
@@ -818,6 +823,7 @@ bss_from equ os88_image_end
     RES t_y,36
     RES row_z,NZ*2
     RES hidden,128
+    RES near_puffs,0            ; the terrain is done with its list by then
     RES list,LIST_MAX*6
     RES cells,NZ*ROWB
     RES surface,128*64

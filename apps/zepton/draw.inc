@@ -35,6 +35,61 @@ rect_at:
     pop bp
     ret
 
+; square - BX,CX = world centre, [size_] = half its side, 8 or 16. The side
+; is a shift, so this takes half of rect_at's multiplications.
+square:
+    mov ax,[zf]
+    xor dx,dx
+    shl ax,1
+    rcl dx,1
+    shl ax,1
+    rcl dx,1
+    shl ax,1
+    rcl dx,1
+    test byte [size_],16
+    jz .side
+    shl ax,1
+    rcl dx,1
+.side:
+    mov si,ax                   ; DI:SI = the half side on the screen
+    mov di,dx
+    mov ax,cx
+    add ax,[py]
+    mov cx,[cam_y]
+    call .span
+    push cx
+    push dx
+    mov ax,bx
+    add ax,[px]
+    mov cx,[cam_x]
+    call .span
+    mov ax,cx
+    mov cx,dx
+    pop dx
+    pop bx
+    jmp rectw
+.span:                          ; AX = place, CX = camera: CX to DX
+    push bx
+    imul word [zf]
+    push ax
+    push dx
+    sub ax,si
+    sbb dx,di
+    sar dx,1
+    sar dx,1
+    sub dx,cx
+    mov bx,dx
+    pop dx
+    pop ax
+    add ax,si
+    adc dx,di
+    sar dx,1
+    sar dx,1
+    sub dx,cx
+    mov cx,bx
+    pop bx
+    ret
+
 ; ball - BX,CX = world centre, AX = radius (world): a filled circle.
 ball:
     push bx
@@ -373,46 +428,46 @@ game_frame:
 
 ; The sky's bands hang on the horizon: world rows -64..5, then the sea.
 sky:
-    mov byte [sk_y],0
+    mov si,[cam_y]              ; the world row less -64 at the screen's top
+    add si,64
+    xor bx,bx                   ; screen row
 .run:
-    mov al,[sk_y]
-    call .color
-    mov [ink],al
-    mov dl,[sk_y]
+    mov dx,si
+    mov al,1
+    cmp si,70
+    jge .sea
+    or dx,dx
+    jns .in
+    xor dx,dx                   ; above the sky: its first colour
+.in:
+    mov di,dx
+    mov al,[sky_col+di]
 .more:
-    inc dl
-    cmp dl,VIEW_H
+    inc dx
+    inc di
+    cmp dx,70
     jae .last
-    mov al,dl
-    call .color
-    cmp al,[ink]
+    cmp al,[sky_col+di]
     je .more
-.last:
-    mov al,[sk_y]
-    mov [sk_y],dl
-    xor ah,ah
-    mov bx,ax
-    xor dh,dh
+    jmp .last
+.sea:
+    mov dx,7000                 ; to the bottom, clipped
+.last:                          ; DX = the world row where it ends
+    mov [ink],al
+    push dx
+    sub dx,si
+    add dx,bx                   ; ... and the screen row
+    pop si
+    push si
+    push dx
     dec dx
     xor ax,ax
     mov cx,127
     call rectw
-    cmp byte [sk_y],VIEW_H
+    pop bx
+    pop si
+    cmp bx,VIEW_H
     jb .run
-    ret
-.color:                         ; AL = screen row: its colour. Keeps DL.
-    xor ah,ah
-    add ax,[cam_y]
-    add ax,64
-    jns .in
-    xor ax,ax
-.in:
-    cmp ax,70
-    mov bx,ax
-    mov al,1
-    jae .sea
-    mov al,[sky_col+bx]
-.sea:
     ret
 
 stars_draw:
@@ -422,27 +477,31 @@ stars_draw:
     sub ax,[cam_x]
     mov [st_dx],ax
     mov si,stars
-    mov cx,32
-.star:
-    mov bx,32
-    sub bx,cx
-    shr bx,1
-    shr bx,1
-    shr bx,1
-    mov al,[star_ink+bx]
+    mov di,star_ink
+.eight:
+    mov al,[di]
     mov [ink],al
+    inc di
+    push di
+    mov cx,8
+.star:
     lodsw
     mov dl,ah
     xor dh,dh
     sub dx,56-4
     sub dx,[cam_y]
-    xor ah,ah
-    add ax,[st_dx]
+    cmp dx,[clip_y1]
+    ja .next
+    add al,[st_dx]
     and ax,127
     push cx
     call psetw
     pop cx
+.next:
     loop .star
+    pop di
+    cmp si,stars+64
+    jb .eight
     ret
 star_ink db 7,6,13,13
 
@@ -637,9 +696,11 @@ shots_draw:
     jne .seg
     cmp dx,cx
     jne .seg
-    add word [tail_ink],3
-    mov word [tail_z],-64
+    mov bx,[tail_ink]
+    mov al,[bx+3]
+    mov [ink],al
     mov byte [n_seg],1
+    jmp .zoomed
 .seg:
     mov bx,[tail_ink]
     mov al,[bx]
@@ -649,14 +710,11 @@ shots_draw:
     add ax,[tail_z]
     call zoom
     jc .noseg
-    mov word [in_x],0
-    mov word [in_y],0
+.zoomed:
     mov bx,[si+S_X]
     mov cx,[si+S_Y]
     push si
-    mov si,[size_]
-    mov di,si
-    call rect_at
+    call square
     pop si
 .noseg:
     sub word [tail_z],64
@@ -749,8 +807,9 @@ one_puff:                       ; SI = a puff. Keeps SI
     mov bx,[age]                ; x += vx + i/12, y += vy - i/8
     mov ax,bx
     inc ax
-    mul bx
+    mul bl                      ; under 256 steps old
     push ax
+    xor dx,dx
     mov cx,6
     div cx
     mov cx,ax
@@ -891,8 +950,10 @@ PL_Y  equ 2
 PL_W  equ 4                     ; half a unit
 PL_S  equ 6                     ; the bank's shear over half a unit
 PL_B  equ 8
-%macro PIXEL 0                  ; AX = 9.7 to whole pixels, CL = 7
-    sar ax,cl
+%macro PIXEL 0                  ; AX = 9.7 to whole pixels
+    shl ax,1
+    mov al,ah
+    sbb ah,ah
 %endmacro
 ship_draw:
     mov di,ship_pl
@@ -946,8 +1007,11 @@ ship_draw:
     imul word [di+PL_W]
     add ax,[di+PL_X]
     mov [pt_x],ax
-    mov ax,bx
-    imul word [di+PL_S]
+    mov ax,[di+PL_S]
+    or ax,ax                    ; it often flies level
+    jz .flat
+    imul bx
+.flat:
     mov bx,[di+PL_Y]
     sub bx,ax
     mov ax,[di+PL_W]
@@ -1484,22 +1548,23 @@ hud:
     mov cl,6
     sar ax,cl
     add ax,48
-    mov [tp_y],ax
+    xor dx,dx                   ; its place on the tape, modulo 24
+    mov bx,24
+    div bx
+    inc dx
+    mov [tp_y],dx
     mov byte [n_seg],4
-.tick:
-    mov ax,[tp_y]
-    call .slot
     INK 7
+.tick:
     mov ax,5
     mov cx,6
+    mov dx,[tp_y]
     mov bx,dx
     call rectw
-    mov ax,[tp_y]
-    add ax,4
     call .slot
     mov ax,5
     call psetw
-    add word [tp_y],8
+    call .slot
     dec byte [n_seg]
     jnz .tick
     FILL 5,13,6,13,8
@@ -1639,11 +1704,14 @@ hud:
     mov dx,115
     call press
     jmp status
-.slot:                          ; AX = a tape row: DX = its screen row
-    xor dx,dx
-    mov bx,24
-    div bx
-    inc dx
+.slot:                          ; DX = [tp_y] = four rows on, round the tape
+    mov dx,[tp_y]
+    add dx,4
+    cmp dx,24
+    jbe .round
+    sub dx,24
+.round:
+    mov [tp_y],dx
     ret
 dead_words:
     dw 0101h,77,46,52, 0101h,78,55,52, 0101h,79,64,52, 0101h,77,73,52
@@ -1673,6 +1741,7 @@ status:
     jne .stale
     ret
 .stale:
+    mov byte [bar_new],1
     mov [bar_seen+bx],ax
     mov [bar_seen+bx+2],dx
     mov word [clip_y1],127
@@ -1735,8 +1804,8 @@ nbr:
     push cx
     push dx
     mov bx,0101h
-    cmp word [d_rect],pl_rect
-    je .shaded
+    cmp byte [planar],0
+    jne .shaded
     mov word [pal_ptr],pal_plain ; shades would dither the digits away
     cmp byte [nb_red],0
     je .shaded

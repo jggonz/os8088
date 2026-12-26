@@ -1,8 +1,11 @@
 ; ZEPTON's drawing drivers. Everything above this file draws on the cart's
 ; own 128x128 raster with the cart's sixteen colours.
 ;
-;   planar  mode 0Dh, hidden page: 2 pixels a column. A VGA scans each line
-;           three times. An EGA shows 128 rows on 192 lines, 1 and 2
+;   vga     mode 0Dh, hidden page, 4 pixels a byte, each line scanned three
+;           times. Write mode 3: the byte written is the mask, so nothing
+;           but a new colour costs an OUT. Sprites are cached as masks
+;   planar  the same on an EGA, which has no such mode: 128 rows on 192
+;           lines, 1 and 2, and an OUT a mask
 ;   nibble  a 64x128-byte RAM buffer, one nibble a pixel. A nibble holds two
 ;           CGA pixels or four Hercules dots, already dithered, so
 ;           presenting is a copy
@@ -16,6 +19,19 @@ P_STRIDE equ 40
 ; rectw - PICO-8's rectfill: inclusive, corners in any order.
 ; in: AX=x0 BX=y0 CX=x1 DX=y1, [ink] = the cart's colour. Clobbers all.
 rectw:
+    mov di,ax                   ; most need no clipping
+    or di,bx
+    or di,cx
+    or di,dx
+    test di,0FF80h
+    jnz .clip
+    cmp ax,cx
+    ja .clip
+    cmp bx,dx
+    ja .clip
+    cmp dx,[clip_y1]
+    jbe .y1
+.clip:
     cmp ax,cx
     jle .xok
     xchg ax,cx
@@ -59,12 +75,10 @@ rectw:
 
 ; ink_map - BL = [ink] through the palette in force. Keeps the rest.
 ink_map:
-    push ax
-    mov al,[ink]
     mov bx,[pal_ptr]
-    xlat
-    mov bl,al
-    pop ax
+    add bl,[ink]
+    adc bh,0
+    mov bl,[bx]
     ret
 
 ; psetw - AX=x DX=y (screen), [ink]. Keeps AX, CX, DX, SI, BP. Not DI.
@@ -251,13 +265,18 @@ pl_rect:
     mov bl,dl
     shl bx,1
     mov di,[pl_ofs+bx]
-    mov ax,[pl_line+bx]
-    mov bl,dh
-    xor bh,bh
-    shl bx,1
-    mov bp,[pl_line+bx+2]
-    sub bp,ax                   ; scan lines
     add di,[pg_ofs]
+    mov al,dh                   ; row y begins on line y*3/2
+    inc ax
+    mov ah,al
+    shr ah,1
+    add al,ah
+    sub al,dl
+    shr dl,1
+    sub al,dl
+    xor ah,ah
+    mov bp,ax                   ; scan lines
+    xor bh,bh
     mov bl,cl
     and bl,3
     mov al,[pl_lmask+bx]        ; BH = 0 here
@@ -392,15 +411,12 @@ pl_pset:
     shl bx,1
     mov di,[pl_ofs+bx]
     add di,[pg_ofs]
-    mov ax,[pl_line+bx+2]
-    sub ax,[pl_line+bx]
     mov bl,cl
     shr bl,1
     shr bl,1
     add di,bx                   ; BH = 0: y was under 128
     xchg ah,[es:di]
-    dec ax
-    test al,1                   ; one line or two
+    test dl,1                   ; an odd row has two lines
     jz .out
     xchg ah,[es:di+P_STRIDE]
 .out:
@@ -408,7 +424,6 @@ pl_pset:
 
 ; Before a frame: the planes answer to set/reset in write mode 0.
 pl_begin:
-    mov byte [pl_col],0FFh
     mov byte [pl_msk],0
     mov dx,3CEh
     mov ax,0F01h
@@ -422,11 +437,434 @@ pl_begin:
     out dx,ax
     ret
 
+; --- the same on a VGA -----------------------------------------------------------
+; CMP loads the latches, the store writes the colour where AL has bits.
+vg_rect:
+    cmp bl,[pl_col]
+    je .ink
+    mov [pl_col],bl
+    mov ah,bl
+    xor al,al
+    mov si,dx
+    mov dx,3CEh
+    out dx,ax
+    mov dx,si
+.ink:
+    xor bh,bh
+    sub dh,dl                   ; rows - 1
+    mov bl,dl
+    shl bx,1
+    mov di,[pl_ofs+bx]
+    add di,[pg_ofs]
+    mov dl,dh
+    xor dh,dh
+    inc dx
+    mov bp,dx                   ; rows
+    xor bh,bh
+    mov bl,cl
+    and bl,3
+    mov al,[pl_lmask+bx]
+    mov bl,ch
+    and bl,3
+    mov ah,[pl_rmask+bx]
+    shr cl,1
+    shr cl,1
+    shr ch,1
+    shr ch,1
+    mov bl,cl
+    add di,bx
+    mov bl,ch
+    sub bl,cl                   ; BX = bytes from first to last
+    jz .single
+    cmp al,0FFh
+    je .left_done
+    call vg_column
+    inc di
+    dec bx
+.left_done:
+    mov al,ah
+    cmp al,0FFh
+    je .right_done
+    push di
+    add di,bx
+    call vg_column
+    pop di
+    dec bx
+.right_done:
+    inc bx
+    jle .out
+    mov ax,0FFFFh
+    mov dx,P_STRIDE
+    sub dx,bx
+    shr bx,1
+    jz .one
+    jc .odd
+    cmp bx,1
+    je .two
+.erow:
+    mov cx,bx
+    rep stosw
+    add di,dx
+    dec bp
+    jnz .erow
+.out:
+    ret
+.odd:
+    mov cx,bx
+    rep stosw
+    stosb
+    add di,dx
+    dec bp
+    jnz .odd
+    ret
+.two:
+    mov cx,bp
+.word:
+    stosw
+    add di,dx
+    loop .word
+    ret
+.one:                           ; whole bytes need no latches
+    mov cx,bp
+.byte:
+    stosb
+    add di,dx
+    loop .byte
+    ret
+.single:
+    and al,ah
+; AL = mask, DI = first byte, BP = rows. Keeps AX, BX, DI, BP.
+vg_column:
+    push di
+    mov dx,P_STRIDE-1
+    mov cx,bp
+    shr cx,1
+    jnc .pairs
+    cmp al,[es:di]
+    stosb
+    add di,dx
+.pairs:
+    jcxz .done
+.pair:
+    cmp al,[es:di]
+    stosb
+    add di,dx
+    cmp al,[es:di]
+    stosb
+    add di,dx
+    loop .pair
+.done:
+    pop di
+    ret
+
+vg_pset:
+    cmp bl,[pl_col]
+    je .ink
+    mov [pl_col],bl
+    mov ah,bl
+    xor al,al
+    push dx
+    mov dx,3CEh
+    out dx,ax
+    pop dx
+.ink:
+    xor bh,bh
+    mov bl,dl
+    shl bx,1
+    mov di,[pl_ofs+bx]
+    add di,[pg_ofs]
+    xor bh,bh
+    mov bl,cl
+    and bl,3
+    mov al,[pl_pmask+bx]
+    mov bl,cl
+    shr bl,1
+    shr bl,1
+    cmp al,[es:bx+di]
+    mov [es:bx+di],al
+    ret
+
+; A cached sprite: its size, then for each colour a count, the colour and
+; that many (screen offset, mask) entries. A sprite is made the first time it
+; shows at each of the four places in a byte. The cache is the buffer that
+; only a CGA or a Hercules draws in.
+SC_TAB  equ surface             ; a word for each of 128 sprites, four places
+SC_POOL equ surface+1024
+SC_MOST equ 850                 ; what four cells can take
+vg_spr:
+    call sc_find
+    jnc .out
+    jmp spr_walk
+.out:
+    ret
+; sc_find - spr's inputs. CF = 1: not for the cache (it is clipped, or
+; large), AX, BX, CX and DX as they were. Else it is drawn.
+sc_find:
+    cmp cx,120
+    ja .no                      ; unsigned: off the left as well
+    cmp dx,VIEW_H-8
+    ja .low
+.high:
+    cmp bx,0101h
+    je .fits
+    cmp cx,112
+    ja .no
+    cmp bx,0102h                ; the guns, two wide
+    je .fits
+    cmp bx,0202h
+    jne .no
+    cmp dx,VIEW_H-16
+    ja .no
+.fits:
+    push bp
+    xor ah,ah
+    mov si,ax
+    shl si,1
+    shl si,1
+    mov di,cx
+    and di,3
+    add si,di
+    shl si,1
+    add si,SC_TAB
+    cmp word [si],0
+    jne .made
+    call sc_make
+.made:
+    mov si,[si]
+    cmp [si],bx
+    jne .other
+    inc si
+    inc si
+    mov bx,dx
+    shl bx,1
+    mov bx,[pl_ofs+bx]
+    add bx,[pg_ofs]
+    shr cx,1
+    shr cx,1
+    add bx,cx
+    mov dx,3CEh
+.group:
+    lodsw                       ; how many, and their colour
+    or al,al
+    jz .drawn
+    mov cl,al
+    xor ch,ch
+    mov al,[sc_ink]
+    cmp al,0FFh
+    jne .forced
+    mov al,ah
+    xor ah,ah
+    mov di,ax
+    add di,[pal_ptr]
+    mov al,[di]
+.forced:
+    cmp al,[pl_col]
+    je .entry
+    mov [pl_col],al
+    mov ah,al
+    xor al,al
+    out dx,ax
+.entry:
+    lodsw
+    mov di,ax
+    lodsb
+    cmp al,[es:bx+di]
+    mov [es:bx+di],al
+    loop .entry
+    jmp .group
+.drawn:
+    pop bp
+    clc
+    ret
+.low:                           ; the status bar's own hang over the bottom,
+    cmp word [clip_y1],127      ; but only by blank rows
+    jne .no
+    cmp byte [mode_],0
+    je .high
+    jmp .no
+.other:
+    pop bp
+.no:
+    stc
+    ret
+
+sc_reset:
+    push es
+    push ds
+    pop es
+    push cx
+    push di
+    xor ax,ax
+    mov di,SC_TAB
+    mov cx,512
+    cld
+    rep stosw
+    mov word [sc_ptr],SC_POOL
+    pop di
+    pop cx
+    pop es
+    ret
+; sc_make - AX = sprite, BX = cells, CX = x, SI = its table word: build it.
+; Keeps all but BP, DI.
+sc_make:
+    cmp word [sc_ptr],surface+128*64-SC_MOST
+    jbe .room
+    push ax
+    call sc_reset
+    pop ax
+.room:
+    push es
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push ds
+    pop es
+    mov di,[sc_ptr]
+    mov [si],di
+    mov [di],bx
+    inc di
+    inc di
+    mov dx,ax
+    and ax,0F0h                 ; sheet row: 8 lines of 64 bytes
+    and dx,15
+    shl dx,1
+    shl dx,1
+    push cx
+    mov cl,5
+    shl ax,cl
+    add ax,dx
+    add ax,gfx
+    mov [sc_src],ax
+    pop cx
+    shl bl,1
+    shl bl,1
+    mov [sc_wd],bl               ; bytes across
+    shl bh,1
+    shl bh,1
+    shl bh,1
+    mov [sc_ht],bh
+    mov bx,cx
+    and bx,3
+    mov al,[pl_pmask+bx]
+    mov [sc_bit],al
+    push di                     ; which colours it has
+    mov di,sc_has
+    xor ax,ax
+    mov cx,8
+    rep stosw
+    pop di
+    mov si,[sc_src]
+    mov dh,[sc_ht]
+.look:
+    mov ch,0
+    mov cl,[sc_wd]
+    push si
+.pixels:
+    lodsb
+    mov bl,al
+    and bx,15
+    mov byte [sc_has+bx],1
+    mov bl,al
+    shr bl,1
+    shr bl,1
+    shr bl,1
+    shr bl,1
+    mov byte [sc_has+bx],1
+    loop .pixels
+    pop si
+    add si,64
+    dec dh
+    jnz .look
+    mov byte [sc_c],1
+.colour:
+    mov bl,[sc_c]
+    xor bh,bh
+    cmp [sc_has+bx],bh
+    je .next
+    mov bp,di                   ; the count goes here
+    xor al,al
+    stosb
+    mov al,bl
+    stosb
+    mov si,[sc_src]
+    xor dx,dx
+    mov cl,[sc_ht]
+.row:
+    push si
+    push dx
+    mov bl,[sc_bit]             ; BL = this pixel's bits, BH = the mask
+    xor bh,bh
+    mov ch,[sc_wd]
+.byte:
+    lodsb
+    mov ah,al
+    shr ah,1
+    shr ah,1
+    shr ah,1
+    shr ah,1
+    call .pixel
+    mov ah,al
+    and ah,15
+    call .pixel
+    dec ch
+    jnz .byte
+    call .put
+    pop dx
+    pop si
+    add si,64
+    add dx,P_STRIDE
+    dec cl
+    jnz .row
+.next:
+    inc byte [sc_c]
+    cmp byte [sc_c],16
+    jb .colour
+    xor al,al
+    stosb
+    mov [sc_ptr],di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop es
+    ret
+.pixel:
+    cmp ah,[sc_c]
+    jne .clear
+    or bh,bl
+.clear:
+    shr bl,1
+    shr bl,1
+    jnz .same
+    call .put
+    mov bl,0C0h
+    inc dx
+.same:
+    ret
+.put:
+    or bh,bh
+    jz .same
+    push ax
+    mov ax,dx
+    stosw
+    mov al,bh
+    stosb
+    pop ax
+    xor bh,bh
+    inc byte [ds:bp]
+    ret
+
 ; --- sprites -------------------------------------------------------------------
 ; spr - in: AL = the cart's sprite number, BL = cells wide, BH = cells high,
 ; CX = x, DX = y (screen). Colour 0 is clear. Clobbers all.
 ; The clipping is settled here. The row loops see [sp_n] pixels that show.
 spr:
+    cmp byte [planar],2
+    je vg_spr
+spr_walk:
     xor ah,ah
     mov si,ax
     and si,15
@@ -495,8 +933,8 @@ spr:
 .rows:
     mov [sp_h],bl
     mov [sp_y],dx
-    cmp word [d_rect],pl_rect
-    je pl_spr
+    cmp byte [planar],0
+    jne pl_spr
     jmp nib_spr
 .out:
     ret
@@ -532,9 +970,8 @@ pl_spr:
     shl bx,1
     mov di,[pl_ofs+bx]
     add di,[pg_ofs]
-    mov ax,[pl_line+bx+2]
-    sub ax,[pl_line+bx]
-    mov [sp_two],al             ; one line or two
+    shr bx,1
+    call pl_two
     mov ax,[sp_x]
     mov bx,ax
     sar ax,1
@@ -601,6 +1038,15 @@ pl_spr:
     jmp .row
 .out:
     ret
+; pl_two - [sp_two] = the lines row BL takes: an EGA gives odd ones two.
+pl_two:
+    mov byte [sp_two],1
+    cmp byte [planar],2
+    je .out
+    and bl,1
+    add [sp_two],bl
+.out:
+    ret
 ; pl_flush - write the mask DH in the raw colour DL at DI. DH = 0 after.
 pl_flush:
     push ax
@@ -618,6 +1064,12 @@ pl_flush:
     out dx,ax
 .ink:
     mov ah,bh
+    cmp byte [planar],2
+    jne .ega
+    cmp ah,[es:di]
+    mov [es:di],ah
+    jmp .one
+.ega:
     cmp ah,[pl_msk]
     je .set
     mov [pl_msk],ah
@@ -636,6 +1088,12 @@ pl_flush:
     ret
 ; pl_bits - AH = bit mask at DI, on this sprite row's lines. Clobbers AX, DX.
 pl_bits:
+    cmp byte [planar],2
+    jne .ega
+    cmp ah,[es:di]
+    mov [es:di],ah
+    ret
+.ega:
     cmp ah,[pl_msk]
     je .set
     mov [pl_msk],ah
@@ -697,6 +1155,71 @@ nib_spr:
     mov [sp_tab],bx
     mov bp,[sp_n]
     push si
+    test bp,1                   ; whole source bytes, none cut in two?
+    jnz .slow
+    cmp word [sp_x],0
+    jl .slow
+    shr bp,1
+    test ch,1
+    mov cl,4
+    jnz .oddx
+.even:                          ; both pixels in one byte
+    lodsb
+    or al,al
+    jz .eskip
+    mov dl,al
+    and al,15
+    jz .ehigh
+    xlat
+    and al,15
+    mov ah,[di]
+    and ah,0F0h
+    or al,ah
+    mov [di],al
+.ehigh:
+    mov al,dl
+    shr al,cl
+    jz .eskip
+    xlat
+    and al,0F0h
+    mov ah,[di]
+    and ah,15
+    or al,ah
+    mov [di],al
+.eskip:
+    inc di
+    dec bp
+    jnz .even
+    jmp .end
+.oddx:                          ; the first ends a byte, the next begins one
+    lodsb
+    or al,al
+    jz .oskip
+    mov dl,al
+    shr al,cl
+    jz .olow
+    xlat
+    and al,15
+    mov ah,[di]
+    and ah,0F0h
+    or al,ah
+    mov [di],al
+.olow:
+    mov al,dl
+    and al,15
+    jz .oskip
+    xlat
+    and al,0F0h
+    mov ah,[di+1]
+    and ah,15
+    or al,ah
+    mov [di+1],al
+.oskip:
+    inc di
+    dec bp
+    jnz .oddx
+    jmp .end
+.slow:
     mov cl,[si]
     inc si
     cmp word [sp_x],0
@@ -758,6 +1281,16 @@ nib_spr:
 ; puff_spr - AL = a smoke frame at CX,DX (-7..127), every dot in [ink].
 ; The frames were packed to a bit a pixel by puff_init.
 puff_spr:
+    cmp byte [planar],2
+    jne .walk
+    call ink_map                ; a cached sprite, all in one colour
+    mov [sc_ink],bl
+    mov bx,0101h
+    call sc_find
+    mov byte [sc_ink],0FFh
+    jc .walk
+    ret
+.walk:
     sub al,64
     xor ah,ah
     mov si,ax
@@ -767,8 +1300,8 @@ puff_spr:
     add si,puff_bits
     call ink_map
     mov bp,8
-    cmp word [d_rect],pl_rect
-    jne .nibble
+    cmp byte [planar],0
+    je .nibble
     push dx
     push cx
     call pl_ink
@@ -786,9 +1319,8 @@ puff_spr:
     shl bx,1
     mov di,[pl_ofs+bx]
     add di,[pg_ofs]
-    mov dx,[pl_line+bx+2]
-    sub dx,[pl_line+bx]
-    mov [sp_two],dl
+    shr bx,1
+    call pl_two
     call puff_clip              ; AL loses what is off the sides
     jz .off
     mov bl,al                   ; to two bits a pixel
@@ -1178,10 +1710,18 @@ linew:
 .out:
     ret
 
-; digits - AX = 0..999, CX = x, DX = y: PICO-8's own 3x5 digits.
+; digits - AX = -999..999, CX = x, DX = y: PICO-8's own 3x5 digits.
 digits:
     mov [tx_x],cx
     mov [tx_y],dx
+    or ax,ax                    ; ground between the ship and the camera
+    jns .plus
+    neg ax
+    push ax
+    mov ax,111000000b
+    call glyph
+    pop ax
+.plus:
     mov bl,100
     xor si,si                   ; nothing printed yet
 .place:
@@ -1270,9 +1810,10 @@ video_init:
     cmp byte [adapter],VID_EGA
     jne .nibble
 .planar:
+    mov byte [planar],1
     mov word [d_rect],pl_rect
     mov word [d_pset],pl_pset
-    ; pl_line[y] = y or y*3/2, pl_ofs = its byte, 32 pixels in.
+    ; pl_ofs = the byte of line y or y*3/2, 32 pixels in.
     xor si,si                   ; y
     mov di,4 * P_STRIDE + 4     ; EGA: four blank lines above
     cmp byte [adapter],VID_VGA
@@ -1287,7 +1828,6 @@ video_init:
 .ratio:
     mov bx,si
     shl bx,1
-    mov [pl_line+bx],ax
     mov cx,P_STRIDE
     mul cx
     add ax,di
@@ -1299,6 +1839,11 @@ video_init:
     cmp byte [adapter],VID_VGA
     jne .ega
     call vga_rows
+    mov byte [planar],2
+    mov word [d_rect],vg_rect
+    mov word [d_pset],vg_pset
+    mov byte [sc_ink],0FFh
+    call sc_reset
     mov word [pg_size],P_STRIDE * 136
     jmp .paged
 .ega:
@@ -1308,6 +1853,7 @@ video_init:
     mov [draw_seg],ax
     ret
 .nibble:
+    mov byte [planar],0
     mov word [d_rect],nib_rect
     mov word [d_pset],nib_pset
     mov [draw_seg],ds
@@ -1419,8 +1965,8 @@ pat_herc db 00h,00h, 00h,00h, 44h,00h, 55h,00h, 55h,0AAh, 22h,88h, 0EEh,0BBh, 0F
 frame_begin:
     mov es,[draw_seg]
     cld
-    cmp word [d_rect],pl_rect
-    jne .out
+    cmp byte [planar],0
+    je .out
     mov al,[page]
     xor al,1
     mov [page],al
@@ -1440,13 +1986,25 @@ frame_begin:
     mov al,FSXW_VSYNC
     call OSAPI_FSX_WAIT
 .begin:
-    call pl_begin
+    mov byte [pl_col],0FFh
+    cmp byte [planar],2
+    jne pl_begin
+    mov dx,3CEh                 ; write mode 3, no rotation, every bit
+    mov ax,0305h
+    out dx,ax
+    mov ax,0003h
+    out dx,ax
+    mov ax,0FF08h
+    out dx,ax
+    mov dx,3C4h
+    mov ax,0F02h
+    out dx,ax
 .out:
     ret
 
 frame_show:
-    cmp word [d_rect],pl_rect
-    jne .copy
+    cmp byte [planar],0
+    je .copy
     mov bx,[pg_ofs]             ; the start address latches at the retrace
     mov dx,3D4h
     mov al,0Ch
@@ -1459,6 +2017,13 @@ frame_show:
     mov [flipped],ax
     ret
 .copy:
+    mov bp,64                   ; pairs of rows; the last three hold only the
+    xor al,al                   ; status bar, which seldom changes
+    xchg al,[bar_new]
+    or al,[mode_]
+    jnz .all
+    mov bp,61
+.all:
     push es
     mov es,[fsi+FSI_SEG]
     mov si,surface
@@ -1466,7 +2031,6 @@ frame_show:
     je .herc
     ; 128 rows on 192 lines: rows go out 0,0,1, 2,2,3 ...
     mov di,2 * 80 + 8
-    mov bp,64                   ; pairs of rows
 .pair:
     push si
     call .cga
@@ -1489,7 +2053,7 @@ frame_show:
     ret
 .herc:
     mov di,13 + 90 * 11         ; 256 lines, from line 44
-    mov bp,128
+    shl bp,1
 .hrow:
     push si
     call .hline

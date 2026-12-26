@@ -120,8 +120,8 @@ menu_frame:
     mov word [cam_y],0
     FILL 0,0,127,127,0
     INK 1
-    cmp word [d_rect],pl_rect
-    je .hint
+    cmp byte [planar],0
+    jne .hint
     INK 13                      ; navy is black on two and four colours
 .hint:
     mov cx,1

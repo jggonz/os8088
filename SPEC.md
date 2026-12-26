@@ -278946,7 +278946,15 @@ the provenance. Publishing the package needs its author's permission.
 - VGA is mode 0Dh with CRTC register 9 set to three scans a row, so one memory
   row is one game row. EGA keeps its timing and stretches 128 rows to 192.
   Both draw a hidden page and flip.
+- A VGA draws in write mode 3, where the byte written is the pixel mask, so
+  only a change of colour costs an `OUT`. An EGA has no such mode and sets the
+  bit mask instead.
+- A VGA caches each sprite, at each of its four places in a byte, as a list of
+  offsets and masks by colour. The cache is the 8 KB that a CGA or Hercules
+  draws its picture in, and empties itself when full. A sprite cut by the
+  screen's edge is still drawn pixel by pixel.
 - CGA and Hercules draw a 64 x 128 nibble buffer and copy it through a dither.
+  The status bar's last six rows are copied only when it has changed.
   Status digits, "PRESS" and the menu ground take plain colours there, because
   a dither would lose them.
 - Coordinates are 1/64 of a unit. The horizon is 512 units, **8000h**: a foe or
@@ -278962,8 +278970,13 @@ that on a machine that cannot hold 12 frames a second. Keys 1, 2 and 3 set it.
 
 | Machine | Frames a second | Speed of the cart |
 |---|---|---|
-| 4.77 MHz 8088, VGA (MartyPC) | 3.0 to 5.2 | 43% to 72% |
-| 16 MHz 286, VGA (86Box, not cycle-accurate) | 13 to 15 | full |
+| 4.77 MHz 8088, VGA (MartyPC) | 5.9 open, 3.9 with guns | 77%, 51% |
+| 4.77 MHz 8088, CGA (MartyPC) | 4.5 open, 3.1 with guns | 60%, 41% |
+| 4.77 MHz 8088, Hercules (MartyPC) | 4.1 open, 2.9 with guns | 54%, 39% |
+| 16 MHz 286, VGA (86Box, not cycle-accurate) | 16 to 19 | full |
+
+The 8088 rows are one keyed flight at 16 rows of land: 6 seconds open, then 19
+with the guns held.
 
 ### 151.3 Rules
 

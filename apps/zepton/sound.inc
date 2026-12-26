@@ -271,10 +271,10 @@ channel:
     jne .playing
     jmp key_off
 .playing:
-    call sfx_ptr
     mov ax,[snd_dt]
     sub [bx+CH_LEFT],ax
     jg .sounding
+    call sfx_ptr
 .note:
     mov al,[bx+CH_NOTE]         ; the next note, round the loop
     cmp al,32
