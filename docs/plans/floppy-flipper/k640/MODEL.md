@@ -201,7 +201,8 @@ player over 110 games, its shots' points against the same shots with no Turbo: t
 off at 88% x1.66, left to trip every time x0.93 (x1.51 and x0.95 with the bonus).
 
 **Tilt**: the base's. A tilted machine's bus and drive only lose the ball, so a
-tilt ends the ball soon.
+tilt ends the ball soon. The bank fills again when the last chip goes in a tilt,
+as it does without one; nothing is earned.
 
 **The upper flipper lies on the memory board**, so there is no
 under for a ball to be in. If a ball is there when it comes down and the pinch
@@ -261,7 +262,7 @@ The displays did not move: (176,54) and (96,412).
   door 100, a slot shot reaching the bus 1,000, processor 100 / 500 / 2,000 /
   8,000 / 20,000, speaker 300 / 600 / 900 by SOUND card, disk 3,000, bug 2,500
   (DEBUG: 10,000, then 2,000 more each), inlane and slide 100, outlane 500,
-  640K OK 64,000, VIDEO multiplies nothing. The score stops at 9,999,999.
+  640K OK 64,000, VIDEO multiplies nothing. The score stops at 9,999,999, a bonus with it.
 - **The switch is relit by a new ball** as well as by the bug, as Event Horizon's.
 - **Events added** to DESIGN 6: `ONBUS`'s and `NEEDPARTS`'s arguments as above, `ROOF` (onto the memory's roof), `RECALC` (its
   30,000), and `PANEL`, the inherited code's own, which the rules turn into

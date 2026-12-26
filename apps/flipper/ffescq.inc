@@ -65,7 +65,8 @@ ffzq_new:
  %error "ffzq_new clears words"
 %endif
 
-; ffzq_target - FFTH_ATARGET: a game was asked for. AX = the line it begins at. Keeps BX
+; ffzq_target - FFTH_ATARGET: a game was asked for. AX = the line it begins at.
+; Keeps BX, SI
 ffzq_target:
     FSW_TARGET ffzq_new, ffzq_on, FFZQ_WAIT
 

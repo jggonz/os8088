@@ -267,7 +267,7 @@
         case "NUDGE": this.shake = 3; this.shakeWay = S.keys & 8 ? -1 : S.keys & 16 ? 1 : 0; break;
         case "TILTWARN": this.say("warn", 1.5, 4); this.shake = 5; break;
         case "TILT": this.overlay("parity"); this.sound("sting", "sparity"); this.tiltBall = true; this.msg = null; this.queue = []; break;
-        case "DRAIN": this.sound("sting", "sdrain"); this.lastKb = was.kb; this.lostBall = was.ball; this.bonusT = 0; this.bonusN = 0; break;
+        case "DRAIN": this.sound("sting", "sdrain"); this.lastKb = was.kb * 16; this.lostBall = was.ball; this.bonusT = 0; this.bonusN = 0; break;
         case "SAVED": this.savedBall = true; this.touch("save"); this.say("saved", 2.5, 4); break;
         case "BALLEND":
           st.score = S.score - st.score; st.bonus = S.last_bonus; st.kb = this.lastKb; st.quiet /= this.rate; st.time = st.t / this.rate; this.last = st; this.msg = null; this.queue = [];

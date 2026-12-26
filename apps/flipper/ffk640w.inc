@@ -285,7 +285,9 @@ ffkw_event:
     mov byte [ffkw_tilt], 1
     jmp .none
 .drain:
-    mov ax, [ffkw_kb0]
+    mov ax, [ffkw_kb0]          ; (the model counts chips, of 16K each)
+    mov cl, 4
+    shl ax, cl
     mov [ffkw_lastkb], ax
     mov al, [ffkw_ball0]
     mov [ffkw_lball], al
@@ -472,9 +474,7 @@ ffkw_pageq:
     mov byte [ffkw_up], 0
 .up:
     mov [ffkw_pg], al
-    mov ah, 6
-    stc
-    ret
+    jmp ffg_asked
 .over:                          ; the game's end: 6 s its score, 4 the new best if
     mov bx, [ffkw_ovt]          ; it is one, 4 the best
     add bx, cx
@@ -930,7 +930,7 @@ ffkw_blt:   dw 0
 ffkw_tb:    dw 0                ; [ffs_turbo], an image ago
 ffkw_turn:  dw 0                ; the turns' clock, 12 s round
 ffkw_ovt:   dw 0                ; the game's end's
-ffkw_score0: dw 0, 0            ; the score, the ball's KB and the ball as the last step
+ffkw_score0: dw 0, 0            ; the score, the ball's chips and the ball as the last step
 ffkw_kb0:   dw 0                ; with events left them
 ffkw_ball0: db 0
 ffkw_clip0: db 0

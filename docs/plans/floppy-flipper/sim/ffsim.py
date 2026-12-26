@@ -763,6 +763,8 @@ class Sim:
                 return
             if self.hole_serve:
                 self.hole_serve = 0
+                self.tilted = 0                          # (the ball served after a lock is a new one)
+                self.tilt_m = 0
                 self.serve()
                 return
             self.ejects += 1

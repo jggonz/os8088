@@ -485,7 +485,7 @@
         if (this.fin === 4) { this.timer = K.FIN_TOT; this.emit(EV.FINALE, 0); }
         return;
       }
-      if (this.hole_serve) { this.hole_serve = 0; this.serve(); return; }
+      if (this.hole_serve) { this.hole_serve = this.tilted = this.tilt_m = 0; this.serve(); return; }
       this.ejects += 1;
       this.vx = (this.ejects & 1) ? K.EJECT_VX : -K.EJECT_VX;
       this.vy = K.EJECT_VY;

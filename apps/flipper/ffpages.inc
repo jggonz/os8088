@@ -24,6 +24,22 @@ FFG_CNEW    equ 1700            ; PIT counts: a page's ops fetched, its canvas d
 FFG_CSEND   equ 1600            ; four rows sent
 FFG_CLOOK   equ 400             ; the look at what stands
 
+; ffg_asked - the end of a table's FFTH_PAGEQ: AL = the page -> AH = 6, CF = 1: the whole
+; display is its own. When the last text up was the engine's (a pause, a refusal, the
+; letters, the three best: [ffe_dsig]) the module's layer was begun again for it, so the
+; canvas that stands goes there once more, whole. Keeps AL
+ffg_asked:
+    mov ah, 6
+    cmp [ffe_dsig + 1], ah
+    je .r
+    cmp byte [ffg_st], FFG_DRAW ; (one that is being drawn goes when it is done)
+    je .r
+    mov byte [ffg_st], FFG_SEND
+    mov byte [ffg_y], 0
+.r:
+    stc
+    ret
+
 ; -----------------------------------------------------------------------------
 ; ffg_run - an image: AL = the page wanted, [ffe_dleft] what the image has (given up
 ; as it is spent) -> AL = 0: all of it is as it should be. Clobbers all but DS, SP
@@ -185,7 +201,10 @@ ffg_cost:
     cmp bl, 2                   ; (large letters: 3,924 at worst, on a Hercules)
     jne .n3
     cmp byte [ffg_st], FFG_LIVE
-    je .n3
+    jne .n4
+    test byte [si + 1], 40h     ; (one that blinks is drawn whole there too)
+    jz .n3
+.n4:
     mov bx, 4200
     ret
 .n3:
@@ -194,6 +213,12 @@ ffg_cost:
     mov cl, 5
     cmp byte [ffg_st], FFG_LIVE ; (a figure on a page that stands: what differs)
     jne .s
+%ifndef FFG_BIGPIC
+    mov al, [si + 1]            ; (but large letters that blink: all of them)
+    and al, 4Fh
+    cmp al, 42h
+    je .s
+%endif
     dec cx
 .s:
     shl bx, cl
@@ -473,6 +498,10 @@ ffg_draw:
 .nc:
     cmp byte [ffg_n], 0         ; (a word that is not said now)
     je .tr
+    test byte [si + 1], 40h     ; (the blink is another shade, not another letter:
+    jz .nb                      ; every one is drawn)
+    mov byte [ffg_df], 0
+.nb:
     mov al, [si + 4]
     call .shade
     push cx

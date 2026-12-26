@@ -801,7 +801,7 @@ def story(card, secs=None):
     t += 12
     stage.append([at(t), dict(calm, to="DRAIN", save_t=500)])                          # a ball saved
     t += 7
-    stage.append([at(t), dict(calm, to="DRAIN", ball=1, extra=0, kb=144, cards=[1, 1, 2, 1, 1])])        # one lost
+    stage.append([at(t), dict(calm, to="DRAIN", ball=1, extra=0, kb=9, cards=[1, 1, 2, 1, 1])])        # one lost
     t += 4
     stage.append([at(t), dict(calm, to="CAP", tilt_m=0)])                              # shaken until it tilts
     hold += [[at(t) + 4 * k, at(t) + 4 * k + 1, 8] for k in range(1, 20)]
@@ -815,7 +815,7 @@ def story(card, secs=None):
     stage.append([at(t + 5), dict(turns=3)])
     stage.append([at(t + 5.3), dict(x=22 * 256 - per * ffk640.sim(card).K["BUS_V"], bus_d=1, turns=0)])
     t += 14
-    stage.append([at(t), dict(calm, to="DRAIN", ball=3, score=702900, extra=0, kb=208)])   # the game's end, a new best
+    stage.append([at(t), dict(calm, to="DRAIN", ball=3, score=702900, extra=0, kb=13)])   # the game's end, a new best
     t += 19
     q = dict(card=card, rate=rate, per=per, images=at(min(secs or t, t)), seed=8, hold=hold, stage=stage)
     out = subprocess.run(["node", str(ROOT / "tests/flipper/ffkpage.js")], input=json.dumps(q), check=True,

@@ -5156,6 +5156,8 @@ them), the forces and the move cheaper.
 under it. The step's events are the list, and what the rules raise joins its
 end and is read in its turn. The points of a step add up in 32 bits and are
 multiplied once. An event's code picks its lines by a table (`ffk_rt`).
+`ffk_score` adds to the score and stops it at 9,999,999: the step's points, and the ball's
+bonus. A chip knocked out in a tilt earns nothing, but the last one still sets `drop_t`.
 Turbo is there too: it scores, heats, and runs the model five steps a frame for four
 (section 75).
 
@@ -5483,7 +5485,7 @@ program names them all, in order, and the build stops when one is missing.
 | in a step | `STEP`, `CELL`, `DROPQ`, `DROPDN` |
 | in an image | `PROPS`, `RIDE`, `WHERE`, `FLIPDN`, `EVENT`, `SFX`, `HELD`, `MUSWANT` |
 | by the displays, when `WORDS` is not 0 | `WORDS`, `FIGS`, `FIG`, `PAGEQ`, `PAGE`, `CLIPQ`, `SECS`, `CLIPPL`; the words `CLIPS`, `STAT`; `ASK`, for a table that says its clips and its messages itself (section 86) |
-| by attract, when the file has a show | `ABEGIN`, `ALAMP`, `ATARGET` |
+| by attract, when the file has a show | `ABEGIN`, `ALAMP`, `ATARGET` (it keeps BX and SI: the camera's speeds are at SI) |
 
 `FFQ` (the constants) and `FFO` (the props) begin with what the engine reads, at
 places every table has (`FFQ_SHARED`, `FFO_SHARED`); a table's own go on from
@@ -5693,7 +5695,9 @@ shows a figure or blinks is looked at, and drawn again when what it shows is
 another: a score by the figures that differ, a bar by the difference, and only the
 bytes that were drawn go. Three verbs of `FFV_DTEXT` do that (5, 8, and 7, which
 says where the letters are); 6 puts the engine's own layer back for a pause and for
-why help is refused.
+why help is refused. A table's `PAGEQ` ends in `ffg_asked`: when the last text up was the
+engine's, the canvas goes to the module again, whole. Large letters that blink are drawn
+again every one, for the blink is another shade and not another letter, and are charged so.
 
 **When.** With no ball moving, in the engine's display part, as a line of words. With
 one on the move it is `ffe_dlate`'s, in what the frame turned out to have left before
@@ -5716,7 +5720,8 @@ for the clip a step wants.
 Ported from the page the owner has played (`k640/page/kpage.js`: `say`, `tickPages`,
 `pageNow`, `objective`, `values`): one message up and three that wait, by rank; the
 objective and the status page by turns, four seconds and two; Turbo's page by turns
-with both; the bus's page with the ball on it; the bonus counting; at the game's end
+with both; the bus's page with the ball on it; the bonus counting (the ball's memory in
+KB: the model counts chips, of 16 each); at the game's end
 the score, the new best if it is one, the best. The clock is the model's steps, so a
 pause stops it. Turbo does not hurry it: four of its five steps are counted. No best
 score comes with the table (95.3).
@@ -6618,6 +6623,9 @@ ball move" is right already. `FFST_DRAINED` no longer means that a serve follows
   under it. `FREE_VY`, `FREE_VX`, and `HOLE_COOL` as after an eject.
 - One ball is live at a time, as ever.
 
+- **The ball served after a lock has no tilt on it**: `ffp_held` clears `tilted` and `tilt_m`
+  as the drain does, when `hole_serve` lets the next ball go.
+
 ### 94.2 What is seen
 
 *Dark* is the third lock's hold and the beat after it: `ffs_fin` 1 and no ball in play.
@@ -6947,13 +6955,13 @@ that gives an answer of a condition. A wall that moves moves them.
 
 After every step every word of the model but `hitdrop` is compared (66 values and 84),
 clocks that are owed taken as what they stand for, and the step's events in order. Rows
-`flipper-staged-*`, `flipper-k640-staged-*`: 288 states and 13,500 to 15,800 steps, 294
-and 15,000 to 17,800. **All the same, on every card and both tables: no fault was found
+`flipper-staged-*`, `flipper-k640-staged-*`: 304 to 306 states and 31,200 to 52,300 steps, 298
+and 15,200 to 17,600. **All the same, on every card and both tables: no fault was found
 in either table's rules or physics.**
 
 `ffstage.py --breaks` takes a rule of each stage in the running guest, changes one
-instruction of it - a constant by one, a jump the other way - and plays the stage: 26
-rules of Event Horizon's and 21 of 640K's, every one seen, and the stages pass again when
+instruction of it - a constant by one, a jump the other way - and plays the stage: 27
+rules of Event Horizon's and 22 of 640K's, every one seen, and the stages pass again when
 it is put back.
 
 `ffe2.py`'s trace compares each step's events too, as 640K's always has.
@@ -7982,7 +7990,11 @@ cell - is `ffstep.inc`, macros both tables' code takes.
   on forty rows. The two never share a row, and the tool refuses a table where they do.
 - **A held ball, a riding one and one going back in time** ask the engine for nothing: no cell,
   no region. A riding ball is one place and one speed on a segment.
-- **The ring** is 164 places, two words each, one every fourth step.
+- **The ring** is 164 places, two words each, one every fourth step. Time goes on from a
+  loose place only when nothing solid stands there now: a mouse or the shut latch is one
+  place more to go back.
+- **The last mouse caught in a tilt** is heard by no rule, so the drain sets `mice_t` to 1:
+  they are out with the next ball.
 - **`FRIC_N` is 1 here.** The grip (91.1) was an addition for 2 and 3 and a multiply for any other;
   for 1 the same lines are a subtraction, 2x - x: `ffp_setup` writes the one opcode, at each
   launch.
@@ -8081,7 +8093,8 @@ a table that says nothing is as it was. `ffz_view`:
 
 `ROUND7.md` has the Hercules at 271 as it is, the box in view: that is for a view of 348 lines. The engine's is 312, and
 the display whole put it at 456, the box above it; so it has a line of its own like the others.
-A stop that lies over the box counts the box's hold too: without it the view left for the ball at the end of
+The time a carried ball has is its legs', read in the table's own chunk (`FFL_KONST`): the engine's
+copy of the constants ends before them. A stop that lies over the box counts the box's hold too: without it the view left for the ball at the end of
 MIDNIGHT's clip, and came back.
 
 The CGA's and the Hercules's last line is where the lower display is whole at the view's top (434, 672): at the

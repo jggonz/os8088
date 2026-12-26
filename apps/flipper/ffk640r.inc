@@ -173,6 +173,23 @@ ffk_turbo_off:
     FP_EMIT FFEV_TURBOOFF
     ret
 
+; ffk_score - DX:AX points more, and the score stops at 9,999,999. Clobbers AX, DX
+ffk_score:
+    add ax, [ffs_score]
+    adc dx, [ffs_score + 2]
+    cmp dx, 9999999 >> 16
+    jb .sc
+    ja .top
+    cmp ax, 9999999 & 0FFFFh
+    jbe .sc
+.top:
+    mov ax, 9999999 & 0FFFFh
+    mov dx, 9999999 >> 16
+.sc:
+    mov [ffs_score], ax
+    mov [ffs_score + 2], dx
+    ret
+
 ; =============================================================================
 ; ffp_rules - krules(S, keys)
 ; =============================================================================
@@ -345,19 +362,7 @@ ffp_rules:
     shr dx, 1
     rcr ax, 1
 .whole:
-    add ax, [ffs_score]
-    adc dx, [ffs_score + 2]
-    cmp dx, 9999999 >> 16
-    jb .sc
-    ja .top
-    cmp ax, 9999999 & 0FFFFh
-    jbe .sc
-.top:
-    mov ax, 9999999 & 0FFFFh
-    mov dx, 9999999 >> 16
-.sc:
-    mov [ffs_score], ax
-    mov [ffs_score + 2], dx
+    jmp ffk_score
 .r:
     ret
 
@@ -372,7 +377,7 @@ ffp_rules:
     mov byte [ffk_touch], 1
     inc word [ffs_found]
     cmp word [ffs_tilted], 0
-    jne .next
+    jne .cht
     inc word [ffs_kb]
     inc word [ffs_chipn]
     cmp word [ffs_chipn], 8
@@ -401,6 +406,14 @@ ffp_rules:
     FP_EMIT FFEV_MEMFULL
 .end1:
     jmp .end
+.cht:                           ; in a tilt it earns nothing; but the last to stand, and
+    mov ax, [ffp_sb1]           ; the bank fills again: no other chip is left to ask it
+    or ax, [ffs_drop_t]
+    jnz .ch4
+    mov ax, [ffq + FFQ_DROP_RESET]
+    mov [ffs_drop_t], ax
+.ch4:
+    jmp .next
 .cap:
     FFK_ADD 100
     jmp .touch
@@ -652,8 +665,7 @@ ffp_rules:
 .bn2:
     mov [ffs_last_bonus], ax
     mov [ffs_last_bonus + 2], dx
-    add [ffs_score], ax
-    adc [ffs_score + 2], dx
+    call ffk_score
     mov ax, [ffq + FFQ_BONUS_T]
     mov [ffs_timer], ax
     mov dx, ax

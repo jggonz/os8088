@@ -699,6 +699,14 @@ def story(rate):
         if S.state == ST_DRAINED:
             assert S.clip == esim.CL_TILT
     assert ("LOST", 1) in seen and S.back == 1 and not S.tilted         # no turn back for a tilted ball
+    S = mk()                                                            # the last mouse, caught in a tilt: they are back with the next ball
+    S.drops, S.mice_t, S.tilted = 0, 0, 1
+    place(S, 160, 620 * 1.2, 0, 100)
+    for _ in range(2 * rate):
+        S.step(0)
+    assert S.drops == 0 and S.mice_t == 1 and not S.tilted
+    place(S, 160, 360, 0, 0)
+    assert ("MICE", 0) in idle(S, .3) and S.drops == 7
     S = mk()                                                            # nothing pays while a song plays but double
     S.song, S.song_t = 1, 50
     s0 = S.score

@@ -614,6 +614,10 @@ def stages_eh(D):
     D.put(lock_lit=1, saved=1)
     D.aim("HOLE", at=hole)
     D.run(60, [L, L, 0, 0, Rt, 0])                     # (a lane change in a hold)
+    D.put(lock_lit=1, tilted=1, tilt_m=K["TILT_MAX"])  # (locked in a tilt: the next ball has none on it)
+    D.aim("HOLE", at=hole)
+    D.until("SERVE", HOLD + 60, then=1)
+    assert not D.S.tilted and not D.S.tilt_m, "the ball served after a lock is tilted"
 
     D.stage("the tilt: a nudge short of it", "TILT", "a flipper key in a tilt", "an award in a tilt pays nothing",
             "a tilted ball ends: no bonus", "a tilted ball is not saved")
@@ -1113,7 +1117,12 @@ def stages_k640(D):
         D.run(K["BONUS_T"] - K["HOLD_PARITY"] + 60, [0, L, 0, 0])
     put(chipn=7, drops=1, **tl)
     D.aim("CHIP", 0, at=chip(0))
-    D.until("CHIP", 40, then=10)
+    D.until("CHIP", 40, then=K["DROP_RESET"] + 60)     # (the last to stand: the bank fills again all the same)
+    assert D.S.drops, "no chip came back after a tilt took the last"
+    for f in (dict(drops=0b11), dict(drops=1, drop_t=60)):              # (...and not for another, nor twice)
+        put(**dict(tl, **f))
+        D.aim("CHIP", 0, at=chip(0))
+        D.until("CHIP", 40, then=10)
     below(1, **tl)
     put(kickback=1, **tl)
     D.S.x, D.S.y, D.S.vy = D.spots("SWITCH")[0][0], D.spots("SWITCH")[0][1] - 10 * 256, 200
@@ -1181,6 +1190,7 @@ def stages_k640(D):
         D.aim("PCHIT", at=pc, ds=(16, 20, 26), speeds=(4.0,))
         D.until("PC", 600, then=10)
     lost(score=9999000, kb=24, cards=cards(MEMORY=3))
+    assert D.S.score == 9999999, "a bonus goes past the score's end"
 
     D.stage("two holds asked for at once: the longer stands", "MEMFULL", "HALT")
     top, G = T["pc"]["top"], K["G"]

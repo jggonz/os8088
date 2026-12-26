@@ -237,7 +237,7 @@ ffz_grab:
     call ffz_job
     pop ax
     cmp [ffs_did + 2 * 2], ax
-    je .r
+    jle .r                      ; (less: the twelfth stroke, and a new night)
     cmp word [ffs_mid], 0       ; (the night's fifth is midnight's to say)
     jne .r
     mov ax, [ffq + FFQ_HOLD_WAKE] ; IT COUNTED: held longer, for the display to say so
@@ -529,6 +529,11 @@ ffz_e_drain:
     mov cx, [ffq + FFQ_HOLD_TILT]
     mov [ffs_timer], cx
     mov word [ffs_clip], FFZC_TILT
+    cmp [ffs_drops], ax         ; (the last mouse went in the tilt, and no rule heard
+    jne .nt                     ; it: they come back with the next ball)
+    cmp [ffs_mice_t], ax
+    jne .nt
+    mov word [ffs_mice_t], 1
 .nt:
     mov [ffs_tilted], ax
     mov [ffs_tilt_m], ax

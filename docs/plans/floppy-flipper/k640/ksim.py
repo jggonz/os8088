@@ -815,6 +815,8 @@ def krules(S, keys):
             touch = 1
             S.found += 1
             if S.tilted:
+                if S.drops == 0 and S.drop_t == 0:       # (the last to stand: no other chip is left to fill the bank)
+                    S.drop_t = K["DROP_RESET"]
                 continue
             S.kb += 1
             S.chipn += 1
@@ -948,7 +950,7 @@ def krules(S, keys):
                 S.last_bonus = n
                 while S.cards[MEMORY] and n and S.last_bonus < n * (S.cards[MEMORY] + 1):
                     S.last_bonus += n                    # x2, x3, x4: adds
-                S.score += S.last_bonus
+                S.score = min(S.score + S.last_bonus, 9999999)
                 S.timer = K["BONUS_T"]
                 S.bonus_hold = K["BONUS_T"] - K["BONUS_MIN"]
                 if S.tilted:

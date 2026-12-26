@@ -919,6 +919,7 @@
           if (S.tilted) {
             S.timer = K.HOLD_TILT;
             S.clip = CL_TILT;
+            if (S.drops === 0 && S.mice_t === 0) S.mice_t = 1;
           }
           S.tilted = 0;
           S.tilt_m = 0;

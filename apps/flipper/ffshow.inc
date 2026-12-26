@@ -72,13 +72,15 @@
     xor al, al
 %endmacro
 ; FSW_TARGET new, on, wait - a game was asked for: `new`, once, so many images before it. AX
-; = the line it begins at. Keeps BX
+; = the line it begins at. Keeps BX, SI
 %macro FSW_TARGET 3
     cmp byte [%2], 0
     je .at
     mov byte [%2], 0
     push bx
+    push si                     ; (the camera's speeds: ffa_target)
     call %1
+    pop si
     pop bx
     mov byte [ffa_wait], %3
 .at:

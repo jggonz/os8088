@@ -697,7 +697,10 @@
         add += S.mode === MEMTEST ? 2000 : 500;
         touch = 1;
         S.found += 1;
-        if (S.tilted) continue;
+        if (S.tilted) {
+          if (S.drops === 0 && S.drop_t === 0) S.drop_t = K.DROP_RESET;
+          continue;
+        }
         S.kb += 1;
         S.chipn += 1;
         if (S.chipn === 8) {
@@ -836,7 +839,7 @@
           n = S.tilted ? 0 : S.kb * 1600;
           S.last_bonus = n;
           while (S.cards[MEMORY] && n && S.last_bonus < n * (S.cards[MEMORY] + 1)) S.last_bonus += n;
-          S.score += S.last_bonus;
+          S.score = Math.min(S.score + S.last_bonus, 9999999);
           S.timer = K.BONUS_T;
           S.bonus_hold = K.BONUS_T - K.BONUS_MIN;
           if (S.tilted) {

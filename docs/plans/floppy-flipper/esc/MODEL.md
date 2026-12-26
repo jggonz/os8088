@@ -177,6 +177,7 @@ Touched at all, one falls (`soft_touch`). A blow on the board (region 16, either
 All three down: `gate` = 0 for the night's time, and the mice back in 20 s, or once the ball is 2 cells clear of them.
 **At midnight they are out**: MIDNIGHT with a mouse down sets `mice_t` to 1, and so does the third mouse caught while `mid` is set. So they
 are up a tenth after the freeze, and straight back each time, once the ball is clear. No new word.
+The last mouse caught in a tilt is no rule's; the drain then sets `mice_t` to 1, and they are out with the next ball.
 
 **Kickers**: cup `BUMP_V` 512 / 597 / 717; her head `SLING_V` 256 / 299 / 358 from `SLING_MIN` 37 / 43 / 52 up; the cuckoo, a disc
 of 9 + 8, `BIRD_V` 400 / 467 / 560 and `BIRD_E` 166, while `bird_t` runs. `KICK_MIN` = `REST_V`: whatever bounces, counts.

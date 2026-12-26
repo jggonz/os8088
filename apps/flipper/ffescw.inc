@@ -483,9 +483,7 @@ ffzw_pageq:
     je .m2
     mov byte [ffzw_up], 0
 .m2:
-    mov ah, 6
-    stc
-    ret
+    jmp ffg_asked
 
 ffzw_draw:                      ; FFTH_PAGE
     ; A TURN WHETHER THERE IS TIME OR NOT is of 8,200 counts: 33k clocks when the image

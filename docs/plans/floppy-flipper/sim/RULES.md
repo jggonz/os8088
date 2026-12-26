@@ -202,7 +202,8 @@ far enough to show one - for a wormhole, the one by the exit.
   3, ramps 5; times 100; times the multiplier) and held on the display for
   2.5 seconds, or until a flipper or the plunger is pressed.
 - **Nudge** moves the ball a little; three in quick succession is a **tilt**:
-  the flippers die and the ball's bonus is lost.
+  the flippers die and the ball's bonus is lost. The next ball has no tilt on it,
+  after a drain or after a lock.
 
 ## Things in the physics that are rules of this table
 

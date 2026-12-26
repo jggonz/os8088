@@ -47,7 +47,7 @@ ffka_new:
     ret
 
 ; ffka_target - FFTH_ATARGET: a game was asked for. AX = the line it begins at.
-; Keeps BX
+; Keeps BX, SI
 ffka_target:
     FSW_TARGET ffka_new, ffka_on, FFKA_WAIT
 

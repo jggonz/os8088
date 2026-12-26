@@ -150,7 +150,10 @@ ffp_held:
 .nofin:
     cmp word [ffs_hole_serve], 0
     je .eject
-    mov word [ffs_hole_serve], 0
+    xor ax, ax
+    mov [ffs_hole_serve], ax
+    mov [ffs_tilted], ax        ; (the ball served after a lock is a new one: no
+    mov [ffs_tilt_m], ax        ; tilt on it)
     jmp ffp_serve
 .eject:
     inc word [ffs_ejects]

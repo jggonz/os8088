@@ -260,12 +260,13 @@ ffz_view:
 .legs:                          ; (this leg's and the later ones')
     push si
     mov cx, FFQ_UNDER_LEGS - FFQ_LAUNCH_LEGS
-    mov si, ffq + FFQ_LAUNCH_LEGS
+    mov si, FFQ_LAUNCH_LEGS
     cmp word [ffs_path], 0
     je .l0
     mov cx, 5 * FFZ_LEGSZ
-    mov si, ffq + FFQ_UNDER_LEGS
+    mov si, FFQ_UNDER_LEGS
 .l0:
+    add si, [ffe_l + FFL_KONST] ; (behind what the engine copies: ffesca.inc)
     add cx, si                  ; CX = the last one's end
     mov ax, FFZ_LEGSZ
     mul byte [ffs_leg]

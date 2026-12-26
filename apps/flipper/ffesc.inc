@@ -594,7 +594,21 @@ ffp_back_step:
     mov si, ffz_at
     call ffz_put
     cmp word [ffs_rl], 0
+    jne .aim
+    mov bx, [ffs_rh]
+    shl bx, 1
+    shl bx, 1
+    cmp word [ffs_ring + bx + 2], FFZ_ONRAIL
+    jae .on
+    cmp word [ffs_rn], 0
     je .on
+    mov si, ffs_x
+    call ffp_at
+    xor al, al
+    call ffp_cell
+    jz .on
+    mov word [ffs_rl], 1        ; a mouse or the latch stands there now: one place more
+.aim:
     jmp ffp_back_aim
 .on:
     ; time goes on: from here, with half the speed it had between this place and the
