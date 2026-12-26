@@ -1,0 +1,24 @@
+; 640K - a STING: 640K OK. Two bars, 2.9 s: the count runs up two octaves and
+; says OK, two beeps and a chord.
+song s640 "640K OK"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b
+lead L1 = o4 q1 l16 c d e f g a b >c d e f g a b >c d |
+lead L2 = o6 q3 e8 r8 e8 r8 @p5M q1 g4. r8 |
+bass B1 = o2 q1 v12 l8 g g g g g g g g |
+bass B2 = o2 q3 v12 c8 r8 c8 r8 q1 c4. r8 |
+chord C1 = o3 q2 v11 [b>dg]1 |
+chord C2 = o3 q3 v12 r4 [g>c]8 r8 q1 [g>ce]4. r8 |
+drum D1 = l16 q1 v9 S S S S v10 S S S S v11 S S S S v13 S S S S |
+drum D2 = v14 k8 r8 k8 r4 q3 v13 s4 r8 |
+order L1 B1 C1 D1
+order L2 B2 C2 D2
+loop 0

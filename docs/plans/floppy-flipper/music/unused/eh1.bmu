@@ -1,0 +1,134 @@
+; FLOPPY FLIPPER - Event Horizon, candidate 1: "Event Horizon"
+; A driving synth-pop theme: a syncopated hook over pumping octaves.
+;
+; D MINOR (aeolian: D E F G A B- C, no C+) at 136.5 BPM, straight: a 16th is
+; one row of SIX sub-ticks (110 ms), a bar of 4/4 96 sub-ticks (1.76 s), a
+; pattern ONE bar, so the bass, the chords and the drums are a phrase a chord.
+;
+; THE HOOK is one rhythm, 2 2 3 3 2 2 and a rest: up a triad, a step back
+; down - d f A . g f d - and each bar answers it over the next chord
+; (Dm Dm B- C), the second time climbing to the high D.
+;
+; Intro (2 bars, once): the bass alone, then the run-up.
+; A  (8 bars)  the hook, over held chords and a four-on-the-floor.
+; B  (8 bars)  the lift to F: long notes that soar (F C Dm B-), half-time drums.
+; A' (8 bars)  the hook again, the chords now pushing 3 + 3 + 2.
+; C  (8 bars)  the breakdown: two-note pings over a bass riff, then four bars
+;              of climbing 16ths and a snare roll back into the hook.
+; The loop is A B A' C: 32 bars, 3,072 sub-ticks, 56.2 s.
+;
+; THE SPEAKER (one voice): the hook whole, its last 8th a rest the bass
+; answers in; a kick's blip on beat 1 and a snare's on 2 and 4, each landing
+; where a note of the hook starts, so nothing is cut in half. B's long notes
+; ARPEGGIATE there (saw3M and its family: the chord under the tune, falling
+; from the written note) and `spkring` keeps the drums off them. C's first
+; half is the bass riff's (the bank's basses sound an octave up there, in
+; tune); its pings are the lead's.
+; THE ADLIB: one patch a channel for the whole song (saw, sbass, poly), so
+; nothing is ever re-patched after the first bar.
+
+song eh1 "Event Horizon"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+spkring
+scale d e f g a b- c
+voice lead saw
+voice bass sbass
+voice chord poly
+
+; --- the band: a bar a chord ------------------------------------------------------
+bass BDm  = o2 l8 d >d <d >d <d >d <d >d |
+bass BBb  = o1 l8 b- >b- <b- >b- <b- >b- <b- >b- |
+bass BC   = o2 l8 c >c <c >c <c >c <c >c |
+bass BF   = o2 l8 f >c f c <f >c f c |
+bass BC5  = o2 l8 c g >c <g c g >c <g |
+bass BDm5 = o2 l8 d a >d <a d a >d <a |
+bass BBb5 = o1 l8 b- >f b- f <b- >f b- f |
+bass BCup = o2 l8 c g >c <g >c e g a |
+chord CDm  = o4 v10 [d f a]1 |
+chord CBb  = o4 v10 [d f b-]1 |
+chord CC   = o4 v10 [e g >c]1 |
+chord PDm  = o4 v10 [d f a]4. [d f a]4. [d f a]4 |
+chord PBb  = o4 v10 [d f b-]4. [d f b-]4. [d f b-]4 |
+chord PC   = o4 v10 [e g >c]4. [e g >c]4. [e g >c]4 |
+chord SF   = o4 v10 r4. [f a >c]8 r4. [f a >c]8 |
+chord SC   = o4 v10 r4. [e g >c]8 r4. [e g >c]8 |
+chord SDm  = o4 v10 r4. [f a >d]8 r4. [f a >d]8 |
+chord SBb  = o4 v10 r4. [f b- >d]8 r4. [f b- >d]8 |
+; kick v14; hat v9, 3 sub-ticks; snare v13, 8 sub-ticks.  k and s blip on the
+; speaker, K and S do not.
+drum DA   = v14 k8 q9 v9 h8 q4 v13 s8 q9 v9 h8 q0 v14 K8 q9 v9 h8 q4 v13 s8 q9 v9 h8 |
+drum DA2  = v14 k8 q9 v9 h8 q4 v13 s8 q9 v9 h8 q0 v14 K8 K8 q4 v13 s8 q9 v9 h8 |
+drum DH   = v14 k8 q9 v9 h8 h8 h8 q4 v13 s8 q9 v9 h8 q0 v14 K8 q9 v9 h8 |
+drum DK   = v14 k8 q9 v9 h8 q0 v14 K8 q9 v9 h8 q0 v14 K8 q9 v9 h8 q0 v14 K8 q9 v9 h8 |
+drum DS8  = v14 k8 q4 v10 S8 S8 S8 v11 S8 S8 v12 S8 S8 |
+drum DRl  = l16 q2 v10 S S S S v11 S S S S v12 S S S S q0 v14 T8 t8 |
+
+; --- A: the hook --------------------------------------------------------------------
+lead LA1 = v14 o5 d8 f8 a8. g8. f8 d8 r8 |
+lead LA2 = v14 o5 e8 f8 g8. f8. e8 <a8 r8 |
+lead LA3 = v14 o5 d8 f8 b-8. a8. f8 d8 r8 |
+lead LA4 = v14 o5 e8 g8 >c8. <b-8. g8 e8 r8 |
+lead LA6 = v14 o5 e8 f8 g8. a8. >c8 d8 r8 |
+lead LA7 = v14 o6 d8. <b-8. f8 g8 a8 b-8 r8 |
+lead LA8 = v14 o6 c8. <g8. e8 l16 g f e d c8 e8 |
+
+; --- B: the lift --------------------------------------------------------------------
+lead LB1 = v14 o5 @saw3M a2 @saw g4 f4 |
+lead LB2 = v14 o5 @saw3M e2 @saw g4 >c4 |
+lead LB3 = v14 o6 @saw1m d2 @saw c4 <a4 |
+lead LB4 = v14 o5 @saw1M b-4. @saw a8 f4 r4 |
+lead LB7 = v14 o6 @saw3M d4. @saw c8 <b-4 >d4 |
+lead LB8 = v14 o6 @saw1M c2 @saw r2 |
+
+; --- C: the breakdown, and the climb -------------------------------------------------
+lead LC1 = v10 o5 a8 >d8 r2. |
+lead LC2 = v10 o5 a8 >e8 r2. |
+lead LC3 = v10 o5 b-8 >f8 r2. |
+lead LC4 = v10 o6 c8 g8 r2. |
+lead LC5 = v12 o4 l16 a >d f d <a >d f d <a >d f d <a >d f a |
+lead LC6 = v12 o4 l16 b- >d f d <b- >d f d <b- >d f d <b- >d f b- |
+lead LC7 = v13 o5 l16 c e g e c e g e c e g e c e g >c |
+lead LC8 = v13 o5 l16 c e g >c <e g >c <g e f g a b- >c d e |
+bass RDm  = o2 l16 d8 d >d <d8 d >d <f8 g8 a >c <a8 |
+bass RBb  = o1 l16 b-8 b- >b- <b-8 b- >b- d8 f8 g a f8 |
+bass RC   = o2 l16 c8 c >c <c8 c >c <e8 g8 a b- g8 |
+
+order -   RDm  CDm  DK            ; the intro (every patch is written under it)
+order LC8 BCup CC   DRl
+order LA1 BDm  CDm  DA            ; 2: A - the loop comes back here
+order LA2 BDm  CDm  DA
+order LA3 BBb  CBb  DA
+order LA4 BC   CC   DA2
+order LA1 BDm  CDm  DA
+order LA6 BDm  CDm  DA
+order LA7 BBb  CBb  DA
+order LA8 BC   CC   DA2
+order LB1 BF   SF   DH            ; B
+order LB2 BC5  SC   DH
+order LB3 BDm5 SDm  DH
+order LB4 BBb5 SBb  DH
+order LB1 BF   SF   DH
+order LB2 BC5  SC   DH
+order LB7 BBb5 SBb  DH
+order LB8 BCup SC   DRl
+order LA1 BDm  PDm  DA            ; A'
+order LA2 BDm  PDm  DA2
+order LA3 BBb  PBb  DA
+order LA4 BC   PC   DA2
+order LA1 BDm  PDm  DA
+order LA6 BDm  PDm  DA2
+order LA7 BBb  PBb  DA
+order LA8 BC   PC   DA2
+order LC1 RDm  -    DK            ; C
+order LC2 RDm  -    DK
+order LC3 RBb  -    DK
+order LC4 RC   -    DK
+order LC5 BDm  CDm  DK
+order LC6 BBb  CBb  DK
+order LC7 BC   CC   DS8
+order LC8 BCup CC   DRl
+loop 2

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escapement: choose the rail entry</title>
+<style>
+:root{color-scheme:dark;--bg:#14202a;--panel:#20323c;--ink:#fbeed6;--soft:#b4c6c6;--key:#345260;--edge:#081014;--on:#e9b44c;--onink:#1a1206}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Gill Sans","Gill Sans MT",Candara,Calibri,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:auto;padding:14px max(12px,2vw) 50px}
+h1,h2{font-family:Rockwell,"Rockwell Nova","Roboto Slab",Georgia,serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(25px,3.2vw,38px)}h2{font-size:24px;margin:0 0 6px}
+p{margin:0;max-width:62ch}#lead{color:var(--soft);margin:5px 0 12px}
+button{font:inherit;color:var(--ink);background:var(--key);border:0;border-bottom:3px solid var(--edge);border-radius:5px;min-height:44px;padding:4px 12px;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#opts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}#opts button{line-height:1.15}#opts button[hidden]{display:none}#more{background:none;box-shadow:inset 0 0 0 2px var(--key)}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:16px 26px;align-items:start}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#000;border-radius:6px;box-shadow:0 0 0 5px var(--panel);touch-action:manipulation;cursor:pointer}
+#view{aspect-ratio:4/3}#view.zoom{aspect-ratio:96/120;max-width:min(560px,66vh);margin:0 auto}
+.g{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.g>span{color:var(--soft);flex:0 0 100%;margin-bottom:-3px}
+dl{display:grid;grid-template-columns:auto auto;justify-content:start;gap:2px 14px;margin:10px 0 18px;color:var(--soft);font-size:16px}dd{margin:0;font-variant-numeric:tabular-nums;color:var(--ink)}
+#tag{display:inline-block;background:var(--on);color:var(--onink);border-radius:4px;padding:2px 8px;font-weight:700;font-size:15px;margin-bottom:6px}#tag:empty{display:none}
+#what{min-height:9.5em}
+@media(max-width:820px){#opts{grid-template-columns:repeat(2,1fr);position:sticky;top:0;background:var(--bg);padding:8px 0;margin:0 0 6px;z-index:2}#rig{grid-template-columns:minmax(0,1fr)}#what{min-height:0}}
+</style></head><body><main>
+<h1>Choose the rail entry</h1><p id="lead">Where the ramp's rail and the siding become one. Pick one below, or tap the picture to flip between it and the original.</p>
+<div id="opts" role="group" aria-label="Option"></div>
+<div id="rig"><canvas id="view" tabindex="0" role="button" aria-label="The table. Press to flip between this option and the original"></canvas>
+<div><div id="what"><span id="tag"></span><h2 id="name"></h2><p id="text"></p></div>
+<div class="g" id="ball" role="group" aria-label="Ball"><span>Ball</span></div>
+<div class="g" id="way" role="group" aria-label="Points"><span>Points</span></div>
+<div class="g" id="card" role="group" aria-label="Card"><span>Card</span></div>
+<div class="g" id="look" role="group" aria-label="Look"><span>Look</span></div>
+<div class="g"><button id="zoom" type="button" aria-pressed="false">Close up</button><button id="stop" type="button" aria-pressed="false">Pause</button><button id="step" type="button">One image</button></div>
+<dl id="cost"></dl></div></div>
+</main>
+<script>
+(async()=>{
+const D=/*DATA*/null,$=i=>document.getElementById(i),A=1.2,[C0,C1]=D.crop,[X0,Y0,X1,Y1]=D.patch,TOP=212;
+const raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inf=async s=>new Uint8Array(await new Response(new Blob([raw(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const bits=async s=>{const u=await inf(s),o=new Uint8Array(u.length*8);for(let i=0;i<o.length;i++)o[i]=u[i>>3]>>(7-(i&7))&1;return o};
+// a card's whole crop for each option and each way of the points: the original's, with the option's patch laid in
+const lay=(base,w,p,x,y,pw)=>{const o=base.slice();for(let i=0;i<p.length;i++)o[(y+(i/pw|0))*w+x+i%pw]=p[i];return o};
+const V={vga:{w:320,k:1},cga:{w:320,k:1},herc:{w:640,k:2}};
+V.vga.base=await inf(D.idx);V.vga.cov=await bits(D.over);V.cga.base=await inf(D.cga);V.cga.cov=await bits(D.cover);V.herc.base=await bits(D.herc);V.herc.cov=await bits(D.hover);
+for(const o of D.opts){const pw=X1-X0,y=Y0-C0,hy=D.hpatch[0]-D.hrow[0];
+ const v=lay(V.vga.base,320,await inf(o.idx),X0,y,pw);o.vga=[v,v];o.vcov=lay(V.vga.cov,320,(await bits(o.over)).slice(0,pw*(Y1-Y0)),X0,y,pw);
+ const c=[],h=[],hn=pw*2*(D.hpatch[1]-D.hpatch[0]);for(const k of[0,1]){c.push(lay(V.cga.base,320,await inf(o.cga[k]),X0,y,pw));h.push(lay(V.herc.base,640,(await bits(o.herc[k])).slice(0,hn),X0*2,hy,pw*2))}
+ o.cgap=c;o.hercp=h;o.ccov=lay(V.cga.cov,320,(await bits(o.cover)).slice(0,pw*(Y1-Y0)),X0,y,pw);o.hcov=lay(V.herc.cov,640,(await bits(o.hover)).slice(0,hn),X0*2,hy,pw*2)}
+for(const l of D.looks){l.pal=await inf(l.pal);for(const r of l.runs)r.f=await inf(r.f)}
+for(const k of['vga','cga','herc'])D.ball[k]=await inf(D.ball[k]);
+const BS={vga:[16,13],cga:[16,13],herc:[32,21]};
+// ---- the ball: where it goes, and how it turns
+const pts=(...q)=>q.flat().map(p=>[p[0],p[1]*A]),R=D.road,J=R.up.at(-1);
+const path=()=>{const on=S.way?R.right:R.left,i=on.findIndex(p=>p[1]<J[1]-.5&&Math.hypot(p[0]-J[0],(p[1]-J[1])*A)>1);
+ const up=pts([J],on.slice(i)).filter(p=>p[1]>C0*A+4);
+ if(S.ball==='ramp')return[pts([[191,424],[191,400]],R.up),up,2];
+ if(S.ball==='side')return[pts([[236,366],[222,341]],R.siding),up,2];
+ return[pts([[246,252],[228,264],[150,316],[139,330]]),[],0]};
+let S={opt:1,back:1,ball:'ramp',way:0,card:'vga',look:0,zoom:false},run=true,tick=0,s=0,P=[...D.ball.start],line,len,ride;
+const start=()=>{const[a,b,f]=path();line=a.concat(b);ride=f;len=[0];for(let i=1;i<line.length;i++)len.push(len[i-1]+Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]));s=0};
+const at=s=>{let i=1;while(i<len.length-1&&len[i]<s)i++;const f=Math.min(1,(s-len[i-1])/(len[i]-len[i-1]||1)),a=line[i-1],b=line[i];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,i]};
+const roll=(p,dx,dy)=>{const d=Math.hypot(dx,dy);if(!d)return p;const x=dx/d,y=dy/d,t=d/8,a=p[0]*x+p[1]*y,b=p[1]*x-p[0]*y,c=Math.cos(t),n=Math.sin(t),q=a*c+p[2]*n;const o=[q*x-b*y,q*y+b*x,p[2]*c-a*n],l=Math.hypot(...o);return o.map(v=>v/l)};
+const speed=()=>S.ball==='under'?3:Math.max(2.4,5.4-s*.012);
+function advance(){const a=at(s);s+=speed();if(s>len.at(-1)+40){s=0;return}const b=at(Math.min(s,len.at(-1)));P=roll(P,b[0]-a[0],b[1]-a[1])}
+// ---- the picture
+const cv=$('view'),g=cv.getContext('2d'),rgba=(p,i)=>(255<<24|p[i+2]<<16|p[i+1]<<8|p[i])>>>0;let im,px;
+function draw(){const c=S.card,v=V[c],k=v.k,o=D.opts[S.opt],hy=c==='herc'?D.hy:1,z=S.zoom?[146,238,96,100]:[0,TOP,320,200];
+ const W=z[2]*k,H=Math.round(z[3]*hy),x0=z[0]*k,y0=c==='herc'?Math.floor(z[1]*hy)-D.hrow[0]:z[1]-C0;
+ if(cv.width!==W||cv.height!==H||!im){cv.width=W;cv.height=H;im=g.createImageData(W,H);px=new Uint32Array(im.data.buffer)}
+ const src=(c==='vga'?o.vga:c==='cga'?o.cgap:o.hercp)[S.way],cov=c==='vga'?o.vcov:c==='cga'?o.ccov:o.hcov,lut=new Uint32Array(256);let bp;
+ if(c==='vga'){const l=D.looks[S.look];for(let i=0;i<256;i++)lut[i]=rgba(l.pal,i*3);const ms=tick*1000/35;for(const r of l.runs){const f=r.way?S.way:((Math.floor(ms/r.ms)%r.k)+r.k)%r.k;for(let i=0;i<r.n;i++)lut[r.at+i]=rgba(r.f,(f*r.n+i)*3)}}
+ else if(c==='cga')D.cgapal[S.look].forEach((q,i)=>lut[i]=rgba(q,0));else{lut[0]=0xff000000;lut[1]=0xffffffff}
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)px[y*W+x]=lut[src[(y0+y)*v.w+x0+x]];
+ if(s<=len.at(-1)){const[bx,by,i]=at(s),[w,h]=BS[c],up=ride&&i>=ride,X=Math.round(bx*k)-(w>>1),Y=Math.round(by/A*hy)-(h>>1)-(c==='herc'?D.hrow[0]:C0);
+  let m=-9,n=0;D.ball.poles.forEach((q,j)=>{const d=q[0]*P[0]+q[1]*P[1]+q[2]*P[2];if(d>m){m=d;n=j}});const f=D.ball[c];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=f[n*w*h+y*w+x],X2=X+x,Y2=Y+y,a=X2-x0,b=Y2-y0;if(q===255||a<0||b<0||a>=W||b>=H||(!up&&cov[Y2*v.w+X2]))continue;px[b*W+a]=c==='vga'?rgba(D.ballpal,q*3):lut[q]}}
+ g.putImageData(im,0,0)}
+D.ballpal=D.looks[0].pal.slice(64*3,80*3);
+// ---- the keys
+const press=(box,i)=>box.querySelectorAll('button:not(#more)').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+const signed=n=>n?(n>0?'+':'−')+Math.abs(n).toLocaleString('en'):'the same';
+function show(){const o=D.opts[S.opt];press($('opts'),S.opt);if(!o.first)more(true);$('name').textContent=o.title;$('text').textContent=o.text+(o.id==='wheel'&&S.card!=='vga'?' On this card the wheel is left out, because it muddies the junction.':'');$('tag').textContent={timbers:'Your choice',wheel:'The new one'}[o.id]||'';
+ $('cost').innerHTML=S.opt?[['VGA plate',o.cost.vga,' bytes'],...(o.cost.train?[['Turning pixels',o.cost.train,'']]:[]),['CGA plate',o.cost.cga,' bytes'],['Hercules plate',o.cost.herc,' bytes'],['Hides a ball below',o.cost.cover,' pixels']].map(([a,b,c])=>`<dt>${a}</dt><dd>${signed(b)}${b?c:''}</dd>`).join(''):'';draw()}
+const group=(id,list,now,fn)=>list.forEach(([t,v],i)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-pressed',v===now);b.onclick=()=>{fn(v);press($(id),i);draw()};$(id).append(b)});
+const pick=i=>{if(i)S.back=i;S.opt=i;show()},flip=()=>pick(S.opt?0:S.back);
+D.opts.forEach((o,i)=>{const b=document.createElement('button');b.type='button';b.textContent=o.title;b.hidden=!o.first;b.onclick=()=>pick(i);$('opts').append(b)});
+const mb=document.createElement('button');mb.type='button';mb.id='more';mb.onclick=()=>more($('opts').querySelector('button[hidden]')!=null);$('opts').children[2].after(mb);
+function more(on){[...$('opts').querySelectorAll('button:not(#more)')].forEach((b,i)=>b.hidden=!on&&!D.opts[i].first);$('more').textContent=on?'Fewer':'The other four';$('more').setAttribute('aria-expanded',on)}
+more(false);
+group('ball',[['From the ramp','ramp'],['From the siding','side'],['Under the rail','under']],'ramp',v=>{S.ball=v;start()});
+group('way',[['Left',0],['Right',1]],0,v=>{S.way=v;const q=s;start();s=Math.min(q,len.at(-1))});
+group('card',[['VGA','vga'],['CGA','cga'],['Hercules','herc']],'vga',v=>{S.card=v;im=null;show();$('look').hidden=v==='herc';$('look').style.display=v==='herc'?'none':''});
+group('look',D.looks.map((l,i)=>[l.label,i]),0,v=>{S.look=v});
+cv.onclick=flip;cv.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();flip()}};
+addEventListener('keydown',e=>{const n='1234567'.indexOf(e.key);if(n>=0&&!e.ctrlKey&&!e.metaKey)pick(n)});
+$('zoom').onclick=()=>{S.zoom=!S.zoom;im=null;cv.classList.toggle('zoom',S.zoom);$('zoom').setAttribute('aria-pressed',S.zoom);draw()};
+$('stop').onclick=()=>{run=!run;$('stop').setAttribute('aria-pressed',!run)};$('step').onclick=()=>{if(run)$('stop').click();advance();tick+=D.looks[S.look].id==='back'&&S.card==='vga'?-1:1;draw()};
+start();show();let last=performance.now(),acc=0;
+requestAnimationFrame(function go(t){acc+=Math.min(200,t-last);last=t;if(run&&acc>=1000/35){let n=0;while(acc>=1000/35&&n++<4){acc-=1000/35;advance();tick+=D.looks[S.look].id==='back'&&S.card==='vga'?-1:1}draw()}else if(!run)acc=0;requestAnimationFrame(go)});
+self.__t={S,set:(o,n)=>{Object.assign(S,o);start();if(n!=null)s=n;im=null;cv.classList.toggle('zoom',S.zoom);show()},stop:()=>run=false};window.__ready=true;
+})();
+</script></body></html>

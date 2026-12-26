@@ -1,0 +1,45 @@
+; FLOPPY FLIPPER - Event Horizon, the cut-in for LIGHTS OUT
+; Sparse and tense: a heartbeat, a pedal note, and single notes out of the dark.
+;
+; A MINOR at 164 BPM, but almost nothing plays: the bass taps E, the key's
+; fifth, and will not settle on A; the lead is one or two high notes a bar,
+; the F against that E a semitone that wants to fall; a kick-kick heartbeat
+; opens each bar and a hat ticks twice. Twice the chord channel plays the
+; one chord of the piece: E, B and F, a tritone.
+; The loop is 8 bars, 640 sub-ticks, 11.7 s.
+; THE SPEAKER: the same, and mostly silence - which is the point.
+
+song mlights "Lights Out"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+dissonant
+
+lead L1 = v11 o6 r2 e8 r8 r4 |
+lead L2 = v11 o5 r4 b8 r8 r4 >c8 r8 |
+lead L3 = v11 o6 r2 f8 e8 r4 |
+lead L4 = v11 o5 r4 g+8 r8 r2 |
+lead L5 = v11 o6 r2 e8 r8 a8 r8 |
+lead L6 = v11 o6 r4 f8 r8 r4 d8 r8 |
+lead L7 = v11 o5 r2 b8 >c8 <b8 r8 |
+lead L8 = v11 o5 g+8 r8 r4 r2 |
+bass B1 = o2 v11 e8 r8 r4 e8 r8 r4 |
+bass B2 = o2 v11 e8 r8 r4 f8 r8 e8 r8 |
+chord CT = o3 v8 r2. [e b >f]8 r8 |
+drum D = v13 k8 K8 q7 v8 h8 r8 r4 q7 v8 h8 r8 |
+
+order L1 B1 -  D
+order L2 B1 -  D
+order L3 B1 -  D
+order L4 B2 CT D
+order L5 B1 -  D
+order L6 B1 -  D
+order L7 B1 -  D
+order L8 B2 CT D
+loop 0

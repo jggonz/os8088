@@ -1,0 +1,50 @@
+; FLOPPY FLIPPER - Event Horizon, the cut-in for HAWKING RADIATION
+; The bumper frenzy: a hammered figure of 16ths, a kick on every beat.
+;
+; A MINOR at 164 BPM. The figure is one note struck over and over with its
+; fourth above popping out - e e A e, e e A e - and a three-note fall at the
+; end of the bar; it climbs the chords Am C F G, and the second time round
+; ends on E, torn up in arpeggios. The bass runs in octave 8ths; the hats
+; are 16ths. The loop is 8 bars, 640 sub-ticks, 11.7 s.
+; THE SPEAKER: the figure whole (it never rests but for the bar's last
+; 16th, which is the bass's), the kick's blip on 1 and 3, the snare's on 2
+; and 4 - at this speed they are part of the hammering.
+
+song mhawking "Hawking Radiation"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+
+lead L1 = o5 l16 e e a e e e a e e e a e >c <a e r |
+lead L2 = o5 l16 g g >c <g g g >c <g g g >c <g >e c <g r |
+lead L3 = o5 l16 f f a f f f a f f f a f >c <a f r |
+lead L4 = o5 l16 g g b g g g b g g g b g >d <b g r |
+lead L8 = o5 l16 e g+ b >e <e g+ b >e d <b g+ b >e d <b g+ |
+bass BA = o2 v11 q0 l8 a >a <a >a <a >a <a >a |
+bass BC = o2 v11 q0 l8 c >c <c >c <c >c <c >c |
+bass BF = o2 v11 q0 l8 f >f <f >f <f >f <f >f |
+bass BG = o2 v11 q0 l8 g >g <g >g <g >g <g >g |
+bass BE = o2 v11 q0 l8 e >e <e >e <e >e <e >e |
+chord CA = o3 v10 r4 [a >c e]8 r8 r4 [a >c e]8 r8 |
+chord CC = o3 v10 r4 [g >c e]8 r8 r4 [g >c e]8 r8 |
+chord CF = o3 v10 r4 [a >c f]8 r8 r4 [a >c f]8 r8 |
+chord CG = o3 v10 r4 [b >d g]8 r8 r4 [b >d g]8 r8 |
+chord CE = o3 v10 r4 [g+ b >e]8 r8 r4 [g+ b >e]8 r8 |
+drum D  = l16 v14 k8 q2 v9 h h q3 v13 s8 q2 v9 h h q0 v14 k8 q2 v9 h h q3 v13 s8 q2 v9 h h |
+drum DF = l16 v14 k8 q2 v9 h h q3 v13 s8 q2 v9 h h q0 v14 k8 q1 v12 S S q0 v14 T8 t8 |
+
+order L1 BA CA D
+order L2 BC CC D
+order L3 BF CF D
+order L4 BG CG D
+order L1 BA CA D
+order L2 BC CC D
+order L3 BF CF D
+order L8 BE CE DF
+loop 0

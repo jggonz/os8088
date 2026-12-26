@@ -372,6 +372,10 @@ def capabilities():
     # encoder's picture code but never runs ffmpeg (tests/vidposter.py).
     if os88build.have_numpy():
         caps.add("numpy")
+    # Node, which runs a game's own web page as the reference for what the
+    # guest shows (tests/flipper/ffkpage.js). Not a build dependency.
+    if shutil.which("node"):
+        caps.add("node")
     # LAME, the host encoder and decoder XTMP3's fixtures were made with
     # (tools/x3fixtures.py) and the reference its integer model is compared
     # against (`x3sim.py --compare`, mpglib behind `lame --decode`). A tool,

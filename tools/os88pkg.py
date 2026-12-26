@@ -204,6 +204,15 @@ def main() -> int:
                          "whether the IMAGE is compressed - and both may be: "
                          "the image's packed length then rides the link word "
                          "(SPEC.md 20.13.8)")
+    ap.add_argument("--part-packer", metavar="TOOL.py", dest="part_packer",
+                    default=None,
+                    help="pack every OP_COMP part with a packer of the "
+                         "package's OWN, whose decoder it carries "
+                         "(OP_UNPACKER, SPEC.md 20.12.7.8): TOOL.py has "
+                         "part(bytes, a directory it may keep things in), "
+                         "unpack(stream, length) and ahead(stream, length), "
+                         "which must be 0. In place of --part-compress; no "
+                         "row may be OP_ZFILL")
     ap.add_argument("--part-deep", dest="part_deep", action="store_true",
                     help="pack every OP_COMP part with LZB's FRONTIER parse "
                          "(tools/os88lz.py lzb_compress's `deep`, at "
@@ -404,7 +413,12 @@ def main() -> int:
                 fail(f"--part-dict {spec!r}: {len(d)} bytes - a dictionary "
                      "is whole paragraphs, under 64KB (SPEC.md 20.12.7.7)")
             pdict[int(row)] = d
-        lay_out_parts(out, table, rows, args.part, args.part_compress,
+        if args.part_packer and (args.part_deep or pdict):
+            fail("--part-packer with --part-deep or --part-dict, which are "
+                 "LZB's (SPEC.md 20.12.7.8)")
+        lay_out_parts(out, table, rows, args.part,
+                      own_packer(args.part_packer, args.output) if args.part_packer
+                      else args.part_compress,
                       args.part_nofilter, args.part_deep, pdict, args.part_alias)
         if zfmt:
             z = compress_parted(out, image, bss, flags, table, rows, zfmt,
@@ -807,6 +821,35 @@ def zfill_cut(body: bytes):
     return max(1, s1), b, u
 
 
+def own_packer(path: str, where: str):
+    """--part-packer's module (SPEC.md 20.12.7.8), and the directory the
+    package is written to."""
+    import importlib.util
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    spec = importlib.util.spec_from_file_location(
+        os.path.splitext(os.path.basename(path))[0], path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.where = os.path.dirname(os.path.abspath(where))
+    return m
+
+
+def compress_own(i: int, body: bytes, packer):
+    """compress_part with the package's own format: the same three refusals."""
+    z = packer.part(body, packer.where)
+    if z is None or len(z) >= len(body):
+        fail(f"part {i}: {packer.__name__} makes it no smaller. Take OP_COMP "
+             "off the row")
+    if packer.unpack(z, len(body)) != body:
+        fail(f"part {i}: {packer.__name__} did not round-trip")
+    if packer.ahead(z, len(body)):
+        fail(f"part {i}: the stream cannot be expanded over itself, which is "
+             "how a part's claim is sized (SPEC.md 20.12.7.4)")
+    print(f"os88pkg: part {i} packed by {packer.__name__}: {len(body)} -> "
+          f"{len(z)} bytes ({len(z) / len(body):.1%})")
+    return z, len(z)
+
+
 def compress_part(i: int, body: bytes, fmt: str, filt: bool = True,
                   zfill: bool = False, deep: bool = False,
                   prefix: bytes = b""):
@@ -833,6 +876,11 @@ def compress_part(i: int, body: bytes, fmt: str, filt: bool = True,
     """
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import os88lz
+    if not isinstance(fmt, str):
+        if zfill:
+            fail(f"part {i}: --part-packer on an OP_ZFILL row, whose two "
+                 "streams are the standard's (SPEC.md 20.12.7.8)")
+        return compress_own(i, body, fmt)
     fid = os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
     deep = os88lz.LZB_DEEP if deep else 0
     if zfill:
@@ -1212,7 +1260,8 @@ def lay_out_parts(out: bytearray, table: int, rows: int, parts,
                  f"{runmax} or more on that side too - the claim is cut from the "
                  "unpacked lengths, and compressing a part makes the file "
                  "smaller without making the memory smaller (SPEC.md 20.12.7)")
-        out[table + PART_FMT_AT] = (0 if part_fmt == "lz4" else 1)
+        out[table + PART_FMT_AT] = (2 if not isinstance(part_fmt, str)
+                                    else 0 if part_fmt == "lz4" else 1)
 
 
 def report_parts(out: bytes, table: int, rows: int, parts) -> None:

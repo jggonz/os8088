@@ -1,0 +1,23 @@
+; 640K - a STING: a card is FULL. Two bars, 2.9 s: the hook, and up it goes.
+song sfull "Card full"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b a- b- e-
+lead L1 = o4 q1 g8 >e8. d16 c8 e8 g8 >c8 e8 |
+lead L2 = o6 q1 d8 c8 d8 @p3M e4. r4 |
+bass B1 = o2 q0 v12 l8 c c >c <c c g a b |
+bass B2 = o2 q2 v12 l8 b- b- b- c4. r4 |
+chord C1 = o3 q2 v12 [g>ce]2 [g>ce]4 r4 |
+chord C2 = o3 q2 v12 [b->df]4. [g>ce]4. r4 |
+drum D1 = v14 k8 K8 q3 v13 s8 q0 v14 K8 k8 K8 l16 q1 v12 S S S S |
+drum D2 = v14 k8 K8 q3 v13 s8 q0 v14 k4 q3 v13 s8 r4 |
+order L1 B1 C1 D1
+order L2 B2 C2 D2
+loop 0

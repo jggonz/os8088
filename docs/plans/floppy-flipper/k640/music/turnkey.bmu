@@ -1,0 +1,243 @@
+; 640K - "Turnkey", the table's tune, in FOUR FITTINGS (KMUSIC.md)
+;
+; C MAJOR at 137 BPM, straight: a 16th is one row of SIX sub-ticks (110 ms), a
+; bar of 4/4 96 (1.76 s), a pattern ONE bar.
+;
+; THE HOOK is a key turned: up a sixth and three steps back down,
+;     G4 E5.  D5 C5 | E5 G5 E5
+; answered (A5.  G5 E5), then said again a step higher (A4 F5. E5 D5) and
+; answered a step lower (G5.  F5 D5).
+;
+; Intro (2 bars, once)
+; A   8  the hook: C Am F G, C Am F-G C
+; A'  8  the hook, and its last line taken up to the high C
+; B   8  the lift, over F G Em Am: two steps up and a long note, each bar
+;        higher than the last, to the E6 of bar 7; C7 turns it round
+; B'  8  again, but home through A flat and B flat
+; A   8
+; C   8  the works: broken chords in threes across the bar, Am F C G Am F Dm G
+; A'  8  and round.
+; The loop is 56 bars, 98.4 s.
+;
+; TWO LINES ARE NEW (tools/ffmusic.py does not know them; kmusic.py does):
+;   `fittings 4`, and an `order` that says one bar's row for EACH fitting, `/`
+;   between them. All four play the same bars, so the SOUND card's level can
+;   change at any bar line and the tune is where it was.
+; 0  the lead alone: one beeping voice
+; 1  bass, and the chords as 8th-note arpeggios
+; 2  and drums
+; 3  the lead struck and ornamented, a slapped bass, full chords, a fuller kit
+; The lead's phrases are written once, on the `p` instruments; the bank's
+; `fitting` lines make them the beep in 0 and the `x` family in 3.
+;
+; THE SPEAKER: 0 plain notes. 1 the long notes become their chord, and the bass
+; answers in the tune's rests. 2 the kick and snare blip where a note begins.
+; 3 every note is struck from the octave above, the long ones are chords over
+; two octaves, and the rests run in 16ths.
+
+song turnkey "Turnkey"
+fittings 4
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+spkring
+scale c d e f g a b a- b- e-
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+
+; --- the lead: every fitting's --------------------------------------------------------
+lead I1 = o4 q2 l8 c g >c r <c g >c r |
+lead I2 = o4 q2 l8 d g b r l16 q1 g a b >c q2 d8 r8 |
+
+lead A1 = o4 q2 g8 >e8. d16 c8 e8 g8 e8 r8 |
+lead A2 = o5 q2 @p1m a4. @p g8 e4 r4 |
+lead A3 = o4 q2 a8 >f8. e16 d8 c8 d8 f8 r8 |
+lead A4 = o5 q2 @p1M g4. @p f8 d4 r4 |
+lead A6 = o6 q2 @p3m c4. @p <b8 g4 e8 r8 |
+lead A7 = o5 q2 l8 a g f e f d g <b |
+lead A8 = o5 q2 @p1M c4. @p <g8 >c4 r4 |
+
+lead E4 = o5 q2 @p1M g4. @p f8 l8 d e f g |
+lead E5 = o5 q2 e8 >c8. <b16 g8 e8 g8 >c8 r8 |
+lead E6 = o5 q2 @p3M a4. @p >c8 <a4 f8 r8 |
+lead E7 = o5 q2 l8 f e f a g f e d |
+lead E8 = o5 q2 @p1M c4. @p r8 <g8 >c8 r4 |
+
+lead B1 = o4 q2 a8 >c8 @p1M f4. @p e8 c4 |
+lead B2 = o4 q2 b8 >d8 @p1M g4. @p f8 d4 |
+lead B3 = o5 q2 e8 g8 @p5m b4. @p a8 g4 |
+lead B4 = o6 q2 @p3m c4. @p <b8 a4 e4 |
+lead B5 = o5 q2 f8 a8 @p5M >c4. @p <b8 a4 |
+lead B6 = o5 q2 g8 b8 @p5M >d4. @p <a8 b4 |
+lead B7 = o6 q2 @p3M e4. @p d8 c4 <g4 |
+lead B8 = o5 q2 @p7 b-4. @p a8 g4 e4 |
+lead F5 = o6 q2 @p3M c4. @p <b-8 a-4 e-4 |
+lead F6 = o6 q2 @p3M d4. @p c8 <b-4 f4 |
+lead F7 = o6 q2 @p3M e2 @p d8 c8 <g8 r8 |
+lead F8 = o5 q2 @p1M g4. @p a8 l8 g f e d |
+
+; --- ...C, in 16ths ---------------------------------------------------------------------
+lead C1 = o4 q1 l16 a >c e <a >c e <a >c e <a >c e a e c r |
+lead C2 = o4 q1 l16 a >c f <a >c f <a >c f <a >c f a f c r |
+lead C3 = o4 q1 l16 g >c e <g >c e <g >c e <g >c e g e c r |
+lead C4 = o4 q1 l16 b >d g <b >d g <b >d g <b >d g b g d r |
+lead C5 = o5 q1 l16 c e a c e a c e a c e a >c <a e r |
+lead C6 = o5 q1 l16 c f a c f a c f a c f a >c <a f r |
+lead C7 = o5 q1 l16 d f a d f a d f a d f a >d <a f r |
+lead C8 = o5 q1 l16 d g b d g b d g b d g b >d <b g r |
+; ...and in 8ths, for the single voice: the program thinking
+lead T1 = o4 q2 l8 a >c e <a >c e a r |
+lead T2 = o4 q2 l8 a >c f <a >c f a r |
+lead T3 = o4 q2 l8 g >c e <g >c e g r |
+lead T4 = o4 q2 l8 b >d g <b >d g b r |
+lead T5 = o5 q2 l8 c e a c e a >c r |
+lead T6 = o5 q2 l8 c f a c f a >c r |
+lead T7 = o5 q2 l8 d f a d f a >d r |
+lead T8 = o5 q2 l8 d g b r b r b r |
+
+; --- the lead's ornaments: fitting 3's own --------------------------------------------------
+lead X2 = o5 q2 @p1m a4. @p g8 e4 q1 l16 e d c <b |
+lead X4 = o5 q2 @p1M g4. @p f8 d4 q1 l16 d c <b a |
+lead X6 = o6 q2 @p3m c4. @p <b8 q1 l16 g a g f q2 e8 r8 |
+lead X7 = o5 q1 l16 a b a g q2 l8 f e f d g <b |
+lead X8 = o5 q2 @p1M c4. @p <g8 >c8 q1 l16 e g >c <g e c |
+lead Y5 = o5 q2 e8 >c8. <b16 g8 e8 q1 l16 g a b >c d <b |
+lead Y6 = o5 q2 @p3M a4. @p >c8 <a4 q1 l16 f g a f |
+lead Y8 = o5 q2 @p1M c4. @p <g8 >c8 q1 l16 e d c <b a g |
+
+; --- the bass, fittings 1 and 2: root, octave, and an answer at the bar's end ----------------------
+bass bC  = o2 q2 v11 l8 c r >c r <g r >c <g |
+bass bAm = o2 q2 v11 l8 a r >a r <e r a e |
+bass bF  = o2 q2 v11 l8 f r >f r c r f c |
+bass bG  = o2 q2 v11 l8 g r >g r d r g d |
+bass bFG = o2 q2 v11 l8 f r >f r <g r >g d |
+bass bDG = o2 q2 v11 l8 d r >d r <g r >g d |
+bass bEm = o2 q2 v11 l8 e r >e r <b r >e <b |
+bass bDm = o2 q2 v11 l8 d r >d r <a r >d <a |
+bass bC7 = o2 q2 v11 l8 c r >c r <b- r >c <g |
+bass bAb = o2 q2 v11 l8 a- r >a- r <e- r a- e- |
+bass bBb = o2 q2 v11 l8 b- r >b- r <f r b- f |
+; --- fitting 3's: the same roots, slapped, with the octave popped
+bass sC  = o2 q1 v12 l16 c8. c >c8 r <c r8 g8 >c8 <g >c |
+bass sAm = o2 q1 v12 l16 a8. a >a8 r <a r8 e8 a8 e a |
+bass sF  = o2 q1 v12 l16 f8. f >f8 r <f r8 >c8 f8 c f |
+bass sG  = o2 q1 v12 l16 g8. g >g8 r <g r8 >d8 g8 d g |
+bass sFG = o2 q1 v12 l16 f8. f >f8 r <f g8. g >g8 d g |
+bass sDG = o2 q1 v12 l16 d8. d >d8 r <d g8. g >g8 d g |
+bass sEm = o2 q1 v12 l16 e8. e >e8 r <e r8 b8 >e8 <b >e |
+bass sDm = o2 q1 v12 l16 d8. d >d8 r <d r8 a8 >d8 <a >d |
+bass sC7 = o2 q1 v12 l16 c8. c >c8 r <c r8 b-8 >c8 <g >c |
+bass sAb = o2 q1 v12 l16 a-8. a- >a-8 r <a- r8 e-8 a-8 e- a- |
+bass sBb = o2 q1 v12 l16 b-8. b- >b-8 r <b- r8 f8 b-8 f b- |
+
+; --- the chords, fittings 1 and 2: 8th-note arpeggios, one string at a time -------------------------
+chord aC  = o3 q0 v11 l8 c e g >c e c <g e |
+chord aAm = o2 q0 v11 l8 a >c e a >c <a e c |
+chord aF  = o2 q0 v11 l8 a >c f a >c <a f c |
+chord aG  = o2 q0 v11 l8 b >d g b >d <b g d |
+chord aFG = o2 q0 v11 l8 a >c f a <b >d g b |
+chord aDG = o2 q0 v11 l8 a >d f a <b >d g b |
+chord aEm = o2 q0 v11 l8 b >e g b >e <b g e |
+chord aDm = o2 q0 v11 l8 a >d f a >d <a f d |
+chord aC7 = o3 q0 v11 l8 c e g b- >e <b- g e |
+chord aAb = o3 q0 v11 l8 c e- a- >c e- c <a- e- |
+chord aBb = o3 q0 v11 l8 d f b- >d f d <b- f |
+chord aI  = o3 q0 v7 [g>ce]1 |                  ; (the intro's: every string is patched under it)
+; ...and under C, where the tune is itself the arpeggio, struck whole
+chord hC  = o3 q0 v10 [g>ce]2 [g>ce]2 |
+chord hAm = o3 q0 v10 [a>ce]2 [a>ce]2 |
+chord hF  = o3 q0 v10 [a>cf]2 [a>cf]2 |
+chord hG  = o3 q0 v10 [b>dg]2 [b>dg]2 |
+chord hDm = o3 q0 v10 [a>df]2 [a>df]2 |
+; --- fitting 3's: whole chords, off the beat in A and C...
+chord cC  = o3 q3 v10 l8 r [g>ce] r [g>ce] r [g>ce] r [g>ce] |
+chord cAm = o3 q3 v10 l8 r [a>ce] r [a>ce] r [a>ce] r [a>ce] |
+chord cF  = o3 q3 v10 l8 r [a>cf] r [a>cf] r [a>cf] r [a>cf] |
+chord cG  = o3 q3 v10 l8 r [b>dg] r [b>dg] r [b>dg] r [b>dg] |
+chord cFG = o3 q3 v10 l8 r [a>cf] r [a>cf] r [b>dg] r [b>dg] |
+chord cDG = o3 q3 v10 l8 r [a>df] r [a>df] r [b>dg] r [b>dg] |
+chord cDm = o3 q3 v10 l8 r [a>df] r [a>df] r [a>df] r [a>df] |
+; ...and held under B, in threes
+chord pF  = o3 q2 v11 [a>cf]4. [a>cf]4. [a>cf]4 |
+chord pG  = o3 q2 v11 [b>dg]4. [b>dg]4. [b>dg]4 |
+chord pEm = o3 q2 v11 [g b>e]4. [g b>e]4. [g b>e]4 |
+chord pAm = o3 q2 v11 [a>ce]4. [a>ce]4. [a>ce]4 |
+chord pC  = o3 q2 v11 [g>ce]4. [g>ce]4. [g>ce]4 |
+chord pC7 = o3 q2 v11 [g b->e]4. [g b->e]4. [g b->e]4 |
+chord pAb = o3 q2 v11 [a->ce-]4. [a->ce-]4. [a->ce-]4 |
+chord pBb = o3 q2 v11 [b->df]4. [b->df]4. [b->df]4 |
+
+; --- drums. A: the 2 is the chip's alone (the tune holds a note across it); B, C: both speak ----------
+drum d0 = q9 v8 l8 h h h h h h h h |
+drum dA = v14 k8 q9 v9 h8 q5 v13 S8 q9 v9 h8 q0 v14 K8 q9 v9 h8 q5 v13 s8 q9 v9 h8 |
+drum dB = v14 k8 q9 v9 h8 q5 v13 s8 q9 v9 h8 q0 v14 K8 q9 v9 h8 q5 v13 s8 q9 v9 h8 |
+drum dF = v14 k8 q9 v9 h8 q5 v13 s8 q9 v9 h8 q0 v14 K8 q1 v11 S16 S16 q0 v14 T8 t8 |
+drum x0 = q3 v8 l16 h h h h h h h h h h h h q1 v11 S S v12 S S |
+drum xA = q1 l16 v14 k8 q3 v8 h h q1 v13 S8 q3 v8 h q1 v13 K K8 q3 v8 h h q1 v13 s8 q3 v8 h h |
+drum xB = q1 l16 v14 k8 q3 v8 h h q1 v13 s8 q3 v8 h q1 v13 K K8 q3 v8 h h q1 v13 s8 q3 v8 h h |
+drum xF = q1 l16 v14 k8 q3 v8 h h q1 v13 s8 q3 v8 h h q1 v12 S S v14 T8 T8 t8 |
+
+;     0           1               2               3
+order I1 - - -  / I1 bC  aI  -  / I1 bC  aI  d0 / I1 bC  pC  x0  ; the intro
+order I2 - - -  / I2 bG  aG  -  / I2 bG  aG  dF / I2 sG  cG  xF
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA  ; 2: A - the loop comes back here
+order A2 - - -  / A2 bAm aAm -  / A2 bAm aAm dA / X2 sAm cAm xA
+order A3 - - -  / A3 bF  aF  -  / A3 bF  aF  dA / A3 sF  cF  xA
+order A4 - - -  / A4 bG  aG  -  / A4 bG  aG  dA / X4 sG  cG  xA
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA
+order A6 - - -  / A6 bAm aAm -  / A6 bAm aAm dA / X6 sAm cAm xA
+order A7 - - -  / A7 bFG aFG -  / A7 bFG aFG dB / X7 sFG cFG xB
+order A8 - - -  / A8 bC  aC  -  / A8 bC  aC  dF / X8 sC  cC  xF
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA  ; A'
+order A2 - - -  / A2 bAm aAm -  / A2 bAm aAm dA / X2 sAm cAm xA
+order A3 - - -  / A3 bF  aF  -  / A3 bF  aF  dA / A3 sF  cF  xA
+order E4 - - -  / E4 bG  aG  -  / E4 bG  aG  dA / E4 sG  cG  xA
+order E5 - - -  / E5 bC  aC  -  / E5 bC  aC  dA / Y5 sC  cC  xA
+order E6 - - -  / E6 bF  aF  -  / E6 bF  aF  dA / Y6 sF  cF  xA
+order E7 - - -  / E7 bDG aDG -  / E7 bDG aDG dB / E7 sDG cDG xB
+order E8 - - -  / E8 bC  aC  -  / E8 bC  aC  dF / Y8 sC  cC  xF
+order B1 - - -  / B1 bF  aF  -  / B1 bF  aF  dB / B1 sF  pF  xB  ; B
+order B2 - - -  / B2 bG  aG  -  / B2 bG  aG  dB / B2 sG  pG  xB
+order B3 - - -  / B3 bEm aEm -  / B3 bEm aEm dB / B3 sEm pEm xB
+order B4 - - -  / B4 bAm aAm -  / B4 bAm aAm dA / B4 sAm pAm xA
+order B5 - - -  / B5 bF  aF  -  / B5 bF  aF  dB / B5 sF  pF  xB
+order B6 - - -  / B6 bG  aG  -  / B6 bG  aG  dB / B6 sG  pG  xB
+order B7 - - -  / B7 bC  aC  -  / B7 bC  aC  dA / B7 sC  pC  xA
+order B8 - - -  / B8 bC7 aC7 -  / B8 bC7 aC7 dF / B8 sC7 pC7 xF
+order B1 - - -  / B1 bF  aF  -  / B1 bF  aF  dB / B1 sF  pF  xB  ; B'
+order B2 - - -  / B2 bG  aG  -  / B2 bG  aG  dB / B2 sG  pG  xB
+order B3 - - -  / B3 bEm aEm -  / B3 bEm aEm dB / B3 sEm pEm xB
+order B4 - - -  / B4 bAm aAm -  / B4 bAm aAm dA / B4 sAm pAm xA
+order F5 - - -  / F5 bAb aAb -  / F5 bAb aAb dA / F5 sAb pAb xA
+order F6 - - -  / F6 bBb aBb -  / F6 bBb aBb dA / F6 sBb pBb xA
+order F7 - - -  / F7 bC  aC  -  / F7 bC  aC  dA / F7 sC  pC  xA
+order F8 - - -  / F8 bG  aG  -  / F8 bG  aG  dF / F8 sG  pG  xF
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA  ; A
+order A2 - - -  / A2 bAm aAm -  / A2 bAm aAm dA / X2 sAm cAm xA
+order A3 - - -  / A3 bF  aF  -  / A3 bF  aF  dA / A3 sF  cF  xA
+order A4 - - -  / A4 bG  aG  -  / A4 bG  aG  dA / X4 sG  cG  xA
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA
+order A6 - - -  / A6 bAm aAm -  / A6 bAm aAm dA / X6 sAm cAm xA
+order A7 - - -  / A7 bFG aFG -  / A7 bFG aFG dB / X7 sFG cFG xB
+order A8 - - -  / A8 bC  aC  -  / A8 bC  aC  dF / X8 sC  cC  xF
+order T1 - - -  / C1 bAm hAm -  / C1 bAm hAm dB / C1 sAm cAm xB  ; C
+order T2 - - -  / C2 bF  hF  -  / C2 bF  hF  dB / C2 sF  cF  xB
+order T3 - - -  / C3 bC  hC  -  / C3 bC  hC  dB / C3 sC  cC  xB
+order T4 - - -  / C4 bG  hG  -  / C4 bG  hG  dF / C4 sG  cG  xF
+order T5 - - -  / C5 bAm hAm -  / C5 bAm hAm dB / C5 sAm cAm xB
+order T6 - - -  / C6 bF  hF  -  / C6 bF  hF  dB / C6 sF  cF  xB
+order T7 - - -  / C7 bDm hDm -  / C7 bDm hDm dB / C7 sDm cDm xB
+order T8 - - -  / C8 bG  hG  -  / C8 bG  hG  dF / C8 sG  cG  xF
+order A1 - - -  / A1 bC  aC  -  / A1 bC  aC  dA / A1 sC  cC  xA  ; A'
+order A2 - - -  / A2 bAm aAm -  / A2 bAm aAm dA / X2 sAm cAm xA
+order A3 - - -  / A3 bF  aF  -  / A3 bF  aF  dA / A3 sF  cF  xA
+order E4 - - -  / E4 bG  aG  -  / E4 bG  aG  dA / E4 sG  cG  xA
+order E5 - - -  / E5 bC  aC  -  / E5 bC  aC  dA / Y5 sC  cC  xA
+order E6 - - -  / E6 bF  aF  -  / E6 bF  aF  dA / Y6 sF  cF  xA
+order E7 - - -  / E7 bDG aDG -  / E7 bDG aDG dB / E7 sDG cDG xB
+order E8 - - -  / E8 bC  aC  -  / E8 bC  aC  dF / Y8 sC  cC  xF
+loop 2

@@ -1,0 +1,24 @@
+; 640K - a STING: EXTRA BALL. Two bars, 2.9 s: a call, its answer higher, and
+; the two together.
+song sextra "Extra ball"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b
+lead L1 = o5 q1 l8 e g >c r <g >c e r |
+lead L2 = o5 q1 l16 e g >c e <g >c e g @p5M g4. r8 |
+bass B1 = o2 q1 v12 l8 c c >c r <f f >f r |
+bass B2 = o2 q1 v12 g4 g4 c4. r8 |
+chord C1 = o3 q3 v12 [g>ce]4. r8 [a>cf]4. r8 |
+chord C2 = o3 q2 v12 [b>dg]2 [g>ce]4. r8 |
+drum D1 = v14 k8 k8 q3 v13 s8 r8 q0 v14 k8 k8 q3 v13 s8 r8 |
+drum D2 = l16 q1 v11 S S S S v12 S S S S q0 v14 k8 q3 v13 s4 r8 |
+order L1 B1 C1 D1
+order L2 B2 C2 D2
+loop 0

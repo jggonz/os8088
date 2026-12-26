@@ -1,0 +1,27 @@
+; FLOPPY FLIPPER - a STING: GAME OVER. Three bars, 4.4 s, slow: a falling
+; line over A minor, a bar on E, and A minor held.
+song sover "Game over"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+lead L1 = o5 e4. d8 c4 <b4 |
+lead L2 = o4 b2 g+2 |
+lead L3 = o4 a1 |
+bass B1 = o2 v12 a2 a2 |
+bass B2 = o2 v12 e2 e2 |
+bass B3 = o2 v12 a1 |
+chord C1 = o3 v10 [a >c e]2 [a >c e]2 |
+chord C2 = o3 v10 [g+ b >e]1 |
+chord C3 = o3 v11 [a >c e]1 |
+drum D1 = v13 k2 K2 |
+drum D3 = v14 k1 |
+order L1 B1 C1 D1
+order L2 B2 C2 D1
+order L3 B3 C3 D3
+loop 0

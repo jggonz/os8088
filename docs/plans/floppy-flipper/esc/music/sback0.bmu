@@ -1,0 +1,19 @@
+; ESCAPEMENT - a STING: TIME TURNS BACK, while Grandfather's Clock is the song. 250 sub-ticks,
+; 4.58 s, five turns of the clip's hand, six eighths to a turn: the tune's first four
+; bars FROM THE END TO THE BEGINNING, on a comb whose notes swell and stop dead (`xob`),
+; the clock saying tock before tick. A row is an eighth, 8 8 9.
+song sback0 "Clock the backward"
+groove 8 8 9
+unit 8
+rows 30
+measure 6
+scale g a b c d e f+
+voice lead xob
+voice bass bow
+voice chord com
+voice drum tick
+lead L = o5 q3 v15 @xob4 g2 @xob f+8 e8 | @xob4 f+4 @xob g8 g8 @xob4 g4 | @xob a8 a8 @xob4 e4 @xob b8 >c8 | <@xob4 b4 @xob a8 g8 @xob4 a4 | @xob g8 f+8 @xob4 g2 |
+bass B = o2 q3 v8 g2 d4 | d4 g2 | a2 g4 | g4 d2 | d4 g2 |
+drum D = v12 r8 I8 i8 N8 n8 I8 | i8 N8 n8 I8 i8 N8 | n8 I8 i8 N8 n8 I8 | i8 N8 n8 I8 i8 N8 | n8 I8 i8 N8 v14 i4 |
+order L B - D
+loop 0

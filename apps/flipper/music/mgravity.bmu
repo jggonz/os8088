@@ -1,0 +1,48 @@
+; FLOPPY FLIPPER - Event Horizon, the cut-in for GRAVITY SHIFT
+; Heavy, and falling: every bar walks down the scale, over a bass that drops
+; an octave, down the chords Am G F E.
+;
+; A MINOR at Gravity Well's 164 BPM (a row is five sub-ticks), the drums in
+; half time: the kick doubled, the snare on 3. The last bar's G+ is the pull
+; back to A. The loop is 8 bars, 640 sub-ticks, 11.7 s.
+; THE SPEAKER: the falling line, and the bass (an octave up) in each bar's
+; last 8th; the kick's blip on 1 and the snare's on 3, on a note's start.
+
+song mgravity "Gravity Shift"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+
+lead L1 = o5 e4 d8 c8 <b8 a4 r8 |
+lead L2 = o5 d4 c8 <b8 a8 g4 r8 |
+lead L3 = o5 c4 <b8 a8 g8 f4 r8 |
+lead L4 = o4 b4 a8 g+8 f16 e16 e4 r8 |
+lead L5 = o6 e4 d8 c8 <b8 a4 r8 |
+lead L6 = o6 d4 c8 <b8 a8 g4 r8 |
+lead L7 = o6 c4 <b8 a8 g8 f4 r8 |
+lead L8 = o5 b4 g+8 b8 >e8 e4 r8 |
+bass BA = o2 v12 a2 a4 <a4 |
+bass BG = o2 v12 g2 g4 <g4 |
+bass BF = o2 v12 f2 f4 <f4 |
+bass BE = o2 v12 e2 e4 <e4 |
+chord CA = o3 v10 [a >c e]4 r4 [a >c e]4 r4 |
+chord CG = o3 v10 [b >d g]4 r4 [b >d g]4 r4 |
+chord CF = o3 v10 [a >c f]4 r4 [a >c f]4 r4 |
+chord CE = o3 v10 [g+ b >e]4 r4 [g+ b >e]4 r4 |
+drum D = v14 k4 K8 K8 q12 v13 s4 q0 v14 K8 K8 |
+
+order L1 BA CA D
+order L2 BG CG D
+order L3 BF CF D
+order L4 BE CE D
+order L5 BA CA D
+order L6 BG CG D
+order L7 BF CF D
+order L8 BE CE D
+loop 0

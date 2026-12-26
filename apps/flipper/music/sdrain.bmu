@@ -1,0 +1,22 @@
+; FLOPPY FLIPPER - a STING: the ball is LOST. Two bars, 2.9 s: an octave
+; down the scale in 8ths, and a fall through G+ and E to a low A.
+song sdrain "Ball lost"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+lead L1 = o5 l8 a g f e d c <b a |
+lead L2 = o4 g+8 e8 <a2 r4 |
+bass B1 = o2 v12 l4 a g f e |
+bass B2 = o1 v12 a2. r4 |
+chord C2 = o3 v10 r4 [a >c e]2 r4 |
+drum D1 = v14 T4 T4 t4 t4 |
+drum D2 = v14 k4 r4 r2 |
+order L1 B1 -  D1
+order L2 B2 C2 D2
+loop 0

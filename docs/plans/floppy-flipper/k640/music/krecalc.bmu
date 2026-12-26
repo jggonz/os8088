@@ -1,0 +1,47 @@
+; 640K - the program RECALC (disk 4: any three different slots)
+; Sums: three numbers and the answer. Each bar is three notes set across the
+; beat, 3 and 3 and 2, a pause, and two quick keys; the bass counts straight.
+; C A7 Dm G, the oldest turn there is. The last bar is the total.
+; 137 BPM, eight bars, 14.1 s.
+song krecalc "Recalc"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale c c+ d e f g a b
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o5 q3 c8. e8. g8 r4 q2 l16 g e r8 |
+lead L2 = o5 q3 c+8. e8. a8 r4 q2 l16 a e r8 |
+lead L3 = o5 q3 d8. f8. a8 r4 q2 l16 a f r8 |
+lead L4 = o5 q3 d8. f8. b8 r4 q2 l16 b >d r8 |
+lead L5 = o6 q3 c8. <g8. e8 q2 l8 g a g e |
+lead L6 = o6 q3 c+8. <a8. e8 q2 l8 a b a e |
+lead L7 = o5 q3 f8. a8. >d8 q3 <b8. g8. d8 |
+lead L8 = o5 q2 e8 c8 r4 l16 g g r8 @p1M >c4 |
+bass BC = o2 q4 v11 l4 c e g e |
+bass BA = o2 q4 v11 l4 a >c+ e c+ |
+bass BD = o2 q4 v11 l4 d f a f |
+bass BG = o2 q4 v11 l4 g b >d <b |
+bass BX = o2 q4 v11 l4 d a g d |
+bass BY = o2 q2 v11 c8 r8 g4 l8 g g >c4 |
+chord CC = o3 q3 v11 [g>ce]8. [g>ce]8. [g>ce]8 r2 |
+chord CA = o3 q3 v11 [a>c+e]8. [a>c+e]8. [a>c+e]8 r2 |
+chord CD = o3 q3 v11 [a>df]8. [a>df]8. [a>df]8 r2 |
+chord CG = o3 q3 v11 [b>df]8. [b>df]8. [b>df]8 r2 |
+chord CX = o3 q3 v11 [a>df]8. [a>df]8. [a>df]8 [b>df]8. [b>df]8. [b>df]8 |
+chord CY = o3 q3 v11 [g>ce]8 r8 r4 [b>df]8 r8 [g>ce]4 |
+drum D1 = v14 k8. K8. K8 q5 v13 s8 q9 v9 h8 q3 l16 h h q9 h8 |
+drum D8 = v14 k8 q9 v9 h8 q5 v13 S8 q9 v9 h8 q1 l16 v12 S S r8 v14 k8 q5 v13 s8 |
+order L1 BC CC D1
+order L2 BA CA D1
+order L3 BD CD D1
+order L4 BG CG D1
+order L5 BC CC D1
+order L6 BA CA D1
+order L7 BX CX D1
+order L8 BY CY D8
+loop 0

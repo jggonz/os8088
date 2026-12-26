@@ -19,9 +19,15 @@ def catalog(build, edition, inventory):
     companion = None
     for item in inventory["ITEMS"]:
         group, title, _, _, files = item
-        for name, geometry, _ in files:
+        same = [note for _, geometry, note in files if geometry == size]
+        for name, geometry, note in files:
             if geometry != size:
                 continue
+            # Several disks of this size under one title (Floppy Flipper's, a
+            # table each) are told apart by their notes, where both fit a row
+            label = f"{title}: {note}" if len(same) > 1 and note else title
+            if len(label) >= 32:
+                label = title
             if name.startswith("@") and group == "all" and not mega:
                 listing = build / name[1:]
                 if listing.exists():
@@ -43,7 +49,7 @@ def catalog(build, edition, inventory):
                     continue
             elif group not in ("progs", "xt", "x720"):
                 continue
-            rows.append((name, title, path))
+            rows.append((name, label, path))
     if companion is None:
         raise ValueError(f"missing companion apps disk for {edition}")
     rows.insert(0, companion)

@@ -1,0 +1,62 @@
+; 640K - the program SCREEN SAVER (disk 5: the table goes dark)
+; Nobody is typing. HALF TIME: a 16th is twelve sub-ticks, so its bar is two of
+; the tune's and a pattern here is HALF a bar - the switch still waits no
+; longer than the tune's own. A few high notes drift down through long
+; plucked chords, F and G over and under, with the D major that lifts them
+; (its F sharp is the only one on the table); no snare, a soft kick.
+; Sixteen half-bars, 28.1 s: a little more than the program runs.
+song ksaver "Screen saver"
+groove 12
+unit 16
+rows 8
+measure 8
+spkbass
+scale c d e f f+ g a b
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o5 q4 v11 e4 c8 r8 |
+lead L2 = o5 q4 v11 @p3M a4 r4 |
+lead L3 = o5 q4 v11 d4 <b8 r8 |
+lead L4 = o5 q4 v11 @p1M g4 r4 |
+lead L5 = o5 q4 v11 c4 <a8 >c8 |
+lead L6 = o5 q4 v11 @p5m e4. r8 |
+lead L7 = o5 q4 v11 d4 f+8 a8 |
+lead L8 = o6 q4 v11 @p1M d4 r4 |
+lead L9 = o6 q4 v11 c4 <a8 f8 |
+lead LA = o5 q4 v11 @p5M >c4 r4 |
+lead LB = o5 q4 v11 b4 g8 d8 |
+lead LC = o5 q4 v11 @p3M b4 r4 |
+lead LD = o5 q4 v11 a8 f+8 d8 r8 |
+lead LE = o5 q4 v11 g8 d8 <b8 r8 |
+lead LF = o5 q4 v11 @p1M c4. r8 |
+lead LG = o4 q4 v11 g8 r8 g8 r8 |
+bass BF = o2 q2 v10 f2 |
+bass BG = o2 q2 v10 g2 |
+bass BA = o2 q2 v10 a2 |
+bass BD = o2 q2 v10 d2 |
+bass BC = o2 q2 v10 c2 |
+chord CF = o3 q0 v11 l16 f a >c e f e c <a |
+chord CG = o3 q0 v11 l16 d g b >d g d <b g |
+chord CA = o3 q0 v11 l16 e a >c e a e c <a |
+chord CD = o3 q0 v11 l16 d f+ a >d f+ d <a f+ |
+chord CC = o3 q0 v11 l16 e g >c e g e c <g |
+drum D1 = v11 K4 q20 v7 h8 h8 |
+order L1 BF CF D1
+order L2 BF CF D1
+order L3 BG CG D1
+order L4 BG CG D1
+order L5 BA CA D1
+order L6 BA CA D1
+order L7 BD CD D1
+order L8 BD CD D1
+order L9 BF CF D1
+order LA BF CF D1
+order LB BG CG D1
+order LC BG CG D1
+order LD BD CD D1
+order LE BG CG D1
+order LF BC CC D1
+order LG BC CC D1
+loop 0

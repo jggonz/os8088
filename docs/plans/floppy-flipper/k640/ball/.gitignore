@@ -1,0 +1,4 @@
+# rebuilt by kball.py or nball.py; megabytes of GIFs
+out/*.gif
+out2/*.gif
+out3/*.gif
