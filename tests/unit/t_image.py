@@ -154,7 +154,9 @@ OPTIONAL_DATA = ["zepton.img", "zepton120.img", "zepton720.img", "zepton360.img"
                  # two at 720KB, four at 360KB
                  "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
                  "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img",
-                 "printwrk.img", "printwrk120.img", "printwrk720.img", "printwrk360.img"]
+                 "printwrk.img", "printwrk120.img", "printwrk720.img", "printwrk360.img",
+                 # ...and Floppy Flipper's four (`make flipperdisk`)
+                 "event360.img", "640k-360.img", "escap360.img", "flip-720.img"]
 
 
 class Vol:

@@ -1,0 +1,9 @@
+COMPUTED by kball.py: tools/fftable.py's own ball_chunk() with each candidate in
+the probe's place - bytes as the engine loads them, and zlib-9 of the same.
+'new picture' is the travel in pixels between changes of frame.
+
+1 mouse    vga 28536 ( 8144)  cga 10570 ( 3894)  herc 17098 ( 6768)   json  51024   new picture right 2.00, down 2.34
+2 chip     vga 28536 ( 9379)  cga 10570 ( 4699)  herc 17098 ( 8287)   json  59730   new picture right 2.00, down 2.34
+3 phosphor vga 28536 ( 8676)  cga 10570 ( 4603)  herc 17098 ( 8063)   json  59434   new picture right 2.00, down 2.34
+4 bit      vga 28536 ( 7484)  cga 10570 ( 3790)  herc 17098 ( 6544)   json  51985   new picture right 2.00, down 2.34
+5 char1    vga 28536 ( 7358)  cga 10570 ( 3679)  herc 17098 ( 6406)   json  49766   new picture right 2.00, down 2.34

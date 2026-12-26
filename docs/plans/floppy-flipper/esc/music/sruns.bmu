@@ -1,0 +1,21 @@
+; ESCAPEMENT - a STING: THE TOWER RUNS. 192 sub-ticks, 3.5 s: its clip's length.
+; First bar: a wheel starts, and it starts the next: two notes, then four, then the whole
+; comb from the bottom to the top. Second: G major, all of it, every bell, and the last
+; notes are the four the hour is struck on.
+song sruns "The tower runs"
+groove 6
+unit 16
+rows 32
+measure 16
+spkbass
+scale g a b c d e f+
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L = o4 q2 v12 l16 g8 g b v13 g b >d <b v14 g b >d g v15 b >d g b | q3 l8 o6 v15 d <b >d @box1M g4 @box <b a g |
+bass B = o2 q2 v14 l8 r2 g r g g | l16 g8 d8 g8 >c4 <d8 d8 g8 |
+chord C = o4 v12 r2 [dgb]4 v14 [gb>d]4 | v15 [dgb]4. [eg>c]4 [df+a]4 [dgb]8 |
+drum D = l8 v13 k I8 k I v14 k k l16 k k k k | v15 g4 v12 k8 v15 g4 d8 v12 k8 v15 g8 |
+order L B C D
+loop 0

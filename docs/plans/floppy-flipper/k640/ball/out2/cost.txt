@@ -1,0 +1,14 @@
+COMPUTED by kball2.py: colours that really change (6 bits a gun), at 114 clocks a colour.
+
+phosphor   json 70726   engine chunk vga 28536 (zlib 11501)  cga 10570 (zlib 4811)  herc 17098 (zlib 8419)
+  mono   idle 10.0 steps/s, worst step  6 colours,  30.0 colours/s = 0.86 a 35 Hz frame,  3420 clocks/s;  a hit: worst step 14 (1596 clocks),  44 colours over 457 ms
+  cga    idle 10.0 steps/s, worst step  2 colours,  13.3 colours/s = 0.38 a 35 Hz frame,  1520 clocks/s;  a hit: worst step 12 (1368 clocks),  27 colours over 457 ms
+  ega    idle 10.0 steps/s, worst step  5 colours,  16.7 colours/s = 0.48 a 35 Hz frame,  1900 clocks/s;  a hit: worst step 11 (1254 clocks),  32 colours over 457 ms
+  vga    idle 10.0 steps/s, worst step 10 colours,  98.3 colours/s = 2.81 a 35 Hz frame, 11210 clocks/s;  a hit: worst step 15 (1710 clocks), 127 colours over 457 ms
+  turbo  idle 16.7 steps/s, worst step 10 colours, 156.9 colours/s = 4.48 a 35 Hz frame, 17891 clocks/s;  a hit: worst step 15 (1710 clocks), 130 colours over 457 ms
+bit   json 55615   engine chunk vga 28536 (zlib 7733)  cga 10570 (zlib 3928)  herc 17098 (zlib 6623)
+  mono   idle  1.0 steps/s, worst step  0 colours,   0.0 colours/s = 0.00 a 35 Hz frame,     0 clocks/s;  a hit: worst step  6 (684 clocks),  12 colours over 342 ms
+  cga    idle  1.0 steps/s, worst step  0 colours,   0.0 colours/s = 0.00 a 35 Hz frame,     0 clocks/s;  a hit: worst step  6 (684 clocks),  12 colours over 342 ms
+  ega    idle  1.0 steps/s, worst step  0 colours,   0.0 colours/s = 0.00 a 35 Hz frame,     0 clocks/s;  a hit: worst step  6 (684 clocks),  12 colours over 342 ms
+  vga    idle  1.0 steps/s, worst step  0 colours,   0.0 colours/s = 0.00 a 35 Hz frame,     0 clocks/s;  a hit: worst step  6 (684 clocks),  36 colours over 342 ms
+  turbo  idle  1.0 steps/s, worst step  0 colours,   0.0 colours/s = 0.00 a 35 Hz frame,     0 clocks/s;  a hit: worst step  6 (684 clocks),  36 colours over 342 ms

@@ -1,0 +1,22 @@
+; FLOPPY FLIPPER - a STING: a mode ends. Two bars, 2.9 s: the scale falling
+; from the high E, and a held E over E major - the way back to A minor.
+song send "Mode end"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+lead L1 = o6 l16 e d c <b a g+ a b a g+ f e d c <b a |
+lead L2 = o4 e2 r2 |
+bass B1 = o2 v12 l4 a g f e |
+bass B2 = o2 v12 e2 r2 |
+chord C2 = o3 v11 [g+ b >e]2 r2 |
+drum D1 = v14 T8 T8 T8 t8 T8 t8 t8 t8 |
+drum D2 = v14 k4 r4 r2 |
+order L1 B1 -  D1
+order L2 B2 C2 D2
+loop 0

@@ -1,0 +1,64 @@
+{
+ "escapement": {
+  "big": "The tower has stopped at seven. Do the owl's five jobs before you strike midnight.",
+  "h": [
+   [
+    "The night's work",
+    "Wind the spring (the keys on both walls), set the signals (the three levers), wake the music, catch the mice, start the clock. Any order. Each job done moves the clock on an hour, hands you a turn back, and brings out the cuckoo. Hit the cuckoo and the ball save is set again."
+   ],
+   [
+    "Midnight",
+    "With all five done the clock reaches twelve. You have 45 seconds to land twelve strokes: levers, keys, mice, ramp, siding and clock all count. Then the tower runs, and the next night begins, a little harder: longer jobs, a quicker pendulum, and from the third night signals that slip back."
+   ],
+   [
+    "The signal frame",
+    "Three levers under the music box set where the rail goes: into the music box, onto the owl's claw, or round the clock. They hold until you hit another. While a ball is on the rail, a flip throws the points."
+   ],
+   [
+    "The left drop",
+    "At its foot is a catch: a sprung cup with a little dial, lit while it is armed. For the first ten seconds of a ball it springs the ball straight back up. After that it takes one of your turn backs: the hand spins the wrong way, and time goes with it. When the dial is dark, the ball is lost."
+   ],
+   [
+    "The owl",
+    "She looks at the job she wants: up, across or down. Knock on her head and she thinks again, and picks another. She also drops the ball onto her claw."
+   ],
+   [
+    "Her claw",
+    "Hold it up and it catches the ball. Let it roll, then shoot: the mice across from her, her own siding up to the rail, the vane, or the clock past the pendulum. The music box throws its ball to her."
+   ],
+   [
+    "The mice",
+    "They live under the machine. Hit their board anywhere and one is caught, or shoot the left alley: the ball goes down their run, a mouse bolts, and the ball pops up by the top flipper. All three shut the drop on the left for fifteen seconds."
+   ],
+   [
+    "The top flipper",
+    "Under the cuckoo's house, on the left key. Up the side of the clock and over takes the ball round to the owl. The bell cups and the cuckoo are its other shots."
+   ]
+  ]
+ },
+ "overwound": {
+  "big": "Two great wheels throw the ball up the tower. Wind them, and they throw harder. Wind them too far, and it is overwound.",
+  "h": [
+   [
+    "The mill",
+    "Shoot between the wheels and they hurl the ball upward. Each throw, key and spin winds them a turn. A weak throw reaches the owl, a good one the rail, a full one the clock."
+   ],
+   [
+    "Overwound",
+    "At twelve turns everything runs at double speed for twenty seconds, and a pawl stands up between the flippers. Then the spring runs down to nothing."
+   ],
+   [
+    "The rail",
+    "A good throw is caught at the head of the shaft and rides down one side of the tower. Your last flip set the points. One trapdoor is over the owl's claw, the other over the music box."
+   ],
+   [
+    "What she wants",
+    "The owl looks up at the clock, across at the music box or down at the mill. Three wishes bring out the cuckoo, and the cuckoo is worth a turn back."
+   ],
+   [
+    "The clock",
+    "Its glass is part of the floor. Light all twelve numerals by rolling over them."
+   ]
+  ]
+ }
+}

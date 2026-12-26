@@ -1,0 +1,19 @@
+; ESCAPEMENT - a STING: a ball LOST. The box runs down: the notes come further and further
+; apart, and so does the tick. One bar, 1.8 s.
+song slost "Run down"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale g a b d e f+
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L = o5 q2 v14 b8 a16 v13 g8 q3 v12 e8. v11 d8. q9 v10 <g4^16 |
+bass B = o2 q4 v11 g4 r4 r8 g4. |
+chord C = o4 v10 [dg]4 r4 r8 o3 [gb]4. |
+drum D = v13 i8 n8 v12 i8. v11 n8. v10 i4. |
+order L B C D
+loop 0

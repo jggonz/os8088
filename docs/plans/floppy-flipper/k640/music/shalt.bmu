@@ -1,0 +1,19 @@
+; 640K - a STING: HLT, for an engine without fs_hang (KMUSIC.md). One bar,
+; 1.76 s: the hook starts, its second note repeats - a buffer going round -
+; and sticks. The bass sticks with it. Then the tune, at its next bar.
+song shalt "Halt"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b
+lead L1 = o4 q2 g8 >l16 e e e e e e q0 e2 |
+bass B1 = o2 q2 v12 l16 c8 c c c c c c q0 c2 |
+drum D1 = v14 k8 l16 K K K K K K r2 |
+order L1 B1 - D1
+loop 0

@@ -1,0 +1,116 @@
+; ESCAPEMENT - MIDNIGHT: twelve strokes in 45 seconds
+;
+; E minor, plain: no raised seventh, no raised sixth, so that any of the twelve bells is in
+; key whenever it falls. 164 BPM: a row is a 16th of 5 sub-ticks, a bar 80 (1.46 s).
+; Two bars, once, under the clip of 3.0 s: everything has stopped; three strokes, a drum
+; coming nearer. Then 16 bars (23.4 s) round and round, a clock that hurries under them.
+;
+; THREE DRESSES, not fittings: `fittings 3`, and [fs_fit] = THE SONG LAST CHOSEN (0
+; Grandfather's Clock, 1 the Mountain King, 2 Greensleeves): that tune, in this key and at
+; this pace, over one bass, one set of chords and one drum. In the first the old man's
+; clock is in the minor; in the last the six is beaten out as eight, 3 + 3 + 2.
+; Eight bars and eight again, with more round them.
+song midnight "Midnight"
+fittings 3
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+dissonant
+scale e f+ g a b c d b- f
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+; --- the clip: the hands meet
+lead I = q0 v11 o4 r1 |
+lead J = q3 v13 o4 r2 q1 l16 e d e f+ g f+ g a |
+bass bI = o2 q2 v13 e2 r2 |
+bass bJ = o2 q3 v13 e4 e4 l8 e e e e |
+drum dI = v14 e4 v10 I4 v14 e4 v10 I4 |
+drum dJ = v14 e4 v11 k4 k8 k8 l16 v12 k k v13 k k |
+; --- the old man's clock
+lead a1 = o5 q2 v15 e4 v13 d8 e8 v15 f+4 v13 e8 f+8 |
+lead a2 = o5 q2 v15 g4 v13 a8 g8 v15 c4 v13 f+8 f+8 |
+lead a3 = o5 q2 v15 e4 v13 e8 e8 v15 d4 v13 c8 d8 |
+lead a4 = @box1m o5 q2 v15 e2 @box v13 q1 l16 e d e f+ g8 b8 |
+lead a5 = o5 q2 v15 b4 v13 g8 f+8 v15 e4 v13 d8 e8 |
+lead a6 = o5 q2 v15 f+8 v13 e8 d8 c8 v15 <b4 v13 >e8 g8 |
+lead a8 = @box5M o5 q2 v15 f+2 @box v13 q1 l16 f+ e f+ g a g f+ d |
+; --- the king's hall: THE GIANT
+; Half time: the theme takes eight bars, a note a beat, in low brass, walking; the bass gallops
+; under it, one great drum on one and one on three. And over it, as fast as the piece can
+; go, the comb: a figure of four 16ths that turns with each step he takes. First from E below
+; the stave; then an octave up, with the comb broken three and three across the bar, and he falls down the stair.
+lead K_kA = @giant o3 q2 l4 v15 e f+ g a |
+lead K_kB = @giant o3 q2 v15 b4 g4 b2 |
+lead K_kC = @giant o3 q2 v15 b-4 f+4 b-2 |
+lead K_kD = @giant o3 q2 v15 a4 f4 a2 |
+lead K_kE = @giant o3 q2 l4 v15 b g b >e |
+lead K_kF = @giant o4 q2 l4 v15 d <b g b |
+lead K_kG = @giant o4 q2 v15 d2. <b4 |
+lead K_kH = @giant o4 q2 l4 v15 e f+ g a |
+lead K_kI = @giant o4 q2 v15 b4 g4 b2 |
+lead K_kJ = @giant o4 q2 v15 b-4 f+4 b-2 |
+lead K_kK = @giant o4 q2 v15 a4 f4 a2 |
+lead K_kL = @giant o4 q2 l4 v15 b g b >e |
+lead K_kM = @giant o5 q2 l4 v15 d <b g b |
+lead K_kN = @giant o5 q2 l8 v15 d <b g f+ e d <b g |
+bass B_kE = o2 q1 v12 l8 e e e e16 e16 e e e e16 e16 |
+bass B_kF = o2 q1 v12 l8 f+ f+ f+ f+16 f+16 f+ f+ f+ f+16 f+16 |
+bass B_kN = o2 q1 v12 l8 f f f f16 f16 f f f f16 f16 |
+bass B_kG = o2 q1 v12 l8 g g g g16 g16 g g g g16 g16 |
+bass B_kD = o2 q1 v12 l8 d d d d16 d16 d d d d16 d16 |
+bass B_kB = o1 q1 v12 l8 b b b b16 b16 b b b b16 b16 |
+chord C_kE = o5 q1 l16 v13 e b g b e b g b e b g b e b g b |
+chord C_kF = o5 q1 l16 v13 f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- |
+chord C_kN = o5 q1 l16 v13 f a >c <a f a >c <a f a >c <a f a >c <a |
+chord C_kG = o5 q1 l16 v13 d b g b d b g b d b g b d b g b |
+chord C_kX = o5 q1 l16 v13 e g b e g b >e <b e g b e g b >e <b |
+chord C_kY = o5 q1 l16 v13 f+ b- >e <f+ b- >e <b- >e <f+ b- >e <f+ b- >e <b- >e |
+drum D_k1 = l8 v14 k I i I t I n I |
+; --- my lady's sleeves
+lead g1 = o5 q2 v15 g4 v13 a8 v15 b4 v13 >c8 <v15 b4 |
+lead g2 = o5 q2 v15 a4 v13 f+8 v15 d4 v13 e8 v15 f+4 |
+lead g3 = o5 q2 v15 g4 v13 e8 v15 e4 v13 d8 v15 e4 |
+lead g4 = o5 q2 v15 f+4 v13 d8 v15 <b4 v13 q1 l16 b >c d8 e8 |
+lead g7 = o5 q2 v15 g4 v13 f+8 v15 e4 v13 d8 v15 c8 d8 |
+lead g8 = @box1m o5 q2 v15 e2 @box v13 q1 l16 e f+ g a b a g d |
+; --- under all three
+bass E = o2 q2 v13 l8 e e >e <e e >e <e >e |
+bass D = o2 q2 v13 l8 d d >d <d d >d <d >d |
+bass C = o2 q2 v13 l8 c c >c <c c >c <c >c |
+bass B = o1 q2 v13 l8 b b >b <b b >b <b >b |
+bass G = o2 q2 v13 l8 g g >g <g g >g <d g |
+bass ED = o2 q2 v13 l8 e e >e <e d >d <d >d |
+bass DB = o2 q2 v13 l8 d d >d <d <b >b >d <d |
+bass EC = o2 q2 v13 l8 e e >e <e c >c <d >d |
+chord cE = o4 q3 v12 [egb]4. [egb]4. [egb]4 |
+chord cM = o4 q3 v12 [eg]4. [eg]4. [eg]4 |
+chord cD = o4 q3 v12 [df+a]4. [df+a]4. [df+a]4 |
+chord cC = o4 q3 v12 [eg>c]4. [eg>c]4. [eg>c]4 |
+chord cB = o3 q3 v12 [b>df+]4. [b>df+]4. [b>df+]4 |
+chord cG = o4 q3 v12 [dgb]4. [dgb]4. [dgb]4 |
+drum dD = v12 k8 v10 I8 v13 i8 v10 I8 v12 k8 v10 I8 v13 n8 v10 I8 |
+drum dX = l16 v14 k8 v11 I I v14 i8 v11 I I v14 k8 v11 I k v14 n8 v11 I I |
+drum dF = l16 v14 k8 v11 I I v14 i8 v11 I I v13 k K v14 t t k K t t |
+order I bI - dI / I bI - dI / I bI - dI
+order J bJ - dJ / J bJ - dJ / J bJ - dJ
+order a1 E - dD / K_kA B_kE C_kE D_k1 / g1 E - dD
+order a2 E - dD / K_kB B_kE C_kE D_k1 / g2 D - dD
+order a3 ED - dD / K_kC B_kF C_kF D_k1 / g3 C - dD
+order a4 E - dD / K_kD B_kN C_kN D_k1 / g4 B - dD
+order a5 E - dD / K_kA B_kE C_kE D_k1 / g1 E - dD
+order a6 DB - dD / K_kE B_kE C_kE D_k1 / g2 D - dD
+order a5 E - dD / K_kF B_kG C_kG D_k1 / g7 EC - dD
+order a8 B - dF  / K_kG B_kG C_kG dF / g8 E - dF
+order a1 E cE dX  / K_kH B_kE C_kX D_k1 / g1 E cE dX
+order a2 E cM dX  / K_kI B_kG C_kX D_k1 / g2 D cD dX
+order a3 ED cE dX / K_kJ B_kF C_kY D_k1 / g3 C cC dX
+order a4 E cE dF  / K_kK B_kN C_kN D_k1 / g4 B cB dF
+order a5 E cE dX  / K_kH B_kE C_kX D_k1 / g1 E cE dX
+order a6 DB cD dX / K_kL B_kG C_kX D_k1 / g2 D cD dX
+order a5 E cE dX  / K_kM B_kG C_kG D_k1 / g7 EC cE dX
+order a8 B cB dF  / K_kN B_kB C_kG dF / g8 E cE dF
+loop 2

@@ -1,0 +1,64 @@
+; 640K - BOOT: the machine is built, and it starts
+; "Turnkey" in triumph, at 164 BPM. The hook goes up on its last note instead
+; of round, a high answer over F, the hook again a step higher, and home on
+; the high E; then A flat and B flat, the tune's own way home, twice the size.
+; The lift of B, and the same cadence once more to the top C chord.
+; Sixteen bars, 23.4 s: BOOT lasts 40 s, so it is heard once and most of
+; again. In C, the hook where the ear left it.
+song kboot "Boot"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+spkring
+scale c d e f g a b a- b- e-
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o4 q1 g8 >e8. d16 c8 e8 g8 >c8 r8 |
+lead L2 = o6 q1 @p5M c4. @p <a8 f4 a8 r8 |
+lead L3 = o4 q1 b8 >g8. f16 d8 g8 b8 >d8 r8 |
+lead L4 = o6 q1 @p3M e4. @p d8 c4 <g8 r8 |
+lead L5 = o6 q1 @p3M c4. @p <a-8 e-4 a-8 r8 |
+lead L6 = o6 q1 @p3M d4. @p <b-8 f4 b-8 r8 |
+lead L7 = o6 q1 e4 c8 e8 @p5M g4. @p r8 |
+lead L8 = o6 q1 d4 <b8 g8 l16 g a b >c d8 r8 |
+lead L9 = o4 q1 a8 >c8 @p1M f4. @p e8 c4 |
+lead LA = o4 q1 b8 >d8 @p1M g4. @p f8 d4 |
+lead LB = o5 q1 e8 a8 @p3m >c4. @p <b8 a4 |
+lead LC = o5 q1 f8 a8 @p5M >c4. @p d8 c4 |
+lead LF = o6 q1 e8 c8 <g8 >c8 @p3M e4. @p g8 |
+lead LG = o6 q1 l8 g e c <g l16 g a b >c d <b g d |
+bass SC = o2 q0 v12 l8 c c16 c16 >c <c c c16 c16 >c <g |
+bass SF = o2 q0 v12 l8 f f16 f16 >f <f f f16 f16 >f <f |
+bass SG = o2 q0 v12 l8 g g16 g16 >g <g g g16 g16 >g <g |
+bass SA = o2 q0 v12 l8 a- a-16 a-16 >a- <a- a- a-16 a-16 >a- <a- |
+bass SB = o2 q0 v12 l8 b- b-16 b-16 >b- <b- b- b-16 b-16 >b- <b- |
+bass SM = o2 q0 v12 l8 a a16 a16 >a <a a a16 a16 >a <e |
+chord CC = o3 q3 v12 [g>ce]4. [g>ce]4. [g>ce]4 |
+chord CF = o3 q3 v12 [a>cf]4. [a>cf]4. [a>cf]4 |
+chord CG = o3 q3 v12 [b>dg]4. [b>dg]4. [b>dg]4 |
+chord CA = o3 q3 v12 [a->ce-]4. [a->ce-]4. [a->ce-]4 |
+chord CB = o3 q3 v12 [b->df]4. [b->df]4. [b->df]4 |
+chord CM = o3 q3 v12 [a>ce]4. [a>ce]4. [a>ce]4 |
+drum D1 = v14 k8 q7 v9 h8 q3 v13 s8 q2 v8 l16 h h q0 v14 K8 K8 q3 v13 s8 q7 v9 h8 |
+drum DF = v14 k8 q7 v9 h8 q3 v13 s8 q7 v9 h8 l16 q1 v12 S S S S q0 v14 T8 t8 |
+order L1 SC CC D1
+order L2 SF CF D1
+order L3 SG CG D1
+order L4 SC CC DF
+order L5 SA CA D1
+order L6 SB CB D1
+order L7 SC CC D1
+order L8 SG CG DF
+order L9 SF CF D1
+order LA SG CG D1
+order LB SM CM D1
+order LC SF CF DF
+order L5 SA CA D1
+order L6 SB CB D1
+order LF SC CC D1
+order LG SG CG DF
+loop 0

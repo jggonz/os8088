@@ -1,0 +1,114 @@
+; ESCAPEMENT - "Grandfather's Clock" (Henry Clay Work, 1876), in TWO FITTINGS
+;
+; G major, 126 BPM: a row is a 16th, 7 and 6 sub-ticks by turns; a bar of 4/4 104 (1.9 s).
+; One bar of ticks and the upbeat, once; then 16 bars, 30.5 s, round and round:
+;   A  4  My grandfather's clock was too large for the shelf ...
+;   B  4  It was bought on the morn of the day that he was born ...
+;   C  8  Ninety years without slumbering (tick, tock, tick, tock) ... but it stopped.
+;         Short. Never to go again, when the old man died.
+; In C the clock itself says tick, tock; at "it stopped, short" EVERYTHING stops, the
+; escapement too, in both fittings: that bar is the joke of the song.
+;
+; `fittings 2`, and an `order` line is a bar's row for each, `/` between them, `under` first
+; ([fs_fit] = 0), `play` second (1). Both play the same bar of the tune, so the change
+; falls on a bar line and the tune goes on where it was (emusic.py; EMUSIC.md).
+;   under   the box with its lid down; one soft bass note a bar; the tick
+;   play    the open box; a plucked bass on every beat, chords off it, tick and tock, a bell
+
+song clock "Grandfather's Clock"
+fittings 2
+groove 7 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale g a b c d e f+ c+
+voice lead com
+voice bass pizz
+voice chord com
+voice drum tick
+
+; --- play
+lead A0 = @box o5 q3 v14 r2 r4 r8 d8 |
+lead A1 = @box o5 q4 v15 g4 v13 f+8 g8 v15 a4 v13 g8 a8 |
+lead A2 = @box o5 q4 v15 b4 v13 >c8 <b8 v15 e4 v13 a8 a8 |
+lead A3 = @box o5 q4 v15 g4 v13 g8 g8 v15 f+4 v13 e8 f+8 |
+lead A4 = @box1M o5 q4 v15 g2 @box r4 v13 g8 b8 |
+lead B1 = @box o6 q4 v15 d4 v13 <b8 a8 v15 g4 v13 f+8 g8 |
+lead B2 = @box o5 q4 v15 a8 v13 g8 f+8 e8 v15 d4 v13 g8 b8 |
+lead B4 = @box5M o5 q4 v15 a2 @box r4 v13 d8 d8 |
+lead C1 = @box o5 q4 v15 g4 v13 d8 d8 v15 e8 v13 e8 d4 |
+lead C2 = @box o6 q8 v14 d8 r8 <b8 r8 >d8 r8 <q4 v13 d8 d8 |
+lead C4 = @box o6 q8 v14 d8 r8 <b8 r8 >d8 r8 <q4 v13 d4 |
+lead C5 = @box o5 q8 v15 g4 r4 a4 r4 |
+lead C7 = @box o5 q4 v15 @box1M g2 @box3M f+2 |
+lead C8 = @box1M o5 q4 v15 g2. @box v13 d4 |
+bass G1 = o2 q15 v13 g4 d4 g4 d4 |
+bass GD = o2 q15 v13 g4 d4 f+4 d4 |
+bass GA = o2 q15 v13 g4 d4 a4 e4 |
+bass DD = o2 q15 v13 d4 a4 d4 f+4 |
+bass GE = o2 q15 v13 g4 b4 e4 b4 |
+bass DG = o2 q15 v13 d4 a4 g4 d4 |
+bass GX = o2 q15 v13 g4 b4 a4 >c+4 |
+bass GC = o2 q15 v13 g4 d4 c4 g4 |
+bass ST = o2 q15 v14 g4 r4 d4 r4 |
+bass GG = o2 q15 v13 d4 g4 d4 d4 |
+chord cG = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [dgb]8 r8 [dgb]8 |
+chord cGD = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [d>c]8 r8 [d>c]8 |
+chord cGA = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [e>c]8 r8 [e>c]8 |
+chord cD = o4 v10 r8 [df+a]8 r8 [df+a]8 r8 [df+a]8 r8 [df+a]8 |
+chord cGE = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [egb]8 r8 [egb]8 |
+chord cDG = o4 v10 r8 [d>c]8 r8 [d>c]8 r8 [dgb]8 r8 [dgb]8 |
+chord cGX = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [eg>c+]8 r8 [eg>c+]8 |
+chord cGC = o4 v10 r8 [dgb]8 r8 [dgb]8 r8 [eg>c]8 r8 [dgb]8 |
+chord cST = o4 v12 [dgb]4 r4 [d>c]4 r4 |
+drum T1 = v14 i8 I8 v12 n8 N8 v14 i8 I8 v12 n8 N8 |
+drum T2 = v14 i4 v13 n4 v14 i4 v13 n4 |
+drum TG = v11 g8 v11 I8 v12 n8 N8 v14 i8 I8 v12 n8 N8 |
+
+; --- under
+lead a0 = @com o5 q5 v11 r2 r4 r8 d8 |
+lead a1 = @com o5 q6 v12 g4 v10 f+8 g8 v12 a4 v10 g8 a8 |
+lead a2 = @com o5 q6 v12 b4 v10 >c8 <b8 v12 e4 v10 a4 |
+lead a3 = @com o5 q6 v12 g4 v10 g4 f+4 e8 f+8 |
+lead a4 = @com o5 q9 v12 g4 r2 v10 g8 b8 |
+lead b1 = @com o6 q6 v12 d4 v10 <b8 a8 v12 g4 v10 f+8 g8 |
+lead b2 = @com o5 q6 v12 a8 v10 g8 f+8 e8 v12 d4 v10 g8 b8 |
+lead b4 = @com o5 q9 v12 a4 r2 v10 d8 d8 |
+lead c1 = @com o5 q6 v12 g4 v10 d8 d8 v11 e8 v10 e8 d4 |
+lead c2 = @com o6 q9 v10 d4 <b4 >d4 <q6 d8 d8 |
+lead c4 = @com o6 q9 v10 d4 <b4 >d4 <q6 d4 |
+lead c5 = @com o5 q9 v12 g4 r4 a4 r4 |
+lead c7 = @com o5 q9 v12 g2 f+2 |
+lead c8 = @com o5 q9 v12 g2 r4 v10 d4 |
+bass g = o2 q40 v9 g2 r2 |
+bass d = o2 q40 v9 d2 r2 |
+bass gd = o2 q40 v9 g2 d2 |
+bass ge = o2 q40 v9 g2 e2 |
+bass ga = o2 q40 v9 g2 a2 |
+bass gc = o2 q40 v9 g2 c2 |
+chord p = o4 v7 [db]1 |
+chord pd = o4 v7 [d>c]1 |
+chord pe = o4 v7 [db]2 [eg]2 |
+chord pc = o4 v7 [db]2 [e>c]2 |
+chord pa = o4 v7 [db]2 [g>c+]2 |
+drum t1 = v10 i4 v8 n4 v10 i4 v8 n4 |
+
+order a0 g - t1    / A0 G1 - T2
+order a1 gd - t1   / A1 GD cGD TG
+order a2 ga pc t1  / A2 GA cGA T1
+order a3 gd - t1   / A3 GG cGD T1
+order a4 g p t1    / A4 G1 cG T1
+order b1 ge pe t1  / B1 GE cGE TG
+order b2 d - t1    / B2 DG cDG T1
+order b1 ga pa t1  / B1 GX cGX T1
+order b4 d pd t1   / B4 DD cD T1
+order c1 gc pc t1  / C1 GC cGC TG
+order c2 g - t1    / C2 G1 - T2
+order c1 gc pc t1  / C1 GC cGC T1
+order c4 g - t1    / C4 G1 - T2
+order c5 - - -     / C5 ST cST -
+order a2 ga pc t1  / A2 GA cGA TG
+order c7 gd - t1   / C7 GG cGD T1
+order c8 g p t1    / C8 G1 cG T1
+loop 1

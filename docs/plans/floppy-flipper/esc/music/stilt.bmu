@@ -1,0 +1,20 @@
+; ESCAPEMENT - a STING: TILT. The effect (`tilt`) is the mainspring; this is what is hung on
+; it, coming down: the case knocked, the comb struck flat, a wheel that rolls away on
+; its rim. One bar, 1.8 s; B flat against E is meant.
+song stilt "The mainspring"
+dissonant
+groove 6
+unit 16
+rows 16
+measure 16
+scale e b- b g
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L = o3 q3 v11 r2 r16 b8 l16 e r8 <b8 |
+bass B = o2 q3 v14 e4 r8 b-8 r8 e4. |
+chord C = o3 v15 r8 [eb->e]4. r2 |
+drum D = l16 v15 k r k r v14 t r k k r v13 K r v12 K r8 v11 K r |
+order L B C D
+loop 0

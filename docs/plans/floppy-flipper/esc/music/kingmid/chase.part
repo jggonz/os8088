@@ -1,0 +1,38 @@
+title THE CHASE
+; Twice as fast: the theme takes two bars, not four, in 16ths that never rest (its own
+; holes are filled an octave down: B, B flat, A, a line of its own). From the third bar a
+; second comb runs after it, ONE BEAT behind and a fourth below: Grieg's tune is a canon there
+; without a note changed but the last. The bass runs too. Home, home in canon, up to A, home
+; in canon, a stair up; home, in canon, and the head of it thrown between the octaves.
+lead kA = @tine o4 q1 l16 v15 e v13 f+ g a v15 b v13 g b <b >v15 b- v13 f+ b- <b- >v15 a v13 f a <a |
+lead kB = @tine o4 q1 l16 v15 e v13 f+ g a v15 b v13 g b >e v15 d v13 <b g b v15 >d v13 <b g d |
+lead kC = @tine o5 q1 l16 v15 e v13 f+ g a v15 b v13 g b <b >v15 b- v13 f+ b- <b- >v15 a v13 f a <a |
+lead kD = @tine o5 q1 l16 v15 e v13 f+ g a v15 b v13 g b >e v15 d v13 <b g b v15 >d v13 <b g d |
+lead kE = @tine o4 q1 l16 v15 a v13 b >c d v15 e v13 c e <e >v15 e- v13 <b >e- <e- >v15 d v13 <b- >d <d |
+lead kF = @tine o4 q1 l16 v15 a v13 b >c d v15 e v13 c e a v15 g v13 e c e v15 g v13 e c <g |
+lead kI = @tine o5 q1 l16 v14 e f+ g a v14 f+ g a b v15 g a b >c <v15 a b >c d |
+lead kJ = @tine o5 q1 l16 v15 b >c d e <v15 a b >c d <v15 g a b >c <v15 f+ g a b |
+lead kK = @tine o5 q1 l16 v15 e v13 f+ g a <v15 e v13 f+ g a >v15 b v13 g b >e <<v15 b v13 g b >e |
+lead kL = @tine o6 q1 l16 v15 e v14 d c <b a g f+ e v15 d c <b a g f+ e d |
+chord kc = o4 q1 l16 v14 r4 b >c d e f+ d f+8 f c f8 |
+chord kd = o4 q1 l16 v14 >e c e8 <b >c d e f+ d f+ b a f+ d8 |
+chord kk = o4 q1 l16 v14 r4 b >c d e <r4 b >c d e |
+bass kE = o2 q1 v13 l8 e f+ g a b a g f+ |
+bass kA = o2 q1 v13 l8 a b >c d e d c <b |
+bass kZ = o2 q1 v14 l8 e >e <d >d <c >c <<b >b |
+order kA kE - dX
+order kB kE - dX
+order kC kE kc dD
+order kD kE kd dF
+order kE kA - dX
+order kF kA - dX
+order kC kE kc dD
+order kD kE kd dF
+order kI kE - dX
+order kJ kZ - dF
+order kA kE - dX
+order kB kE - dX
+order kC kE kc dD
+order kD kE kd dD
+order kK kE kk dD
+order kL kZ - dF

@@ -1,0 +1,33 @@
+; ESCAPEMENT - a STING: GAME OVER. "But it stopped. Short. Never to go again, when the old
+; man died": the end of the song itself, 5.9 s, slowing by getting emptier.
+song sover "The old man died"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+scale g a b c d e f+
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L1 = o5 q9 v14 g4 r4 a4 r4 |
+lead L2 = o5 q4 v14 b4 v13 >c8 <b8 v14 e4 v12 a8 a8 |
+lead L3 = o5 q5 v13 @box1M g2 v12 @box3M f+2 |
+lead L4 = @com o5 q9 v12 g2 r2 |
+bass B1 = o2 q9 v13 g4 r4 d4 r4 |
+bass B2 = o2 q4 v11 g2 a2 |
+bass B3 = o2 q4 v11 d2 d2 |
+bass B4 = o2 q9 v11 g2 r2 |
+chord C1 = o4 v13 [dgb]4 r4 [d>c]4 r4 |
+chord C2 = o4 v11 [dgb]2 [e>c]2 |
+chord C3 = o4 v11 [dgb]2 [d>c]2 |
+chord C4 = o3 v10 [gb>d]1 |
+drum D2 = v12 i4 v10 n4 v12 i4 v10 n4 |
+drum D3 = v11 i2 v9 n2 |
+drum D4 = v14 g2 v9 n2 |
+order L1 B1 C1 -
+order L2 B2 C2 D2
+order L3 B3 C3 D3
+order L4 B4 C4 D4
+loop 0

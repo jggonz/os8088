@@ -1,0 +1,48 @@
+; FLOPPY FLIPPER - Event Horizon's ATTRACT loop (the title page)
+; Gravity Well's lift, without the chase: its broad dotted tune over C G Am
+; E, F C Dm E, the bass in plain quarters, a kick and hats and no snare.
+;
+; A MINOR / C MAJOR at 164 BPM. The loop is 8 bars, 640 sub-ticks, 11.7 s.
+; THE SPEAKER: the tune, the bass in each bar's last 8th.
+
+song attract "Attract"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c d e f g g+
+
+lead LB1 = v11 o5 g4. e8 g4 >c8 r8 |
+lead LB2 = v11 o5 b4. g8 b4 >d8 r8 |
+lead LB3 = v11 o6 c4. <a8 >c4 e8 r8 |
+lead LB4 = v11 o6 e4. d8 <b4 g+8 r8 |
+lead LB5 = v11 o5 a4. f8 a4 >c8 r8 |
+lead LB7 = v11 o5 f4. d8 f4 a8 r8 |
+lead LB8 = v11 o5 g+4 b4 >e4 <b8 r8 |
+bass BC  = o2 v10 l4 c c >c <c |
+bass BG  = o2 v10 l4 g g >g <g |
+bass BAm = o2 v10 l4 a a >a <a |
+bass BE  = o2 v10 l4 e e >e <e |
+bass BF  = o2 v10 l4 f f >f <f |
+bass BDm = o2 v10 l4 d d >d <d |
+chord SC  = o3 v9 r4 [g >c e]8 r8 r4 [g >c e]8 r8 |
+chord SG  = o3 v9 r4 [b >d g]8 r8 r4 [b >d g]8 r8 |
+chord SAm = o3 v9 r4 [a >c e]8 r8 r4 [a >c e]8 r8 |
+chord SE  = o3 v9 r4 [g+ b >e]8 r8 r4 [g+ b >e]8 r8 |
+chord SF  = o3 v9 r4 [a >c f]8 r8 r4 [a >c f]8 r8 |
+chord SDm = o3 v9 r4 [a >d f]8 r8 r4 [a >d f]8 r8 |
+drum D = v12 k8 q7 v8 h8 h8 h8 q0 v12 K8 q7 v8 h8 h8 h8 |
+
+order LB1 BC  SC  D
+order LB2 BG  SG  D
+order LB3 BAm SAm D
+order LB4 BE  SE  D
+order LB5 BF  SF  D
+order LB1 BC  SC  D
+order LB7 BDm SDm D
+order LB8 BE  SE  D
+loop 0

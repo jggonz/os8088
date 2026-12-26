@@ -1,0 +1,20 @@
+; ESCAPEMENT - a STING: midnight is MISSED. The hands fall from twelve to seven: five
+; hours down, each quicker than the last, and the bottom bell, alone. One bar, 1.8 s
+; (the clip is 1.3).
+song smissed "Missed"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale e f+ g a b d
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L = o6 q3 v14 e8 d8 l16 <b a g e @box1m o4 v13 e2 |
+bass B = o2 q3 v13 r2 e2 |
+chord C = o4 v11 [egb]2 o3 v11 [eb]2 |
+drum D = v12 i8 n8 i8 r8 v15 e2 |
+order L B C D
+loop 0

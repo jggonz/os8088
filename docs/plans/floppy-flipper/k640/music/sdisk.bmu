@@ -1,0 +1,19 @@
+; 640K - a STING: a DISK is read. One bar, 1.5 s: the hook on its head, the
+; sixth falling, and three steps up into the program that follows.
+song sdisk "Disk"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b
+lead L1 = o5 q1 e8 <g8. a16 b8 >d8 e8 @p1M g4 |
+bass B1 = o2 q1 v12 c4 g4 g4 g4 |
+chord C1 = o3 q1 v12 [g>ce]4 r4 [b>dg]4 [b>dg]4 |
+drum D1 = v14 k4 q3 v13 S8 q0 v14 K8 l16 q1 v12 S S S S q0 v14 T8 t8 |
+order L1 B1 C1 D1
+loop 0

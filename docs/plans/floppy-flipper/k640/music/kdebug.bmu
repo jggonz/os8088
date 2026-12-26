@@ -1,0 +1,42 @@
+; 640K - the program DEBUG (disk 1: catch the bug)
+; Something is walking about in there. A MINOR at the tune's 137 BPM, on
+; tiptoe: the lead creeps down by semitones and stops, twice a bar's worth, a
+; bass that steps where the lead stops. The one chromatic tune of the set.
+; Eight bars, 14.1 s. One lead patch, the tune's.
+song kdebug "Debug"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale c c+ d d+ e f f+ g g+ a a+ b
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o4 q4 a8 r8 l16 q2 a a r8 >c8 <b8 a+8 a8 |
+lead L2 = o4 q4 e8 r8 l16 q2 e e r8 g8 f+8 f8 e8 |
+lead L3 = o5 q4 d8 r8 l16 q2 d d r8 f8 e8 d+8 d8 |
+lead L4 = o4 q4 b8 r8 g+8 r8 e8 r8 l16 q2 e g+ b >d |
+lead L6 = o5 q4 e8 r8 l16 q2 e e r8 g8 f+8 f8 e8 |
+lead L7 = o5 q2 l8 d c <b g+ e g+ b >d |
+lead L8 = o5 q2 l8 e c <a r l16 a a r8 a4 |
+bass B1 = o2 q2 v12 l8 r a r >c r <g+ r e |
+bass B2 = o2 q2 v12 l8 r a r >c r <b r a+ |
+bass B3 = o2 q2 v12 l8 r d r f r g+ r a |
+bass B4 = o2 q2 v12 l8 r e r g+ r b r >d |
+bass B8 = o2 q2 v12 l8 r a r e a a a4 |
+chord C1 = o3 q5 v11 r4 [a>ce]8 r8 r4 [a>ce]8 r8 |
+chord C3 = o3 q5 v11 r4 [a>df]8 r8 r4 [a>df]8 r8 |
+chord C4 = o3 q5 v11 r4 [g+b>e]8 r8 r4 [g+b>e]8 r8 |
+drum D1 = q3 v14 k8 q3 v7 l16 h h q9 v10 h8 q3 v7 h h q9 v10 h8 q3 v7 h h q5 v12 s8 q3 v7 h h |
+drum D4 = q3 v14 k8 q3 v7 l16 h h q9 v10 h8 q3 v7 h h q1 v11 S S S S q0 v14 T8 t8 |
+order L1 B1 C1 D1
+order L2 B2 C1 D1
+order L3 B3 C3 D1
+order L4 B4 C4 D4
+order L1 B1 C1 D1
+order L6 B2 C1 D1
+order L7 B4 C4 D1
+order L8 B8 C1 D4
+loop 0

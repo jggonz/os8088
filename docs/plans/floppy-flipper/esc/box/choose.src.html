@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escapement: the music box</title>
+<style>
+:root{color-scheme:dark;--bg:#14161c;--ink:#e9e6dc;--dim:#a3a7b3;--key:#2a2e39;--edge:#0b0c10;--on:#e2b04a;--onink:#1a1305}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:980px;padding:12px 14px 40px;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:20px;margin:2px 0 10px}
+canvas{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;touch-action:none;background:#000;border-radius:4px}
+button{font:600 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--key);border:0;border-bottom:3px solid var(--edge);border-radius:6px;min-height:44px;padding:6px 10px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#opts,#rest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+#rest{grid-template-columns:repeat(2,1fr)}#rest[hidden]{display:none}#hold,#more{width:100%;margin:8px 0 0}
+#say{min-height:4.6em;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row span{color:var(--dim);flex:0 0 62px}
+.row button{flex:1 1 auto}
+p.note{color:var(--dim);font-size:14px}
+@media(min-width:700px){#rest{grid-template-columns:repeat(4,1fr)}#say{min-height:3em}}
+</style></head><body>
+<h1>Escapement: the music box</h1>
+<canvas id="c" width="320" height="200" aria-label="The table's screen round the music box, moving"></canvas>
+<div id="opts"></div>
+<button id="more" aria-expanded="false">The others</button>
+<div id="rest" hidden></div>
+<button id="hold">Hold to see it as it was</button>
+<p id="say"></p>
+<div class="row" id="play"><span>Box</span></div>
+<div class="row" id="ball"><span>Ball</span></div>
+<div class="row" id="view"><span>View</span></div>
+<div class="row" id="size"><span>Size</span></div>
+<div class="row" id="look"><span>Look</span></div>
+<p class="note">The screen is the game's own 320 by 200, with its palette running. Drag on it to roll the ball yourself. Keys 1 to 3 pick a box.</p>
+<script>
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i),raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const W=320,Y0=D.y0,H=D.y1-Y0;
+const bit=(b,n)=>b[n>>3]>>(7-(n&7))&1;
+const base=raw(D.base),ob=raw(D.over),over=new Uint8Array(W*H).map((_,n)=>bit(ob,n));
+const plates=D.opts.map(o=>{const p=base.slice(),v=over.slice(),x=raw(o.px),b=raw(o.ov),[PX,PY,QX,QY]=o.patch,PW=QX-PX;
+ for(let y=PY;y<QY;y++)for(let c=PX;c<QX;c++){const s=(y-PY)*PW+c-PX,d=(y-Y0)*W+c;p[d]=x[s];v[d]=bit(b,s)}
+ for(const f of D.flips){const a=raw(f.px);for(let y=0;y<f.h;y++)for(let c=0;c<f.w;c++){const q=a[y*f.w+c],l=y+f.y-Y0;if(q&&l>=0&&l<H)p[l*W+c+f.x]=q}}
+ return{p,v}});
+const B=D.ball,bf=raw(B.frames);
+const pal0=raw(D.pal);
+const st={opt:2,hold:false,play:'idle',ball:'floor',view:200,look:'work',near:false};
+/* ---- the ball ---- */
+let v3=[.3,-.26,.918],bx=0,by=0,shown=false,free=true,drag=false,held=0,leg=0,seg=0,along=0,wait=0;
+function roll(dx,dy){const L=Math.hypot(dx,dy);if(L<1e-6)return;const a=L/B.radius,ux=dx/L,uy=dy/L*B.ysign,s=Math.sin(a),c=Math.cos(a),
+ t=v3[0]*ux+v3[1]*uy,z=v3[2],t2=t*c+z*s,z2=z*c-t*s;v3=[v3[0]+(t2-t)*ux,v3[1]+(t2-t)*uy,z2];const n=Math.hypot(...v3);v3=v3.map(q=>q/n)}
+function moveTo(x,y){roll(x-bx,(y-by)*1.2);bx=x;by=y}
+function pose(){let b=0,m=-9;for(let n=0;n<B.poles.length;n++){const p=B.poles[n],d=p[0]*v3[0]+p[1]*v3[1]+p[2]*v3[2];if(d>m){m=d;b=n}}return b}
+function restart(){leg=0;seg=0;along=0;wait=0;held=0;shown=false}
+function travel(dt){
+ if(held>0){held-=dt;shown=false;if(held<=0){wait=.5}return}
+ if(wait>0){wait-=dt;shown=false;return}
+ const set=D.paths[st.ball];if(!set){shown=false;return}
+ const P=set[leg%set.length],pts=P.pts;
+ if(seg===0&&along===0){bx=pts[0][0];by=pts[0][1]}
+ shown=true;free=!P.rail;let go=P.speed*dt;
+ while(go>0){const a=pts[seg],b=pts[seg+1];if(!b){leg++;seg=0;along=0;if(P.rail)held=6;else wait=.7;shown=false;return}
+  const L=Math.hypot(b[0]-a[0],(b[1]-a[1])*1.2),r=Math.min(go,L-along);along+=r;go-=r;moveTo(a[0]+(b[0]-a[0])*along/L,a[1]+(b[1]-a[1])*along/L);if(along>=L-1e-6){seg++;along=0}}}
+/* ---- the palette ---- */
+let spun=0;const tick={},rgb=new Uint8Array(768),lut=new Uint32Array(256);
+const F=new Map(),dec=s=>F.get(s)||(F.set(s,raw(s)),F.get(s));
+function put(at,q){rgb.set(q,at*3)}
+function colours(dt,o,song){const S=D.scenes[st.look];rgb.set(pal0);if(S.art)put(0,dec(S.art));put(48,dec(S.low));
+ for(const r of D.runs){let q=S.runs[r.name]||r;if(o.own[r.name])q=o.own[r.name][st.look];
+  if(r.on){const on=r.name==='songs'?song:r.name==='wish'?(song==null?1:-1):r.name==='levers'||r.name==='dest'?0:-1,A=dec(r.on),Z=dec(r.off);
+   for(let k=0;k<r.n;k++){const s=(k===on?A:Z).subarray(k*3,k*3+3);put(r.start+k,s)}continue}
+  let k=0;
+  if(r.kind==='state'){k=D.pose[r.name]||0;if(r.name==='trapbox'&&song!=null&&!(shown&&!free))k=0}
+  else{if(tick[r.name]==null)tick[r.name]=0;if(r.name!=='barrel'||song!=null||spun>0)tick[r.name]+=dt*1000/q.ms;k=Math.floor(tick[r.name])%q.f.length}
+  put(r.start,dec(q.f[Math.min(k,q.f.length-1)]))}
+ for(let n=0;n<256;n++)lut[n]=0xff000000|rgb[n*3+2]<<16|rgb[n*3+1]<<8|rgb[n*3];
+ for(let n=0;n<16;n++){const c=B.pal[n];ball16[n]=0xff000000|c[2]<<16|c[1]<<8|c[0]}}
+const ball16=new Uint32Array(16);
+/* ---- the screen ---- */
+const cv=$('c'),g=cv.getContext('2d'),im=g.createImageData(320,200),out=new Uint32Array(im.data.buffer);
+const off=document.createElement('canvas');off.width=320;off.height=200;const og=off.getContext('2d');
+let last=0;
+function song(){return st.play==='idle'?(held>0?leg%3:null):+st.play}
+function near(){return[16,Math.min(100,Math.max(0,228-st.view-2)),160,100]}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);if(now-last<15)return;last=now;
+ if(!drag)travel(dt);spun=Math.max(0,spun-dt);if(shown&&free&&bx>10&&bx<46&&by>276&&by<294)spun=.75;
+ const n=st.hold?0:st.opt,P=plates[n],t=st.view-Y0;colours(dt,D.opts[n],song());
+ for(let k=0,s=t*W;k<64000;k++,s++)out[k]=lut[P.p[s]];
+ if(shown){const f=pose()*B.w*B.h,x0=Math.round(bx-B.w/2),y0=Math.round(by-B.h/2);
+  for(let y=0;y<B.h;y++)for(let x=0;x<B.w;x++){const q=bf[f+y*B.w+x],X=x0+x,Y=y0+y-st.view;if(q===255||X<0||X>319||Y<0||Y>199)continue;
+   if(free&&P.v[(Y+t)*W+X])continue;if(!free&&'sf'.includes(D.opts[n].k)&&bx>74&&bx<92&&by>236&&Y+st.view>258-(X-82)*.29)continue;out[Y*320+X]=ball16[q]}}
+ og.putImageData(im,0,0);g.imageSmoothingEnabled=false;
+ if(st.near){const[a,b,w,h]=near();g.drawImage(off,a,b,w,h,0,0,320,200)}else g.drawImage(off,0,0)}
+/* ---- the keys ---- */
+function row(id,key,list,then){for(const[v,name]of list){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{st[key]=v;if(then)then();mark()};b._=()=>st[key]===v;$(id).append(b)}}
+function mark(){document.querySelectorAll('button').forEach(b=>{if(b._)b.setAttribute('aria-pressed',b._())});$('say').textContent=D.opts[st.opt].text}
+row('opts','opt',D.opts.map((o,n)=>[n,o.name]).filter(q=>!D.opts[q[0]].more));
+row('rest','opt',D.opts.map((o,n)=>[n,o.name]).filter(q=>D.opts[q[0]].more));
+$('more').onclick=()=>{const r=$('rest');r.hidden=!r.hidden;$('more').setAttribute('aria-expanded',!r.hidden)};
+row('play','play',[['idle','Idle'],['0','Song 1'],['1','Song 2'],['2','Song 3']]);
+row('ball','ball',[['floor','Rolling past'],['rail','By the rail, into it'],['none','None']],restart);
+row('view','view',[[200,'Higher'],[240,'Lower']]);
+row('size','near',[[false,'Whole screen'],[true,'Close up']]);
+row('look','look',Object.entries(D.scenes).map(([k,s])=>[k,s.label]));
+const h=$('hold');for(const e of['pointerdown'])h.addEventListener(e,()=>st.hold=true);for(const e of['pointerup','pointercancel','pointerleave','blur'])h.addEventListener(e,()=>st.hold=false);
+h.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')st.hold=true});h.addEventListener('keyup',()=>st.hold=false);h.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{const k='1234567'.indexOf(e.key);if(k>=0&&e.key){st.opt=k;mark()}});
+function at(e){const r=cv.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*320,y=(e.clientY-r.top)/r.height*200;if(st.near){const[a,b,w,h]=near();x=a+x*w/320;y=b+y*h/200}return[x,y+st.view]}
+cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);[bx,by]=at(e);shown=true;free=true;held=0});
+cv.addEventListener('pointermove',e=>{if(drag)moveTo(...at(e))});
+for(const e of['pointerup','pointercancel'])cv.addEventListener(e,()=>{drag=false;restart()});
+mark();requestAnimationFrame(frame);
+</script></body></html>

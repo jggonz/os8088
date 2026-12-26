@@ -1,0 +1,314 @@
+; ESCAPEMENT'S INSTRUMENTS AND EFFECTS (EMUSIC.md). The FORMAT is
+; apps/flipper/music/bank.bmb's, unchanged: that file's head describes it. It has no
+; `fitting` lines: this table's two fittings are two order tables in a song, and a
+; phrase names the instrument it is played on.
+
+; --- THE MUSIC BOX ------------------------------------------------------------------
+; A steel tooth: the modulator, six times the note, is the "ting" (partials 5 and 7,
+; 7 dB down) and is gone in 60 ms; the carrier falls 9 dB in 0.2 s and then rings, 20 dB
+; a second, WHATEVER THE GATE SAYS: no sustain bit, and the release is the same slow
+; rate. So on the AdLib a note's length is only when the next one is struck, and a
+; gate (q) is written for the SPEAKER alone.
+; There a tooth is one frame of the octave above and then the note. `box1M` ... are for
+; LONG notes: the note, then the chord under it a tooth at a time, not a buzz: the name
+; says what the written note is to its chord: root, third, fifth, Major or minor.
+inst box
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 12 12 0
+  spkonly
+inst box1M
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 12 12 0 0 0 0 | 0 0 0 0 -5 -5 -5 -5 -8 -8 -8 -8
+  spkonly
+inst box1m
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 12 12 0 0 0 0 | 0 0 0 0 -5 -5 -5 -5 -9 -9 -9 -9
+  spkonly
+inst box3M
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 12 12 0 0 0 0 | 0 0 0 0 -4 -4 -4 -4 -9 -9 -9 -9
+  spkonly
+inst box5M
+  fm  06 1D F8 F6 00 / 01 00 F5 34 00 / 00
+  macro 12 12 0 0 0 0 | 0 0 0 0 -3 -3 -3 -3 -7 -7 -7 -7
+  spkonly
+; the same comb with the lid down, for `under`: less of the ting, under half as loud; an octave
+; lower on the speaker, and no attack there
+inst com
+  fm  04 24 F8 86 00 / 01 02 F5 34 00 / 00
+  macro -12
+  spkonly
+; THE COMB BACKWARDS: silence, then the note swells, is brightest at its end and stops dead.
+; Its gate must leave three sub-ticks before the next (q3): a key let go and struck in one
+; write starts its attack from where it was, which is the top. On the speaker the octave
+; comes LAST: after an eighth, or (`xob4`) after a quarter
+inst xob
+  fm  26 22 50 0F 00 / 21 04 50 0F 00 / 00
+  macro 0 0 0 12 12 0
+  spkonly
+inst xob4
+  fm  26 22 50 0F 00 / 21 04 50 0F 00 / 00
+  macro 0 0 0 0 0 0 0 0 0 0 0 0 12 12 0
+  spkonly
+
+; --- ROUND IT -------------------------------------------------------------------------
+inst pizz               ; a plucked bass: the modulator holds one level, after the key too: the pitch is true
+  fm  21 1A F0 00 00 / 01 00 F6 36 00 / 04
+  macro 12
+  spkonly
+inst bow                ; a cello: a slow start, held
+  fm  21 1A F0 00 00 / 21 08 90 06 00 / 06
+  macro 12
+  spkonly
+inst bell               ; carrier x2, modulator x7: partials at 1, 2.5, 4.5 of a note an
+  fm  07 24 F4 34 00 / 02 01 F4 33 00 / 00      ; octave above the one written
+  macro 24 24 12
+  spkonly
+  spk 5
+inst tick               ; the escapement. One patch, the AdLib's second drum channel
+  fm  05 08 FC FF 00 / 04 00 FA FA 00 / 0C
+  macro 24
+  spkonly
+  spk 2
+  alt
+inst tickq              ; ...not heard on the speaker
+  fm  05 08 FC FF 00 / 04 00 FA FA 00 / 0C
+  alt
+inst thud               ; a case knocked with the knuckles; a drum
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+  macro 0 0 -5 -5 -12
+  spkonly
+  spk 2
+inst thudq
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+
+drum i tick   e5
+drum n tick   b4
+drum I tickq  e5
+drum N tickq  b4
+drum g bell   g3
+drum d bell   d4
+drum e bell   e3
+drum k thud   e2
+drum K thudq  e2
+drum t thud   b2
+
+; --- THE EFFECTS (sfx.map: which event plays which) -----------------------------------
+; Every pitch is one of G A B D E, which the three songs, midnight and the stings all
+; share, so nothing struck is ever a wrong note; the alarms (outlane, tilt) are E and B
+; flat on purpose. Event Horizon's rules hold: what fires often is on ONE patch
+; (fxhit), nothing is shorter than two sub-ticks, a speaker version is short.
+; PRIORITIES: 1 flippers, the rail under the ball; 2 nudge, winding, song picked; 3 wheels,
+; cups, bob, keys, spinner; 4 a journey's start; 5 a shot made; 6 strokes, the
+; cuckoo, saved, the box; 7 tilt.
+inst fxhit
+  fm  07 1E F6 55 00 / 01 00 F4 26 00 / 04
+inst fxpipe             ; a stopped wooden pipe: the owl, the cuckoo, mice, and all that slides
+  fm  23 2A F0 06 00 / 21 00 A0 07 00 / 00
+inst fxbell             ; the tower's own bell: rings on after its key is up
+  fm  07 24 F4 34 00 / 02 00 F4 33 00 / 00
+inst fxbuzz             ; a spring
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A
+
+; --- the flippers: brass levers in a wooden case. The two high ones are smaller
+sfx flipl    inst fxhit prio 1 sens 255 : t=5 n=g3 v=10
+sfxspk flipl : t=2 n=g3
+sfx flipr    inst fxhit prio 1 sens 255 : t=5 n=a3 v=10
+sfxspk flipr : t=2 n=a3
+sfx fliptop  inst fxhit prio 1 sens 255 : t=5 n=d4 v=9
+sfxspk fliptop : t=2 n=d4
+sfx flipclaw inst fxhit prio 1 sens 255 : t=5 n=e4 v=9
+sfxspk flipclaw : t=2 n=e4
+sfx flipup   inst fxhit prio 1 sens 255 : t=5 n=d3 v=5
+sfxspk flipup : none
+
+; --- the launch
+; the shaft winding: one click of its pawl; the engine's strength lifts it, a tone and more
+sfx wind     inst fxhit prio 2 sens 4 : t=5 n=g4 v=9
+sfxspk wind : t=2 n=g4
+; the spring lets go and the screw carries the ball up: 1.3 s, its clip
+sfx launch   inst fxhit prio 4 sens 255 : t=5 n=d3 v=15 ; t=7 n=g4 v=11 ; t=7 n=b4 v=11 ; t=7 n=a4 v=11 ;
+             t=7 n=d5 v=11 ; t=6 n=b4 v=12 ; t=6 n=e5 v=12 ; t=6 n=d5 v=12 ; t=5 n=g5 v=12 ; t=5 n=e5 v=13 ;
+             t=5 n=a5 v=13 ; t=12 n=b5 v=13
+sfxspk launch : t=5 n=d3 s=40 ; t=4 n=g4 ; t=3 n=r ; t=4 n=b4 ; t=3 n=r ; t=4 n=a4 ; t=3 n=r ; t=4 n=d5 ; t=3 n=r ;
+             t=4 n=b4 ; t=2 n=r ; t=4 n=e5 ; t=2 n=r ; t=4 n=d5 ; t=2 n=r ; t=4 n=g5 ; t=2 n=r ; t=5 n=b5
+; the first of a game: the tower stops. Tick, tock, slower, and one stroke of seven
+sfx stopped  inst fxhit prio 4 sens 255 : t=9 n=e5 v=13 ; t=11 n=b4 v=12 ; t=14 n=e5 v=11 ; t=18 n=b4 v=9 ; t=20 n=e3 v=15
+sfxspk stopped : t=2 n=e6 ; t=7 n=r ; t=2 n=b5 ; t=9 n=r ; t=2 n=e6 ; t=12 n=r ; t=2 n=b5 ; t=16 n=r ; t=12 n=e3
+sfx serve    inst fxhit prio 4 sens 255 : t=3 n=d4 v=11 ; t=6 n=g4 v=11
+sfxspk serve : t=2 n=d4 ; t=2 n=g4
+
+; --- what the ball hits
+sfx wheel0   inst fxhit prio 3 sens 255 : t=2 n=e4 v=13 ; t=4 n=b4 v=12 legato
+sfxspk wheel0 : t=2 n=e4 ; t=2 n=b4
+sfx wheel1   inst fxhit prio 3 sens 255 : t=2 n=d5 v=13 ; t=4 n=a4 v=12 legato
+sfxspk wheel1 : t=2 n=d5 ; t=2 n=a4
+sfx cup0     inst fxhit prio 3 sens 255 : t=7 n=d6 v=14
+sfxspk cup0 : t=2 n=d7 ; t=3 n=d6
+sfx cup1     inst fxhit prio 3 sens 255 : t=7 n=e6 v=14
+sfxspk cup1 : t=2 n=e7 ; t=3 n=e6
+sfx cup2     inst fxhit prio 3 sens 255 : t=7 n=g6 v=14
+sfxspk cup2 : t=2 n=g7 ; t=3 n=g6
+sfx bob      inst fxhit prio 3 sens 255 : t=2 n=b3 v=15 ; t=7 n=e3 v=15 legato
+sfxspk bob : t=2 n=b3 ; t=4 n=e3
+sfx spin     inst fxhit prio 3 sens 255 : t=5 n=b5 v=9
+sfxspk spin : t=2 n=b5
+; a key winds: two clicks of the ratchet and the note it is wound to, six of them
+sfx key0     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=g4 v=14
+sfx key1     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=a4 v=14
+sfx key2     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=b4 v=14
+sfx key3     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=d5 v=14
+sfx key4     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=e5 v=14
+sfx key5     inst fxhit prio 3 sens 255 : t=3 n=e4 v=11 ; t=3 n=e4 v=12 ; t=5 n=g5 v=14
+; a lever goes over: the clunk of the frame, and a bell in the box down the line
+sfx lever0   inst fxhit prio 5 sens 255 : t=4 n=g2 v=15 ; t=9 n=g5 v=14
+sfxspk lever0 : t=2 n=g3 ; t=2 n=r ; t=2 n=g6 ; t=4 n=g5
+sfx lever1   inst fxhit prio 5 sens 255 : t=4 n=g2 v=15 ; t=9 n=b5 v=14
+sfxspk lever1 : t=2 n=g3 ; t=2 n=r ; t=2 n=b6 ; t=4 n=b5
+sfx lever2   inst fxhit prio 5 sens 255 : t=4 n=g2 v=15 ; t=9 n=d6 v=14
+sfxspk lever2 : t=2 n=g3 ; t=2 n=r ; t=2 n=d7 ; t=4 n=d6
+; THE GREAT CLOCK is struck
+sfx strike   inst fxbell prio 5 sens 255 : t=16 n=e3 v=15
+sfxspk strike : t=2 n=b5 ; t=2 n=e5 ; t=3 n=b4 ; t=9 n=e4
+
+; --- the rail
+sfx points   inst fxhit prio 3 sens 255 : t=3 n=d3 v=14 ; t=5 n=a5 v=11
+sfxspk points : t=2 n=d3 ; t=2 n=a5
+sfx rail     inst fxhit prio 4 sens 255 : t=3 n=d4 v=13 ; t=4 n=g4 v=12 ; t=4 n=a4 v=12 ; t=4 n=b4 v=12 ; t=5 n=d5 v=12
+sfxspk rail : t=2 n=d4 ; t=2 n=g4 ; t=2 n=a4 ; t=2 n=b4 ; t=2 n=d5
+; ...and what is under it while it rides: a joint in the brass, ta-tack. The engine's, one a joint
+sfx railjoint inst fxhit prio 1 sens 255 : t=3 n=e6 v=6 ; t=4 n=d6 v=5
+sfxspk railjoint : t=2 n=e6
+sfx rollback inst fxhit prio 4 sens 255 : t=4 n=d5 v=11 ; t=4 n=a4 v=11 ; t=7 n=e4 v=11
+sfxspk rollback : t=2 n=d5 ; t=2 n=a4 ; t=3 n=e4
+sfx trap0    inst fxhit prio 5 sens 255 : t=3 n=e4 v=14 ; t=4 n=a2 v=15 ; t=7 n=d5 v=13
+sfxspk trap0 : t=2 n=e4 ; t=4 n=a3 s=-48 ; t=3 n=d5
+sfx trap1    inst fxhit prio 5 sens 255 : t=3 n=e4 v=14 ; t=4 n=a2 v=15 ; t=7 n=a4 v=13
+sfxspk trap1 : t=2 n=e4 ; t=4 n=a3 s=-48 ; t=3 n=a4
+sfx home     inst fxhit prio 5 sens 255 : t=3 n=a4 v=12 ; t=7 n=d5 v=13
+sfxspk home : t=2 n=a4 ; t=3 n=d5
+sfx up       inst fxhit prio 5 sens 255 : t=3 n=d5 v=13 ; t=3 n=g5 v=13 ; t=9 n=b5 v=14
+sfxspk up : t=2 n=d5 ; t=2 n=g5 ; t=4 n=b5
+sfx round    inst fxhit prio 5 sens 255 : t=3 n=g5 v=13 ; t=3 n=b5 v=13 ; t=9 n=d6 v=14
+sfxspk round : t=2 n=g5 ; t=2 n=b5 ; t=4 n=d6
+; the siding, once more in nine seconds: the owl's hunt, a step higher each time
+sfx hunt1    inst fxhit prio 5 sens 255 : t=3 n=d4 v=13 ; t=7 n=g4 v=14
+sfx hunt2    inst fxhit prio 5 sens 255 : t=3 n=e4 v=13 ; t=7 n=a4 v=14
+sfx hunt3    inst fxhit prio 5 sens 255 : t=3 n=g4 v=13 ; t=7 n=b4 v=14
+sfx hunt4    inst fxhit prio 5 sens 255 : t=3 n=a4 v=13 ; t=7 n=d5 v=14
+sfx hunt5    inst fxhit prio 5 sens 255 : t=3 n=b4 v=13 ; t=7 n=e5 v=14
+sfx slip     inst fxhit prio 4 sens 255 : t=4 n=b4 v=12 ; t=8 n=g2 v=15
+sfxspk slip : t=2 n=b4 ; t=2 n=r ; t=4 n=g3
+
+; --- who lives there
+sfx vane     inst fxpipe prio 3 sens 255 : t=7 n=a5 s=9 v=9 ; t=9 n=d6 s=-9 v=8 legato
+sfxspk vane : t=3 n=a5 s=20 ; t=2 n=r ; t=3 n=b5 s=20 ; t=2 n=r ; t=3 n=a5 s=20
+; the owl: two notes, the second lower, longer and falling away
+sfx hoot     inst fxpipe prio 5 sens 255 : t=11 n=g4 v=14 ; t=4 n=r ; t=22 n=e4 s=-1 v=15
+sfxspk hoot : t=9 n=g4 ; t=4 n=r ; t=18 n=e4 s=-1
+; a mouse: a squeak that turns up at its end. Three sizes of mouse
+sfx mouse0   inst fxpipe prio 5 sens 255 : t=4 n=b6 s=12 v=12 ; t=2 n=r ; t=5 n=d7 s=24 v=12
+sfxspk mouse0 : t=3 n=b6 s=20 ; t=2 n=r ; t=4 n=d7 s=32
+sfx mouse1   inst fxpipe prio 5 sens 255 : t=4 n=d7 s=12 v=12 ; t=2 n=r ; t=5 n=e7 s=24 v=12
+sfxspk mouse1 : t=3 n=d7 s=20 ; t=2 n=r ; t=4 n=e7 s=32
+sfx mouse2   inst fxpipe prio 5 sens 255 : t=4 n=e7 s=12 v=12 ; t=2 n=r ; t=5 n=g7 s=24 v=12
+sfxspk mouse2 : t=3 n=e7 s=20 ; t=2 n=r ; t=4 n=g7 s=32
+sfx mice     inst fxpipe prio 3 sens 255 : t=3 n=e7 v=7 ; t=5 n=r ; t=3 n=g7 v=7 ; t=2 n=r ; t=3 n=e7 v=7
+sfxspk mice : t=2 n=e7 ; t=4 n=r ; t=2 n=g7
+; all three: the latch falls across the left drop
+sfx latched  inst fxhit prio 6 sens 255 : t=4 n=g2 v=15 ; t=3 n=d5 v=13 ; t=3 n=g5 v=13 ; t=9 n=b5 v=14
+sfxspk latched : t=3 n=g3 ; t=2 n=r ; t=2 n=d5 ; t=2 n=g5 ; t=4 n=b5
+sfx unlatched inst fxhit prio 4 sens 255 : t=3 n=b4 v=11 ; t=6 n=e3 v=13
+sfxspk unlatched : t=2 n=b4 ; t=3 n=e3
+; the mouse run: 1.2 s of small feet
+sfx under    inst fxhit prio 5 sens 255 : t=4 n=e6 v=8 ; t=3 n=g6 v=9 ; t=6 n=e6 v=9 ; t=3 n=d6 v=10 ; t=4 n=e6 v=10 ;
+             t=7 n=b5 v=10 ; t=3 n=d6 v=11 ; t=4 n=e6 v=11 ; t=3 n=g6 v=10 ; t=7 n=d6 v=10 ; t=3 n=e6 v=9 ;
+             t=4 n=b5 v=9 ; t=8 n=d6 v=8
+sfxspk under : t=2 n=e6 ; t=2 n=r ; t=2 n=g6 ; t=5 n=r ; t=2 n=d6 ; t=2 n=r ; t=2 n=e6 ; t=6 n=r ; t=2 n=b5 ; t=2 n=r ;
+             t=2 n=d6 ; t=2 n=r ; t=2 n=g6 ; t=6 n=r ; t=2 n=e6 ; t=2 n=r ; t=2 n=b5 ; t=5 n=r ; t=2 n=d6
+sfx popup    inst fxhit prio 5 sens 255 : t=2 n=d4 v=14 ; t=7 n=d5 v=14 legato
+sfxspk popup : t=5 n=d4 s=48
+; THE CUCKOO comes out: her third falls, and it is a minor one, G and E
+sfx cuckoo   inst fxpipe prio 6 sens 255 : t=9 n=g5 v=15 ; t=4 n=r ; t=18 n=e5 v=15
+sfxspk cuckoo : t=9 n=g5 ; t=4 n=r ; t=16 n=e5
+sfx bird     inst fxhit prio 6 sens 255 : t=3 n=g5 v=15 ; t=3 n=b5 v=15 ; t=3 n=d6 v=15 ; t=12 n=g6 v=15
+sfxspk bird : t=2 n=g5 ; t=2 n=b5 ; t=2 n=d6 ; t=2 n=g6 ; t=2 n=d6 ; t=5 n=g6
+
+; --- the music box
+; the lid goes up, 0.8 s: its hinge, then the comb run with a thumb
+sfx grab     inst fxhit prio 6 sens 255 : t=5 n=a2 v=15 ; t=7 n=e4 v=7 ; t=7 n=g4 v=8 ; t=4 n=d5 v=12 ; t=4 n=g5 v=12 ;
+             t=4 n=b5 v=13 ; t=12 n=d6 v=14
+sfxspk grab : t=3 n=a3 s=-48 ; t=2 n=r ; t=10 n=e3 s=6 j=31 ; t=3 n=r ; t=3 n=d5 ; t=3 n=g5 ; t=3 n=b5 ; t=6 n=d6
+; which song? Each says its own beginning
+sfx pick0    inst fxhit prio 6 sens 255 : t=5 n=d5 v=13 ; t=8 n=g5 v=14 ; t=5 n=f+5 v=13 ; t=10 n=g5 v=14
+sfxspk pick0 : t=4 n=d5 ; t=7 n=g5 ; t=4 n=f+5 ; t=6 n=g5
+sfx pick1    inst fxhit prio 6 sens 255 : t=5 n=e4 v=13 ; t=5 n=f+4 v=13 ; t=5 n=g4 v=13 ; t=5 n=a4 v=13 ; t=9 n=b4 v=14
+sfxspk pick1 : t=4 n=e4 ; t=4 n=f+4 ; t=4 n=g4 ; t=4 n=a4 ; t=6 n=b4
+sfx pick2    inst fxhit prio 6 sens 255 : t=5 n=e5 v=13 ; t=9 n=g5 v=14 ; t=5 n=a5 v=13 ; t=10 n=b5 v=14
+sfxspk pick2 : t=4 n=e5 ; t=8 n=g5 ; t=4 n=a5 ; t=6 n=b5
+; the drawer throws the ball: a thump, and out of the way of the song
+sfx throw    inst fxhit prio 5 sens 255 : t=2 n=b3 v=15 ; t=6 n=e2 v=15 legato
+sfxspk throw : t=5 n=e3 s=56
+sfx songend  inst fxhit prio 3 sens 255 : t=5 n=b5 v=9 ; t=9 n=g5 v=8
+sfxspk songend : t=2 n=b5 ; t=2 n=r ; t=3 n=g5
+
+; --- MIDNIGHT: twelve bells, each a step nearer home, E to G (they sound an octave higher)
+sfx stroke1  inst fxbell prio 6 sens 255 : t=14 n=e3 v=15
+sfxspk stroke1 : t=2 n=b5 ; t=2 n=e5 ; t=8 n=e4
+sfx stroke2  inst fxbell prio 6 sens 255 : t=14 n=g3 v=15
+sfxspk stroke2 : t=2 n=d6 ; t=2 n=g5 ; t=8 n=g4
+sfx stroke3  inst fxbell prio 6 sens 255 : t=14 n=a3 v=15
+sfxspk stroke3 : t=2 n=e6 ; t=2 n=a5 ; t=8 n=a4
+sfx stroke4  inst fxbell prio 6 sens 255 : t=14 n=b3 v=15
+sfxspk stroke4 : t=2 n=f+6 ; t=2 n=b5 ; t=8 n=b4
+sfx stroke5  inst fxbell prio 6 sens 255 : t=14 n=d4 v=15
+sfxspk stroke5 : t=2 n=a6 ; t=2 n=d6 ; t=8 n=d5
+sfx stroke6  inst fxbell prio 6 sens 255 : t=14 n=e4 v=15
+sfxspk stroke6 : t=2 n=b6 ; t=2 n=e6 ; t=8 n=e5
+sfx stroke7  inst fxbell prio 6 sens 255 : t=14 n=g4 v=15
+sfxspk stroke7 : t=2 n=d7 ; t=2 n=g6 ; t=8 n=g5
+sfx stroke8  inst fxbell prio 6 sens 255 : t=14 n=a4 v=15
+sfxspk stroke8 : t=2 n=e7 ; t=2 n=a6 ; t=8 n=a5
+sfx stroke9  inst fxbell prio 6 sens 255 : t=14 n=b4 v=15
+sfxspk stroke9 : t=2 n=f+7 ; t=2 n=b6 ; t=8 n=b5
+sfx stroke10 inst fxbell prio 6 sens 255 : t=14 n=d5 v=15
+sfxspk stroke10 : t=2 n=a7 ; t=2 n=d7 ; t=8 n=d6
+sfx stroke11 inst fxbell prio 6 sens 255 : t=14 n=e5 v=15
+sfxspk stroke11 : t=2 n=b7 ; t=2 n=e7 ; t=8 n=e6
+sfx stroke12 inst fxbell prio 6 sens 255 : t=14 n=g5 v=15
+sfxspk stroke12 : t=2 n=d8 ; t=2 n=g7 ; t=8 n=g6
+
+; --- the ball kept, and lost
+sfx outlane  inst fxbuzz prio 5 sens 255 : t=4 n=e5 v=11 ; t=4 n=b-4 v=11 legato ; t=4 n=e5 v=11 legato ; t=4 n=b-4 v=11 legato
+sfxspk outlane : t=3 n=e5 ; t=3 n=b-4 ; t=3 n=e5 ; t=3 n=b-4
+; the catch has it: a clunk, and (the second) the works begin to go the other way
+sfx caught1  inst fxhit prio 6 sens 255 : t=3 n=b3 v=14 ; t=7 n=g2 v=15
+sfxspk caught1 : t=2 n=b3 ; t=3 n=g3
+sfx caught2  inst fxhit prio 6 sens 255 : t=3 n=b3 v=14 ; t=11 n=g2 v=15 ; t=10 n=b4 v=9 ; t=8 n=e5 v=10 ; t=6 n=b4 v=11 ;
+             t=5 n=e5 v=12
+sfxspk caught2 : t=2 n=b3 ; t=3 n=g3 ; t=9 n=r ; t=2 n=b5 ; t=8 n=r ; t=2 n=e6 ; t=6 n=r ; t=2 n=b5 ; t=4 n=r ; t=2 n=e6
+sfx spring   inst fxbuzz prio 6 sens 255 : t=3 n=g3 s=40 v=12 ; t=3 n=b3 s=40 v=12 legato ; t=3 n=e4 s=40 v=12 legato ;
+             t=5 n=g4 s=48 v=12 legato
+sfxspk spring : t=3 n=g3 s=64 ; t=3 n=b3 s=64 ; t=3 n=e4 s=64 ; t=4 n=g4 s=80
+sfx saved    inst fxhit prio 6 sens 255 : t=3 n=g4 v=13 ; t=3 n=d5 v=13 ; t=9 n=g5 v=14
+sfxspk saved : t=2 n=g4 ; t=2 n=d5 ; t=4 n=g5
+; time goes on: one tick, the right way up
+sfx forward  inst fxhit prio 6 sens 255 : t=4 n=e5 v=13 ; t=9 n=g5 v=13
+sfxspk forward : t=2 n=e6 ; t=3 n=g5
+sfx nudge    inst fxhit prio 2 sens 255 : t=5 n=e2 v=14
+sfxspk nudge : t=2 n=e3 s=-48
+sfx tiltwarn inst fxbuzz prio 6 sens 255 : t=4 n=e3 v=14 ; t=2 n=r ; t=4 n=e3 v=14
+sfxspk tiltwarn : t=4 n=e3 j=31 ; t=2 n=r ; t=4 n=e3 j=31
+; THE MAINSPRING lets go, 1.6 s: it shivers, tightens, flies, and swings to rest, not level
+sfx tilt     inst fxbuzz prio 7 sens 255 : t=8 n=e3 s=10 v=12 ; t=8 n=b-3 s=16 v=13 legato ; t=9 n=b-4 s=-60 v=15 legato ;
+             t=8 n=g2 s=44 v=14 legato ; t=9 n=e3 s=-32 v=13 legato ; t=9 n=a2 s=24 v=11 legato ; t=10 n=d3 s=-14 v=9 legato ;
+             t=12 n=b2 s=-4 v=7 legato
+sfxspk tilt : t=7 n=e3 s=10 j=31 ; t=7 n=b-3 s=16 j=31 ; t=10 n=b-5 s=-72 ; t=8 n=g3 s=48 ; t=8 n=e4 s=-36 ; t=9 n=a3 s=26 ;
+             t=9 n=d4 s=-16 ; t=14 n=b3 s=-4 j=7
+
+; --- MIDNIGHT'S KING (kingmid/bank-add.bmb). AFTER everything else, so that no instrument or
+; effect before it changed its number: a song may name an instrument up to the 32nd
+inst giant              ; low brass, held; on the speaker the comb chatters over each long note
+  fm  21 16 A0 05 00 / 21 04 A0 07 00 / 0C
+  macro 0 0 0 0 0 0 0 0 | 24 24 19 19 24 24 12 12 0 0
+  spkonly

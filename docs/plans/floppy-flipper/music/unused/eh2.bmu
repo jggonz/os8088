@@ -1,0 +1,106 @@
+; FLOPPY FLIPPER - Event Horizon, candidate 2: "Slingshot"
+; A funk groove: a slap-bass riff, a clavinet's off-beat chank, a hollow
+; lead that asks a bar and lets the bass answer.
+;
+; E DORIAN (E F+ G A B C+ D: the minor with the bright sixth, the funk mode)
+; at 117 BPM with SWUNG 16ths: the rows go 8 and 6 sub-ticks (146 and 110 ms),
+; an 8th 14, a bar of 4/4 112 sub-ticks (2.05 s), a pattern ONE bar.
+;
+; THE VAMP is the dorian one, Em7 to A7, a bar each. THE RIFF is the bass's:
+; the root, a ghost, the octave popped, the seventh, the octave - and a
+; five-note walk up to the next bar's root. THE LICK is ten 16ths of E minor
+; pentatonic and a beat and a half of silence, every bar.
+;
+; Intro (2 bars, once): the riff alone under the hats.
+; A  (8 bars)  the lick and its answers over the vamp.
+; B  (8 bars)  up to A: a tune that runs the whole bar, A7 A7 G D, A7 A7 Bm Bm.
+; A  (8 bars)  again.
+; C  (4 bars)  the break: the lead out, the bass and the drums alone, a
+;              climb in octave pops and a four-note pickup back to the lick.
+; The loop is A B A C: 28 bars, 3,136 sub-ticks, 57.4 s.
+;
+; THE SPEAKER: the lick, then the riff's walk-up in the lick's silence (an
+; octave up, the bank's rule), every bar of A - a duet for one voice. The
+; kick blips on beat 1 and the snare on 2 and 4; 2 lands on a note's start
+; and 4 in the silence. C is the bass's own. The clavinet is the chip's.
+; THE ADLIB: sq, slap and clav for the whole song - no re-patch.
+
+song eh2 "Slingshot"
+groove 8 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale e f+ g a b c+ d
+voice lead sq
+voice bass slap
+voice chord clav
+
+; --- the riff, a bar a chord ---------------------------------------------------
+bass REm  = o2 v13 l16 e8 r e >e r d e r8 <g a b >d e r |
+bass RA   = o2 v13 l16 a8 r a >a r g a r8 <e g a >c+ e r |
+bass RG   = o2 v13 l16 g8 r g >g r f+ g r8 <d g a b >d r |
+bass RD   = o2 v13 l16 d8 r d >d r c+ d r8 <a >d e f+ a r |
+bass RBm  = o2 v13 l16 b8 r b >b r a b r8 <f+ a b >d f+ r |
+bass RUp  = o2 v13 l16 e8 >e8 <g8 >g8 <a8 >a8 <b >b >d e |
+; the clavinet: the "a" of 1, the "and" of 2, the "and" of 4
+chord CI   = o4 v6 [g b >d]1 |
+chord CEm  = o4 v9 l16 r8. [g b >d] r8 [g b >d] r4 r8. [g b >d] r |
+chord CA7  = o4 v9 l16 r8. [g >c+ e] r8 [g >c+ e] r4 r8. [g >c+ e] r |
+chord CD   = o4 v9 l16 r8. [f+ a >d] r8 [f+ a >d] r4 r8. [f+ a >d] r |
+chord CBm  = o4 v9 l16 r8. [f+ b >d] r8 [f+ b >d] r4 r8. [f+ b >d] r |
+; kick v14; hat v9 (3 sub-ticks an 8th, 3 or 5 a 16th); snare v13, 8 sub-ticks
+drum DI   = q11 v9 h8 h8 h8 h8 h8 h8 h8 h8 |
+drum DF   = l16 v14 k8 q11 v9 h8 q6 v13 s8 q3 v9 h q0 v14 K q11 v9 h8 q0 v14 K8 q6 v13 s8 q3 v9 h h |
+drum DF2  = l16 v14 k8 q11 v9 h8 q6 v13 s8 q3 v9 h q0 v14 K q11 v9 h8 q0 v14 K8 q2 v12 S S q0 v14 T t |
+drum DBk  = l16 v14 k8 q0 K q3 v9 h q6 v13 s8 q3 v9 h h q0 v14 K K q3 v9 h h q6 v13 s8 q3 v9 h q0 v14 K |
+
+; --- A: the lick ------------------------------------------------------------------
+lead LA1 = v13 o5 l16 e8 r e g e r d e8 r8 r4 |
+lead LA2 = v13 o5 l16 r8 e g a8 r a b a g8 r4 |
+lead LA3 = v13 o5 l16 b8 r b >d <b r a b8 r8 r4 |
+lead LA4 = v13 o6 l16 e8 d <b a8 g e d8 e8 r4 |
+lead LA8 = v13 o6 l16 e8 d <b a8 g e d8 e8 g a b >d |
+
+; --- B: the tune ------------------------------------------------------------------
+lead LB1 = v13 o5 l16 c+8 e8 g8 e a8. g8. e8 r |
+lead LB2 = v13 o5 l16 c+8 e8 g8 e a8. b8. a8 r |
+lead LB3 = v13 o5 l16 b8 g8 d8 g b8. a8. g8 r |
+lead LB4 = v13 o5 l16 a8 f+8 d8 f+ a8. f+8. d8 r |
+lead LB7 = v13 o5 l16 b8 >d8 f+8 d <b8. >d8. <b8 r |
+lead LB8 = v13 o5 l16 b8 a8 f+8 e8 d8 e8 f+ a b >d |
+
+; --- C: the break -----------------------------------------------------------------
+lead LCp = v13 o4 l16 r2 r4 b >d e g |
+
+order -   REm  CI   DI            ; the intro (one soft chord held: every patch is written under it)
+order -   RA   CA7  DF2
+order LA1 REm  CEm  DF            ; 2: A - the loop comes back here
+order LA2 RA   CA7  DF
+order LA3 REm  CEm  DF
+order LA4 RA   CA7  DF
+order LA1 REm  CEm  DF
+order LA2 RA   CA7  DF
+order LA3 REm  CEm  DF
+order LA8 RA   CA7  DF2
+order LB1 RA   CA7  DF            ; B
+order LB2 RA   CA7  DF
+order LB3 RG   CEm  DF
+order LB4 RD   CD   DF
+order LB1 RA   CA7  DF
+order LB2 RA   CA7  DF
+order LB7 RBm  CBm  DF
+order LB8 RBm  CBm  DF2
+order LA1 REm  CEm  DF            ; A
+order LA2 RA   CA7  DF
+order LA3 REm  CEm  DF
+order LA4 RA   CA7  DF
+order LA1 REm  CEm  DF
+order LA2 RA   CA7  DF
+order LA3 REm  CEm  DF
+order LA4 RA   CA7  DF2
+order -   REm  CEm  DBk           ; C, the break
+order -   RA   CA7  DBk
+order -   REm  CEm  DBk
+order LCp RUp  -    DF2
+loop 2

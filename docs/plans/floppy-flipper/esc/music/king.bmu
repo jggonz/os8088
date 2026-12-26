@@ -1,0 +1,76 @@
+; ESCAPEMENT - "In the Hall of the Mountain King" (Edvard Grieg, Peer Gynt, 1875), in TWO
+; FITTINGS (clock.bmu's head says how). WRITTEN BY emusic.py (`king`), which is where to
+; change it: the whole point of the piece is that it speeds up, the sequencer has one
+; tempo a song, and so A ROW HERE IS ONE SUB-TICK and every length is worked out.
+;
+; E minor. A pattern is 240 rows, 4.4 s, and holds MORE BARS OF 2/4 EACH TIME: 4, 5, 6, 7, 8,
+; 9, 9, so a pattern's end is always a bar line, and the tune goes from 131 to 246 to the
+; quarter without a step in it. The 24 bars of the first statement, as Grieg has them:
+; the theme twice, twice in the dominant, twice at home; low, then an octave up, then
+; two. 30.8 s; then one held low note, a tick and a tock, and it creeps in again.
+;   under   the lid down, 109 to the quarter and STEADY, two bars of 4/4 a pattern: the
+;           theme, the theme an octave up, the dominant, and two bars of standing still
+;   play    louder bar by bar; on tiptoe at first (the tune, a bass, a tick), chords from
+;           the second pattern, the bass in octaves and the drum from the fifth
+song king "In the Hall of the Mountain King"
+fittings 2
+groove 1
+unit 4
+rows 240
+spkbass
+dissonant
+scale e f+ g a b d b- f c c+ d+
+voice lead com
+voice bass pizz
+voice chord com
+voice drum tick
+lead  K1 = @box r:40 o3 q5 v9 e:13 v8 f+:13 g:12 a:13 v9 b:13 v8 g:12 b:25 v9 b-:13 v8 f+:12 b-:25 v9 a:12 v8 f:13 a:24 |
+bass  B1 = @bow q6 v11 e:40 @pizz q40 v9 o2 e:51 o1 b:50 o2 e:50 e:49 |
+chord C1 = r:40 v5 r:51 r:50 r:50 r:49 |
+drum  T1 = v9 i:20 v8 n:20 v9 i:26 v8 n:25 v9 i:25 v8 n:25 v9 i:25 v8 n:25 v9 i:25 v8 n:24 |
+lead  K2 = @box o3 q5 v10 e:13 v9 f+:12 g:13 a:12 v10 b:12 v9 g:13 b:12 o4 e:12 v10 d:12 o3 v9 b:12 g:12 b:12 o4 v10 d:47 e:12 v9 f+:11 g:12 a:11 |
+bass  B2 = q38 v10 o2 e:50 o1 b:49 o2 g:48 d:47 e:46 |
+chord C2 = v6 r:25 o4 q2 [egb]:25 r:25 [egb]:24 r:24 o3 [gb>d]:24 r:24 [gb>d]:23 r:23 o4 [egb]:23 |
+drum  T2 = v9 i:25 v8 n:25 v9 i:25 v8 n:24 v9 i:24 v8 n:24 v9 i:24 v8 n:23 v9 i:23 v8 n:23 |
+lead  K3 = @box o4 q4 v12 b:11 v11 g:11 b:21 v12 b-:11 v11 f+:10 b-:21 v12 a:11 v11 f:10 a:20 v12 e:10 v11 f+:10 g:10 a:9 v12 b:10 v11 g:9 b:10 o5 e:9 v12 d:10 o4 v11 b:9 g:9 b:9 |
+bass  B3 = q30 v12 o2 e:43 e:42 e:41 o1 b:39 o2 e:38 d:37 |
+chord C3 = v8 r:22 o4 q2 [egb]:21 r:21 o3 [b->e]:21 r:21 [a>e]:20 r:20 o4 [egb]:19 r:19 [egb]:19 r:19 o3 [gb>d]:18 |
+drum  T3 = v11 i:22 v10 n:21 v11 i:21 v10 n:21 v11 i:21 v10 n:20 v11 i:20 v10 n:19 v11 i:19 v10 n:19 v11 i:19 v10 n:18 |
+lead  K4 = @box o5 q3 v13 d:36 o4 b:9 o5 v12 c+:9 d+:9 e:9 v13 f+:9 v12 d+:9 f+:17 v13 g:9 v12 d+:8 g:17 v13 f+:9 v12 d+:8 f+:17 o4 v13 b:8 o5 v12 c+:8 d+:9 e:8 v13 f+:8 v12 d+:8 f+:16 |
+bass  B4 = q24 v13 o2 g:36 f+:36 o1 b:35 o2 d+:34 o1 b:34 o2 f+:33 o1 b:32 |
+chord C4 = v9 r:18 o3 q2 [gb>d]:18 r:18 [f+b>d+]:18 r:18 [f+b>d+]:17 r:17 [g>d+]:17 r:17 [f+b>d+]:17 r:16 [f+b>d+]:17 r:16 [f+b>d+]:16 |
+drum  T4 = v12 i:18 v11 n:18 v12 i:18 v11 n:18 v12 i:18 v11 n:17 v12 i:17 v11 n:17 v12 i:17 v11 n:17 v12 i:16 v11 n:17 v12 i:16 v11 n:16 |
+lead  K5 = @box o5 q3 v14 g:8 v13 d+:8 g:16 v14 f+:31 o4 b:8 o5 v13 c+:7 d+:8 e:8 v14 f+:7 v13 d+:8 f+:15 v14 g:7 v13 d+:8 g:15 v14 f+:7 v13 d+:7 f+:15 o4 v14 b:7 o5 v13 c+:7 d+:8 e:7 v14 f+:7 v13 d+:7 f+:14 |
+bass  B5 = q1 v14 o1 b:16 >b:16 o1 b:15 >b:16 o1 b:15 >b:16 o1 b:15 >b:15 o1 b:15 >b:15 o1 b:14 >b:15 o1 b:14 >b:15 o1 b:14 >b:14 |
+chord C5 = v10 r:16 o3 q2 [g>d+]:16 r:15 [f+b>d+]:16 r:15 [f+b>d+]:16 r:15 [f+b>d+]:15 r:15 [g>d+]:15 r:14 [f+b>d+]:15 r:14 [f+b>d+]:15 r:14 [f+b>d+]:14 |
+drum  T5 = v14 k:16 v12 n:8 I:8 v14 k:15 v12 n:8 I:8 v14 k:15 v12 n:8 I:8 v14 k:15 v12 n:7 I:8 v14 k:15 v12 n:7 I:8 v14 k:14 v12 n:8 I:7 v14 k:14 v12 n:8 I:7 v14 k:14 v12 n:7 I:7 |
+lead  K6 = @box o5 q2 v15 g:7 v14 d+:7 g:14 v15 f+:27 e:7 v14 f+:7 g:7 a:6 v15 b:7 v14 g:7 b:13 v15 b-:7 v14 f+:7 b-:13 v15 a:7 v14 f:6 a:13 v15 e:7 v14 f+:6 g:7 a:7 v15 b:6 v14 g:6 b:7 o6 e:6 v15 d:7 o5 v14 b:6 g:7 b:6 |
+bass  B6 = q1 v15 o1 b:14 >b:14 o1 b:13 >b:14 o2 e:14 >e:13 o2 e:14 >e:13 o2 e:14 >e:13 o2 e:13 >e:13 o2 e:13 >e:14 o2 e:12 >e:13 o2 g:13 >g:13 |
+chord C6 = v11 r:14 o3 q2 [g>d+]:14 r:13 [f+b>d+]:14 r:14 o4 [egb]:13 r:14 [egb]:13 r:14 o3 [b->e]:13 r:13 [a>e]:13 r:13 o4 [egb]:14 r:12 [egb]:13 r:13 o3 [gb>d]:13 |
+drum  T6 = v15 k:14 v13 n:7 I:7 v15 k:13 v13 n:7 I:7 v15 k:14 v13 n:7 I:6 v15 k:14 v13 n:7 I:6 v15 k:14 v13 n:6 I:7 v15 k:13 v13 n:7 I:6 v15 k:13 v13 n:7 I:7 v15 k:12 v13 n:7 I:6 v15 k:13 v13 n:7 I:6 |
+lead  K7 = @box o6 q2 v15 d:27 o5 e:6 f+:7 g:7 a:6 b:7 g:7 b:13 b-:7 f+:6 b-:14 a:6 f:7 a:13 e:7 f+:7 g:6 a:7 b:7 g:6 b:7 o6 e:7 d:6 o5 b:7 g:7 b:6 o6 d:27 |
+bass  B7 = q1 v15 o2 g:13 >g:14 o2 e:13 >e:13 o2 e:14 >e:13 o2 e:13 >e:14 o2 e:13 >e:13 o2 e:14 >e:13 o2 e:13 >e:14 o2 g:13 >g:13 o2 g:14 >g:13 |
+chord C7 = v12 r:13 o3 q2 [gb>d]:14 r:13 o4 [egb]:13 r:14 [egb]:13 r:13 o3 [b->e]:14 r:13 [a>e]:13 r:14 o4 [egb]:13 r:13 [egb]:14 r:13 o3 [gb>d]:13 r:14 [gb>d]:13 |
+drum  T7 = v15 k:13 v14 n:7 K:7 v15 k:13 v14 n:7 K:6 v15 k:14 v14 n:6 K:7 v15 k:13 v14 n:7 K:7 v15 k:13 v14 n:7 K:6 v15 k:14 v14 n:6 K:7 v15 k:13 v14 n:7 K:7 v15 k:13 v14 n:7 K:6 v15 k:14 v14 n:6 K:7 |
+lead  u1 = @com o4 q9 v12 e:15 v10 f+:15 g:15 a:15 v12 b:15 v10 g:15 b:30 v12 b-:15 v10 f+:15 b-:30 v12 a:15 v10 f:15 a:30 |
+lead  u2 = @com o4 q9 v12 e:15 v10 f+:15 g:15 a:15 v12 b:15 v10 g:15 b:15 o5 e:15 v12 d:15 o4 v10 b:15 g:15 b:15 o5 v12 d:60 |
+lead  u3 = @com o4 q9 v12 b:15 o5 v10 c+:15 d+:15 e:15 v12 f+:15 v10 d+:15 f+:30 v12 g:15 v10 d+:15 g:30 v12 f+:15 v10 d+:15 f+:30 |
+lead  u4 = @com o4 q9 v12 b:15 o5 v10 c+:15 d+:15 e:15 v12 f+:15 v10 d+:15 f+:30 v12 g:15 v10 d+:15 g:30 v12 f+:60 |
+lead  u5 = @com o5 q9 v12 e:15 v10 f+:15 g:15 a:15 v12 b:15 v10 g:15 b:30 v12 b-:15 v10 f+:15 b-:30 v12 a:15 v10 f:15 a:30 |
+lead  u6 = @com o5 q9 v12 e:15 v10 f+:15 g:15 a:15 v12 b:15 v10 g:15 b:15 o6 e:15 v12 d:15 o5 v10 b:15 g:15 b:15 o6 v12 d:60 |
+lead  u7 = @com o4 q9 v11 e:120 v9 <b:60 b:60 |
+bass  a1 = @pizz q108 v9 o2 e:120 e:120 |
+bass  a2 = @pizz q108 v9 o2 e:120 g:120 |
+bass  a3 = @pizz q108 v9 o1 b:120 b:120 |
+chord c1 = v6 o3 r:60 [b>e]:180 |
+chord c2 = v6 o3 r:60 [b>e]:120 [b>d]:60 |
+chord c3 = v6 o3 r:60 [b>f+]:180 |
+drum  t1 = v10 i:60 v8 n:60 v10 i:60 v8 n:60 |
+order u1 a1 c1 t1 / K1 B1 C1 T1
+order u2 a2 c2 t1 / K2 B2 C2 T2
+order u5 a1 c1 t1 / K3 B3 C3 T3
+order u6 a2 c2 t1 / K4 B4 C4 T4
+order u3 a3 c3 t1 / K5 B5 C5 T5
+order u4 a3 c3 t1 / K6 B6 C6 T6
+order u7 a1 - t1 / K7 B7 C7 T7
+loop 0

@@ -1,0 +1,19 @@
+; 640K - a STING: the ball is lost. One bar, 2.3 s at 103 BPM: the hook coming
+; down its stairs, and a shrug - two low notes.
+song sdrain "Drain"
+groove 8
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b a-
+lead L1 = o5 q2 g8 e8. d16 c8 <a-8 r8 g8 r8 |
+bass B1 = o2 q2 v12 c4 c4 r8 f8 g8 r8 |
+chord C1 = o3 q2 v11 [g>ce]4. r8 [a->cf]4 [g b>d]4 |
+drum D1 = v14 k4 q6 v12 s4 r8 q0 v14 t8 t8 r8 |
+order L1 B1 C1 D1
+loop 0

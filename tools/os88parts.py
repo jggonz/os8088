@@ -228,12 +228,16 @@ def part_fmt(raw):
     """The format a `.o88` FILE's OP_COMP rows are packed in: the part
     table's own OP_T_FMT byte (0 = LZ4, 1 = LZB), NOT the header's flag -
     the image and the parts are packed separately, and an image left
-    unpacked says nothing about its parts."""
+    unpacked says nothing about its parts. 2 is a format of the package's
+    own (SPEC.md 20.12.7.8), which only its own packer reads: refused."""
     import os88lz
     import os88pkg
     blob = os88pkg.image_unwrap(raw)
     image = blob[:_u16(blob, 8)]
-    return os88lz.LZB if image[table_at(image) + EQU["OP_T_FMT"]] else os88lz.LZ4
+    fmt = image[table_at(image) + EQU["OP_T_FMT"]]
+    if fmt > os88lz.LZB:
+        raise ValueError("the parts are in a format of the package's own (SPEC.md 20.12.7.8)")
+    return os88lz.LZB if fmt else os88lz.LZ4
 
 
 def part_bytes(raw, i):

@@ -1,0 +1,51 @@
+; 640K - the program MEMTEST (disk 2: knock out the chips)
+; The count at the top of the screen: the same little bar - do do, mi, sol -
+; said on each step of the scale in turn, C D E F G A, then B flat, and two
+; beeps for OK. 137 BPM, a dry quarter-note tick under it.
+; Eight bars, 14.1 s.
+song kmemtest "Memtest"
+groove 6
+unit 16
+rows 16
+measure 16
+spkbass
+scale c d e f g a b b-
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o4 q2 l16 c c c8 e8 g8 c c c8 g8 e8 |
+lead L2 = o4 q2 l16 d d d8 f8 a8 d d d8 a8 f8 |
+lead L3 = o4 q2 l16 e e e8 g8 b8 e e e8 b8 g8 |
+lead L4 = o4 q2 l16 f f f8 a8 >c8 <f f f8 >c8 <a8 |
+lead L5 = o4 q2 l16 g g g8 b8 >d8 <g g g8 >d8 <b8 |
+lead L6 = o4 q2 l16 a a a8 >c8 e8 <a a a8 >e8 c8 |
+lead L7 = o4 q2 l16 b- b- b-8 >d8 f8 <b- b- b-8 >f8 d8 |
+lead L8 = o5 q6 g8 r8 g8 r8 @p1M q2 >c4 r4 |
+bass B1 = o2 q8 v11 l4 c c c c |
+bass B2 = o2 q8 v11 l4 d d d d |
+bass B3 = o2 q8 v11 l4 e e e e |
+bass B4 = o2 q8 v11 l4 f f f f |
+bass B5 = o2 q8 v11 l4 g g g g |
+bass B6 = o2 q8 v11 l4 a a a a |
+bass B7 = o2 q8 v11 l4 b- b- b- b- |
+bass B8 = o2 q4 v11 l8 g r g r >c c <g g |
+chord C1 = o3 q2 v10 r2 [g>ce]4. r8 |
+chord C2 = o3 q2 v10 r2 [a>df]4. r8 |
+chord C3 = o3 q2 v10 r2 [g b>e]4. r8 |
+chord C4 = o3 q2 v10 r2 [a>cf]4. r8 |
+chord C5 = o3 q2 v10 r2 [b>dg]4. r8 |
+chord C6 = o4 q2 v10 r2 [c e a]4. r8 |
+chord C7 = o3 q2 v10 r2 [b->df]4. r8 |
+chord C8 = o3 q4 v11 [b>dg]8 r8 [b>dg]8 r8 q2 [g>ce]4 r4 |
+drum D1 = v14 k8 q9 v9 h8 h8 h8 q5 v13 s8 q9 v9 h8 h8 h8 |
+drum D8 = v14 k8 r8 k8 r8 q5 v13 s8 q1 v11 S16 S16 q0 v14 T8 t8 |
+order L1 B1 C1 D1
+order L2 B2 C2 D1
+order L3 B3 C3 D1
+order L4 B4 C4 D1
+order L5 B5 C5 D1
+order L6 B6 C6 D1
+order L7 B7 C7 D1
+order L8 B8 C8 D8
+loop 0
