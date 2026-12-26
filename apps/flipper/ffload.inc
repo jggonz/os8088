@@ -95,11 +95,13 @@ ffl_v_find:
 ; ffl_v_bsize - ES = a raw 6845 ball chunk. -> AX = the roll segment's
 ; paragraphs, DX = the blur segment's, or 0 when the roll segment holds both
 ; (FLIPPER-SPEC 6.7): the chunk's head, then 6 bytes a row and 4 shifts: the
-; roll masks, the roll frames; a blur frame its mask and then its pixels
+; roll masks, the roll frames; a blur frame its mask and then its pixels.
+; CF = 1: its lines are no ball's
 ; -----------------------------------------------------------------------------
 ffl_v_bsize:
     FFL_IN
     call ffl_sizes              ; AX = roll bytes, DX = blur bytes
+    jc .out
     mov bx, ax
     add bx, dx
     jc .two
@@ -116,22 +118,32 @@ ffl_v_bsize:
     add ax, 15
     mov cl, 4
     shr ax, cl
+    clc
+.out:
     FFL_OUT
 
 ; ffl_sizes - ES = the raw chunk. -> AX = FFB_HEAD + (FFB_NROLL + 1) x 24 x
-; roll lines, DX = FFB_NBLUR x 48 x blur lines. Clobbers BX, CX
+; roll lines, DX = FFB_NBLUR x 48 x blur lines. CF = 1: none, or more than a segment
+; holds (the bytes are the disk's: FLIPPER-SPEC 117.4). Clobbers BX, CX
 ffl_sizes:
     mov al, [es:FFB_BH]
+    cmp al, 1
+    jb .r
     xor ah, ah
     mov bx, FFB_NBLUR * 4 * 2 * FFB6_ROWB
-    mul bx
+    mul bx                      ; (CF = DX is not 0)
+    jc .r
     mov cx, ax
     mov al, [es:FFB_RH]
+    cmp al, 1
+    jb .r
     xor ah, ah
     mov bx, (FFB_NROLL + 1) * 4 * FFB6_ROWB
     mul bx
+    jc .r
     add ax, FFB_HEAD            ; (the chunk's head rides in the roll segment)
-    mov dx, cx
+    mov dx, cx                  ; (CF = 0: 21 lines at most)
+.r:
     ret
 
 ; -----------------------------------------------------------------------------

@@ -502,6 +502,9 @@ ff_launch:
 .back:
 ..@ff_t_over:                   ; (a second try unloads as well: this is the end)
     call ff_unload
+    cmp byte [ff_err], FFERR_TABLE ; (a head that stood ready may be an older file's:
+    jne .say                    ; the next Play reads it afresh)
+    mov byte [ff_tabin], 0
 .say:
     mov bl, [ff_err]
     or bl, bl
@@ -630,10 +633,10 @@ ff_table:
     call ffl_v_check
     jc .bad
     mov cx, dx                  ; (the header and the directory: their words add
-    mov dx, es                  ; up to 0)
+    mov dx, es                  ; up to 0, pressed or not: FLIPPER-SPEC 85.5)
     mov bx, si
     xor ax, ax
-    call ff_sum
+    call ff_sum1
     jc .bad
     ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
     mov al, FFC_CODE
@@ -1245,6 +1248,10 @@ ff_groups:
     mov ax, [ff_goff]
     mov dx, [ff_goff + 2]
     mov cx, FF_PIECE
+    cmp dx, cx                  ; (no file is so long: the division would fault)
+    jb .div
+    jmp .bad
+.div:
     div cx
     sub cx, dx                  ; CX = to the next such place
     mov ax, [ff_goff]
@@ -1552,6 +1559,7 @@ ff_ball:
     mov [ff_raw], dx
     mov es, dx
     call ffl_v_bsize            ; AX, DX = the two segments' paragraphs
+    jc .r
     mov [ff_bpar], dx
     push ax
     xor ax, ax
@@ -1765,8 +1773,13 @@ ff_rdchunk:
     jb .bad
     mov cx, [ff_ent + FFD_PLEN]
     mov ax, [ff_ent + FFD_SUM]
-    call ff_sum                 ; (after "Reload tables": what was read is what the
-    jc .bad                     ; table's tool wrote)
+    mov di, ff_sum              ; (after "Reload tables": what was read is what the
+    cmp byte [ff_ent + FFD_ID], FFC_CODE ; table's tool wrote. A table's CODE always: it
+    jne .sum                    ; is linked, and run)
+    mov di, ff_sum1
+.sum:
+    call di
+    jc .bad
     push dx
     mov cx, [ff_ent + FFD_PLEN]
     mov si, bx
@@ -2138,6 +2151,7 @@ ff_main:
     mov [ff_muscur], cl         ; the sound opens with (FLIPPER-SPEC 68)
     FF_VCALL FFV_SHOW
     call ff_shdline             ; SHELL: the display's lines, as the options say
+    mov byte [ff_paused], 0
     call ff_sndopen
     call ff_hook9
 ..@ff_t_loaded:
@@ -2273,10 +2287,15 @@ ff_main:
 .s2:
     mov [fs_mode], al
     call ff_sndopen
+    cmp byte [ff_paused], 0     ; (under a pause the new device is silent too: it was
+    je .s3                      ; opened afresh, and knows of none)
+    call fs_pause
+.s3:
     jmp .frame
 .c2:
     cmp al, FFX_PAUSE           ; P: silent at once, everything where it is
     jne .c3                     ; (FLIPPER-SPEC 21; ffsnd.inc fs_pause)
+    mov byte [ff_paused], 1
 ..@ff_t_pause0:
     call fs_pause
 ..@ff_t_pause1:
@@ -2284,6 +2303,7 @@ ff_main:
 .c3:
     cmp al, FFX_RESUME
     jne .c4
+    mov byte [ff_paused], 0
     call fs_resume
     jmp .frame
 .c4:
@@ -3083,6 +3103,7 @@ FFVAR ff_err, 1
 FFVAR ff_set, 2
 FFVAR ff_brow, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
+FFVAR ff_paused, 1              ; P has the game paused, whatever device is open (N)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
 FFVAR ff_plno, 1                ; the song heard: its number (ff_place)...

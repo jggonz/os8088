@@ -4,7 +4,7 @@
     python3 tests/flipper/ffe6.py [vga|cga|herc ...] [--taps N]
 
 THE PAUSE: P stops the model's clock ([ffs_t]) and silences the sound
-([fs_paus]), the display's text is the pause's, a flipper held across it is
+([fs_paus]) whatever device N opens meanwhile, the display's text is the pause's, a flipper held across it is
 still held after, P again goes on, and Esc leaves from a pause and from the
 middle of a clip with the sound closed ([fs_arm] 0).
 
@@ -82,6 +82,11 @@ def pause(card):
               ("the display says so", word(g, "ffe_dsig") == 0x0200)]
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         M.write_png_rgb(str(ffe1.OUT / ("e6-%s-paused.png" % card)), *m.fbuf())
+        dev = []
+        for _ in range(3):                           # (N under the pause: every device, and round to the first)
+            tap(m, "KeyN", 0.08, 0.4)
+            dev.append((byte(g.at("fs_arm")), byte(g.at("fs_paus"))))
+        ok.append(("N under it opens each device silent: %s" % dev, len({v for v, _ in dev}) > 1 and all(p == (v != 0) for v, p in dev)))
         tap(m, "KeyP", 0.08, 0.5)
         t3 = word(g, "ffs_t")
         ok += [("P resumes", not byte(g.eat("ffe_set")) & still and byte(g.at("fs_paus")) == 0),

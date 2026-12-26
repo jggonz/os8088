@@ -1263,8 +1263,9 @@ without a lurch (measured: 72 steps in the 0.58 s after P on the CGA, at 120
 a second). The frame goes on: the keys are read, the palette's cycles turn,
 the display says PAUSED / P RESUMES. `FFE_FRAME` answers `FFX_PAUSE` and
 `FFX_RESUME` on the two presses and the spine calls `fs_pause` and
-`fs_resume` (ffsnd.inc: silent at once, on from the same row). A flipper
-held across the pause is still held after it.
+`fs_resume` (ffsnd.inc: silent at once, on from the same row). N under the
+pause opens the next device silent (`[ff_paused]`), and P then starts its
+song. A flipper held across the pause is still held after it.
 
 Esc or F leaves from any state - a pause, the middle of a clip - through the
 one way out: `fs_close`, `FFV_DONE`, the bracket's return (the kernel puts
@@ -3479,6 +3480,14 @@ refused write was taken for one, and the score went without a word. The table la
 alone is let go of in silence. `flipper-scores-nowrite-cga` is the row. `make flipperdisk`
 makes the folder on all four disks.
 
+**A file that is there and would not be read is never written over** (`ff_cfglook`,
+`[ff_cfgwhy]`). The read at the opening is tried twice; if it fails, the window has the
+defaults, and until it closes nothing is written: a score is refused with the sentence above.
+Where no file was found it is looked for once more before the first write, for a folder
+that would not be read says the same as one that has none. **An option changed and the window closed without Done** is
+owed a write as Done would have it (`FFSBF_SET`, `ff_onclose`); refused, the window
+shows the tables' page, which has the sentence.
+
 ### 57.5 Play, and the score coming back
 
 *(Sections 93.4 and 93.5: the shell stays where it can, and what a launch wants is made ready while the window stands.)*
@@ -5596,7 +5605,9 @@ not ask whether it is the same one: SPEC.md 18.9.1.3). After a press:
   picture inside the bracket and the help pages check them. A launch reads chunks a
   group at a time (93.2): each is added up where it was read, in the staging buffer,
   before it is unpacked. So a disk changed while a game loads, and a damaged file, are
-  both refused before a byte is used. A game that never saw a press does not add them up.
+  both refused before a byte is used. A game that never saw a press does not add them up,
+  but for two: THE HEAD, which has the directory and so every place and claim, and THE
+  TABLE'S CODE, which is linked and run, are added up always (`ff_sum1`; no read more).
 - The package's own parts have sums too (`ff_psums`, made with the build): one that is
   fetched or unpacked after a press is added up before it is run.
 - The window's picture is added up always, pressed or not.
@@ -6471,7 +6482,8 @@ the launch is left all of it, and then asks the drive afresh (`[ff_doubt]`).
 file is there, by name and size, asked of the disk itself, and the sum of its head on the
 disk is the one in hand - the head has every chunk's in it. If not, the launch reads the
 head as if nothing were ready. It costs a ready launch 0.5 s or so. A press of "Reload
-tables" forgets what was ready, whichever disk is in.
+tables" forgets what was ready, whichever disk is in. A hard disk is not asked: there a
+table replaced while it stands ready is refused once as damaged, and that forgets it too (`ff_launch`).
 
 `python3 tests/flipper/ffe15.py --only ready` (rows `flipper-reload-ready-*`) changes the disk
 at the first int 13h call of each of those reads, for one with the same names and for
@@ -6731,7 +6743,7 @@ the entry keeps the score. Then, the bonus counted and no clip showing:
 | Space, Down, Enter | takes the letter; the third ends the entry |
 | A to Z, 0 to 9 | that letter, and on to the next |
 | `<` (in the ring, after the space), Backspace | back a letter |
-| Esc | leaves the table, with what is there |
+| Esc | leaves the table, with what is there (a `<` that shows is a space: `ff_shthree`) |
 
 - The ring is A to Z, 0 to 9, a space, `<`.
 - **Z and M are letters here**, though they flip in play: a player who types a name must
@@ -8403,7 +8415,8 @@ were 55 in the mean. A chunk's tables are 60,000 to 200,000 clocks to make.
 
 ### 117.4 What a bad disk can do to it
 
-Bytes off a disk are hostile, and with no press of "Reload tables" a chunk is not added up (85.5). So:
+Bytes off a disk are hostile, and with no press of "Reload tables" a chunk is not added up, but for the
+table's code, and the head before it (85.5). The rest have the unpacker. So:
 
 - **no byte is written past the size asked for**: the loops run while four literals and the longest coded copy still fit, and
   from there on a symbol at a time, each copy held to the end. A copy over 126 bytes always is;
@@ -8413,12 +8426,16 @@ Bytes off a disk are hostile, and with no press of "Reload tables" a chunk is no
 - none is read from before the output's first byte;
 - every symbol makes a byte or refuses, so it ends.
 
+Bytes that are wrong and unpack are looked at where they say how much is written: the ring cards' ball has its lines in
+its own head, and `ffl_sizes` refuses none, or more than a segment holds (21 and 56), before a claim is made of them.
+
 `tests/flipper/ffunz86.py` (row `flipper-unpack`) runs it under Unicorn: every stream of the build, whole, and 1,200 damaged ones, with
 a watch on every address it may not touch; `--break offset`, `end` and `source` take a check out, and it goes red.
 It found four holes in the first version: codes longer than their length, a copy of no bytes, a tail longer than the stream, and
 an offset from before the start.
 `tests/flipper/ffhurt.py` (rows `flipper-hurt-*`) puts a wrong byte in a chunk of each kind and presses Enter: "Table damaged", in the
-window, every claim given back, a band of the VGA's picture inside the bracket too.
+window, every claim given back, a band of the VGA's picture inside the bracket too. And with a bit wrong that the unpacker does
+not notice, in the code, in a chunk's place in the directory, and in the CGA ball's lines.
 
 ### 117.5 Measured
 

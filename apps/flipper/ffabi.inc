@@ -1223,6 +1223,8 @@ FFSBF_PLAYED equ 1              ; FFSB_LAST is a game's
 FFSBF_NOFINE equ 4              ; the card has no fine scroll: an EGA
 FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows
                                 ; were thinned to three in four
+FFSBF_SET   equ 8               ; an option was changed and is not owed a write yet: the
+                                ; page's Done says so, or the close (ff_onclose)
 
 ; --- the settings file, SYSTEM\APPDATA\FLIPPER.CFG (SPEC.md 19.9) --------------
 FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER

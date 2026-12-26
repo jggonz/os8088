@@ -28,7 +28,9 @@ ready    what the window reads by itself while it is looked at (FLIPPER-SPEC 93.
          disk's table does not begin with the last one's best score
 nowrite  the game's own disk with no room for the settings' file: a score is said not to be saved
          and is kept while the window is up, the window then closes at one press, and with room
-         made the next one is written
+         made the next one is written; and a settings' file that is there and cannot be read:
+         an option changed and the window closed on it is said not to be kept, and the disk is
+         not written
 fixed    a hard disk: one press reads the folder again and keeps nothing
 tight    a launch that fits only without what the button keeps: it plays, down to 3KB to spare;
          the window comes back, or waits for the game's disk; and Reload is good again
@@ -490,6 +492,20 @@ def nowrite(card):
         r.say("with room made it is written, and nothing said", r.st()[0] == "-", r.st())
         m.pause(); m.flush(1, str(home)); m.run()
         r.say("...into the file", (c := cfg(home)) is not None and record(c, "EVENTHZN") == 777777, c and len(c))
+    bad += r.bad
+    b = bytearray(home.read_bytes())
+    struct.pack_into("<H", b, b.index(b"FLIPPER CFG") + 26, 0xF00)    # (its first cluster: past the disk's last)
+    home.write_bytes(b)
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        r.ready()
+        r.press("the options", "KeyO"); r.press("five balls", "KeyG")
+        gone = shut(r)
+        r.say("a file that cannot be read: closed from the options, held once and said", not gone and r.st()[0] == "NOWR" and not r.sh("FFSB_PAGE"),
+              (gone, r.st(), r.sh("FFSB_PAGE")))
+        r.say("...and let go the next time", shut(r))
+        m.pause(); m.flush(1, str(home)); m.run()
+        r.say("...and not a byte was written over it", home.read_bytes() == bytes(b))
     return not (bad + r.bad)
 
 

@@ -668,6 +668,24 @@ ff_shthree:
     mov es, [ff_eds]
     mov di, [es:FFE_HSP]
     pop ax
+    or ah, ah
+    jz .go
+    mov si, di                  ; A GAME LEFT IN THE MIDDLE OF A NAME (Esc) may have the
+    mov cx, 3                   ; ring's '<' where the letter would be: a space
+.name:
+    add si, 4
+.let:
+    cmp byte [es:si], '<'
+    jne .l1
+    mov byte [es:si], ' '
+.l1:
+    inc si
+    inc ch
+    cmp ch, 3
+    jb .let
+    mov ch, 0
+    loop .name
+.go:
     mov cx, FFE_HSLEN
 .b:
     mov al, [bx]
@@ -691,7 +709,7 @@ ff_shthree:
     loop .b
     pop es
     ret
-%if FFE_HSLEN != 4 + FFYH_SIZE
+%if FFE_HSLEN != 4 + FFYH_SIZE || FFE_HSLEN != 3 * 7
  %error "the three best are a record's best and its 17 bytes"
 %endif
 
@@ -876,9 +894,14 @@ ff_shfetch:
 ; -----------------------------------------------------------------------------
 ff_cfgload:
     push es
-    call ff_cfgget
+    call ff_cfglook
+    cmp byte [ff_cfgwhy], FFCF_UNREAD
+    jne .look
+    call ff_cfglook             ; (once more: the scores are in it)
+.look:
     mov [ff_cfgsum], dx
-    jc .def
+    cmp byte [ff_cfgwhy], 0
+    jne .def
     mov cx, ax
     cmp ax, FFY_SIZE
     je .whole
@@ -947,6 +970,23 @@ ff_cfgget:
 .r:
     ret
 
+; ff_cfglook - ff_cfgget, and [ff_cfgwhy] = what came of it. A FILE THAT IS THERE AND WOULD
+; NOT BE READ IS NEVER WRITTEN OVER (FLIPPER-SPEC 57.4): what is in memory is not what it has
+ff_cfglook:
+    call ff_cfgget
+    mov byte [ff_cfgwhy], 0
+    jnc .r
+    inc byte [ff_cfgwhy]        ; FFCF_NONE
+    cmp ax, FERR_NOENT
+    je .r
+    cmp ax, FERR_BIG            ; (more than the buffer: not ours)
+    je .r
+    inc byte [ff_cfgwhy]        ; FFCF_UNREAD
+.r:
+    ret
+FFCF_NONE   equ 1               ; ...no such file
+FFCF_UNREAD equ 2               ; ...one, and it cannot be read
+
 ; ff_cfgflush - the settings written, if they changed - and if the disk that is in
 ; the drive is the game's, asked of the disk itself (ff_home: a game or a step of
 ; ff_ontimer's may have left the motor on, and then the kernel answers for a disk
@@ -957,9 +997,26 @@ ff_cfgflush:
     je .r
     cmp byte [ff_sh + FFSB_AWAY], 0
     jne .r
+    cmp byte [ff_cfgwhy], FFCF_UNREAD
+    je .no
     call ff_home
     jc .r
     push es
+    cmp byte [ff_cfgwhy], FFCF_NONE ; BEFORE THE FIRST WRITE where none was found it is
+    jne .write                  ; looked for again: a folder that would not be read says
+    cmp byte [ff_shin], 0       ; the same as one that has none (the buffer is the
+    je .wait                    ; shell's: not without it)
+    call ff_cfglook
+    cmp byte [ff_cfgwhy], FFCF_NONE
+    mov byte [ff_cfgwhy], 0
+    je .write
+    mov byte [ff_cfgwhy], FFCF_UNREAD
+.wait:
+    pop es
+    cmp byte [ff_cfgwhy], FFCF_UNREAD
+    je .no
+    ret
+.write:
     push ds
     pop es
     mov si, ff_cfgname
@@ -970,6 +1027,7 @@ ff_cfgflush:
     pop es
     mov ah, 0
     jnc .landed
+.no:
     and byte [ff_cfgdirty], 2
     jz .r
     mov ah, FFSM_NOWR
@@ -1473,6 +1531,7 @@ ff_cfgname: db 'FLIPPER.CFG', 0
 ff_cfgst:   db 0                ; apps/os88data.inc's byte for that file
 ff_cfgdirty: db 0               ; the settings changed since they were written: 1 a
                                 ; table's name, 2 a score or an option
+ff_cfgwhy:  db 0                ; what the settings' file was, looked for: 0 read, FFCF_*
 ff_shon:    db 0                ; the shell's callbacks are to be made...
 ff_shin:    db 0                ; ...its part is here (through a game, where it can be)
 ff_shsaid:  db 0                ; this launch's score and answer are taken (ff_shback)

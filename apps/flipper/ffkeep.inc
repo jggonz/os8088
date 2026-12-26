@@ -354,7 +354,15 @@ ff_kchk:
     push ax
     call ff_fetch
     pop ax
-    jc .out
+    jnc .sum
+    call ff_krec                ; it does not unpack: the claim made for it goes back
+    cmp word [bx + FFKR_SEG], 0 ; (0: there was none, and ff_drop would take the part
+    je .no                      ; that is running)
+    call ff_drop
+.no:
+    stc
+    jmp short .out
+.sum:
     push ax
     call ff_psum
     pop ax
@@ -371,6 +379,7 @@ ff_kchk:
 ; ff_sum - CX bytes at DX:BX: CF = 1, their words do not add up to AX. Asked once a
 ; press was made, and of what ff_ontimer reads, alone (FLIPPER-SPEC 85.5, 93.4).
 ; Clobbers AX, CX
+; ff_sum1 - the same, asked always: a table's head and its code
 ; ff_sum0 - the sum itself: AX. Keeps the rest
 ; ff_psum - AL = a part's row, just fetched and unpacked: the same of it, against
 ; what the build added up (ff_psums). Clobbers AX, BX, CX, DX, SI
@@ -392,7 +401,8 @@ ff_sum:
     mov al, [ff_moved]
     or al, [ff_bg]              ; (CF = 0)
     pop ax
-    jz .r
+    jz ff_sum1.r
+ff_sum1:
     push ax
     call ff_sum0
     mov cx, ax
@@ -539,7 +549,13 @@ ff_ishome:
     je .r                       ; copy of the game's disk has its own
     cmp byte [ff_shon], 0       ; (no buffer to read them into: not now)
     je .no
+    cmp byte [ff_cfgwhy], FFCF_UNREAD ; (never read: there is no sum to hold it to, and
+    jae .r                      ; nothing is written to it)
     call ff_cfgget
+    jnc .sum
+    cmp ax, FERR_NOENT          ; (one that will not be read is not known for ours)
+    jne .no
+.sum:
     cmp dx, [ff_cfgsum]
     je .r                       ; (CF = 0)
 .no:
@@ -756,6 +772,11 @@ ff_pkg:
 ; ff_onclose - WC_ONCLOSE: scores that have nowhere to go hold the window once. Not the
 ; ones the window has said this disk will not take
 ff_onclose:
+    test byte [ff_sh + FFSB_FLAGS], FFSBF_SET
+    jz .set                     ; (closed from the options, one changed: it is owed)
+    and byte [ff_sh + FFSB_FLAGS], ~FFSBF_SET
+    or byte [ff_cfgdirty], 2
+.set:
     test byte [ff_cfgdirty], 2
     jz .ok
     push es
@@ -763,6 +784,7 @@ ff_onclose:
     mov al, [ff_sh + FFSB_MSG]
     push ax
     mov byte [ff_sh + FFSB_MSG], FFSM_CLOSE
+    mov byte [ff_sh + FFSB_PAGE], 0 ; (the page that has the sentence)
     call ff_cfghome             ; (their disk may be back)
     pop ax
     cmp byte [ff_cfgdirty], 0

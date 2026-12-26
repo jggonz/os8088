@@ -363,9 +363,10 @@ ffw_done:
     xor al, al
     call ffw_turn
     xor ax, ax
-    cmp byte [ffw_dirty], 0
-    je .r
-    mov byte [ffw_dirty], 0
+    FFW_SB
+    test byte [es:bx + FFSB_FLAGS], FFSBF_SET
+    jz .r
+    and byte [es:bx + FFSB_FLAGS], ~FFSBF_SET
     mov ax, FFSA_SAVE
 .r:
     ret
@@ -1453,14 +1454,16 @@ ffw_listhit:
     ret
 
 ; ffw_select - AL = the table selected now: the two rows that change (or the
-; list, when it must scroll) and the read-out. The picture follows when the
-; spine has read it (FFSH_NEWPIC)
+; list, when it must scroll) and the read-out, and the status line where it said the
+; last launch's answer. The picture follows when the spine has read it (FFSH_NEWPIC)
 ffw_select:
     FFW_SB
     mov ah, [es:bx + FFSB_SEL]
     mov [es:bx + FFSB_SEL], al
     and byte [es:bx + FFSB_FLAGS], ~FFSBF_PLAYED
-    mov byte [es:bx + FFSB_ERR], 0
+    xor cl, cl
+    xchg cl, [es:bx + FFSB_ERR]
+    push cx                     ; (CL: the line says what is true of the table before)
     push ax
     call ffw_clip
     pop ax
@@ -1483,7 +1486,17 @@ ffw_select:
     call ffw_list
 .d:
     call ffw_dmd
+    pop cx
+    or cl, cl
+    jz .q
+    FFW_SB
+    cmp byte [es:bx + FFSB_MSG], 0
+    jne .q
+    mov si, ffw_s_keys          ; (longer than any answer: ff_errs)
+    jmp ffw_say
 .r:
+    pop cx
+.q:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2045,7 +2058,7 @@ ffw_ostore:
     mov si, [ffw_rtilt + OS88UI_RD_SEL]
     or al, [ffw_tiltmap + si]
     mov [es:bx + FFSB_CFG + FFY_SET], al
-    mov byte [ffw_dirty], 1
+    or byte [es:bx + FFSB_FLAGS], FFSBF_SET ; (ffw_done's, or the close's: ff_onclose)
     ret
 
 ; ffw_ohit - a press at CX, DX on the options: the control under it takes it
@@ -2077,6 +2090,7 @@ ffw_ohit:
     mov bx, ffw_cfine
     call os88ui_chkhit
     jc .r
+    jmp short .ours
 .keys:
     call ffw_gkeys              ; (the lines that name them)
 .ours:
@@ -2401,7 +2415,6 @@ ffw_runs:   db 0
 ffw_page:   db 0
 ffw_top:    db 0                ; the first table the list shows
 ffw_abon:   db 0
-ffw_dirty:  db 0                ; a setting changed since the last write
 ffw_lc:     dw 0                ; the layout's list, in characters, and read-out, in dots
 ffw_dc:     dw 0
 ffw_row:    times FFW_LCMAX + 2 db 0 ; a list row, a sentence
