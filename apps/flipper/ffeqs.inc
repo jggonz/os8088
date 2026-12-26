@@ -8,7 +8,7 @@ FFE_NS      equ FFJ_MAXSPR2     ; ...and its sprites
 FFE_DLINEC  equ 3200            ; PIT counts a line of the displays may take: the score
 FFE_DWORDC  equ 4000            ; ...a line of words
 FFE_DWIDEC  equ 1600            ; ...and what a score of another length wants over its own
-FFE_VRLIM   equ 8192            ; status reads a wait may make (about 0.1 s)
+FFE_VRLIM   equ 8192            ; status reads a wait makes before it asks the clock
 FFE_MAXROW  equ 320             ; the rows of the tallest table's map (FLIPPER-SPEC 110)
 FFE_ONE     equ 4000h           ; 1.0 in 1.14
 KS_ESC      equ 01h             ; make codes (SPEC.md 9.7)

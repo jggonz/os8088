@@ -236,6 +236,11 @@ fhp_poses:
 .in:
     mov dx, 3D9h
     out dx, al
+    cmp byte [ffv_ega], 0       ; (an EGA has no such port: its palette)
+    je .same
+    mov ah, al
+    and ah, 10h
+    call ffv_epal
     jmp short .same
 .box:
  %endif

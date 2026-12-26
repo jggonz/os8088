@@ -871,21 +871,29 @@ ffv_v_half:
     FF_VERB_OUT
 
 ; ffv_hwin - WHEN THE SECOND BOX MAY GO DOWN: [ffv_bo], [ffv_bc]. Clobbers
-; AX, BX, DX, SI
+; AX, BX, CX, DX
 ffv_hwin:
-    mov si, ffv_bx2             ; its lines (the upper box is the first)
-    mov ax, [si + BX_Y]         ; it must be started before the beam is on its
+    mov ax, [ffv_bx2 + BX_Y]    ; its lines: AX the first, CX past the last (of
+    mov cx, ax                  ; two, either may be the upper: FLIPPER-SPEC
+    add cx, [ffv_bx2 + BX_H]    ; 105.4)
+    cmp word [ffv_nbox2], 2
+    jb .o1
+    mov bx, [ffv_bx2 + BX_SIZE + BX_Y]
+    cmp ax, bx
+    jbe .o0
+    mov ax, bx
+.o0:
+    add bx, [ffv_bx2 + BX_SIZE + BX_H]
+    cmp cx, bx
+    jae .o1
+    mov cx, bx
+.o1:                            ; it must be started before the beam is on its
     sub ax, [ffv_line]          ; first line in the next refresh, the whole
     call ffv_beam               ; step's...
     add ax, FV_REFP - FV_HLEAD
     mov [ffv_bc], ax
-    cmp word [ffv_nbox2], 2
-    jb .o1
-    add si, BX_SIZE
-.o1:
-    mov ax, [si + BX_Y]         ; ...and not before it is past the last in this
-    add ax, [si + BX_H]         ; one, the half-view
-    sub ax, [ffv_hline]
+    mov ax, cx                  ; ...and not before it is past the last in this
+    sub ax, [ffv_hline]         ; one, the half-view
     cmp ax, FV_ROWS * FV_RL
     jle .o2
     mov ax, FV_ROWS * FV_RL

@@ -1832,12 +1832,15 @@ ffe_clk:
 ; A retrace already begun is waited out first: a frame is two rises exactly.
 ; The spin is TIGHT and has no clock sample in it. bz_vr sampled every 64
 ; reads because its clock lapsed in 87k clk; this one's lapses in 262k and
-; one sample a rise is under that on every card. The bound is a count of
-; reads (about 0.1 s); a wait that gives up counts in [ffe_tos].
+; one sample a rise is under that on every card. The bound is FFE_VRLIM reads,
+; 0.1 s on a 4.77 MHz machine - and under a refresh on a fast one, so there it is
+; the clock's: a sample when they are up, and no giving up until a refresh has
+; gone since the first of those. A wait that gives up counts in [ffe_tos].
 ; With [ffe_cliw] set, interrupts are shut at the rise (the caller's PUSHF
 ; holds what they were). The sample just after the rise is
 ; [ffe_vsubs]:[ffe_vpit]. Clobbers AX, BX, CX, DX
 ; -----------------------------------------------------------------------------
+FFE_VRLATE  equ 40h             ; BH's, beside the XOR: no card's mask has the bit
 ffe_vr:
     mov dx, [ffe_k + FFK_VRPORT]
     mov bx, [ffe_k + FFK_VRBITS]
@@ -1862,7 +1865,24 @@ ffe_vr:
     dec ah
     jz .rose
     loop .tight
-.timeout:
+.timeout:                       ; (the reads are up, not the time)
+    test bh, FFE_VRLATE
+    jnz .late
+    or bh, FFE_VRLATE
+    call .rs                    ; from when: the rise's own words, not yet its
+.on:
+    mov cx, FFE_VRLIM
+    jmp short .spin
+.late:
+    call ffe_clk
+    mov ax, [ffe_vpit]          ; the count runs DOWN
+    sub ax, [ffe_pitl]
+    mov cx, [ffe_subs]
+    sbb cx, [ffe_vsubs]
+    jnz .give
+    cmp ax, [ffe_k + FFK_REFP]
+    jb .on
+.give:
     inc word [ffe_tos]
     jmp short .rs
 .rose:
@@ -2141,7 +2161,8 @@ ffe_keys:
     ret
 .snd:
     mov byte [ffe_mwl], 0FFh    ; (the spine starts the music afresh: the song
-    test al, 1                  ; wanted is said again)
+    not byte [ffe_kold + 15]    ; wanted is said again. This map had no step: the
+    test al, 1                  ; next frame looks at it anew, for the flippers)
     mov al, FFX_SND
     jnz .r
     mov al, FFX_MUS

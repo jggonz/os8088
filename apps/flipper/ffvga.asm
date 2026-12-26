@@ -96,6 +96,8 @@ FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
 FFCOV_HROOM equ (FFCOV_ROOM - FFV_STSIZE) / 16 * 16 ; ...and what of it is help's
+FFV_HOLD    equ 6               ; reads the blank is told by, at the least...
+FFV_HOLDN   equ 64              ; ...and the passes ffv_vrcal times
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
@@ -111,7 +113,8 @@ ffv_hdr:
     dw 0001h                    ; ...bit 0 high: not displaying - held for
     dw 17025                    ; a refresh: 68,100 clk (probe P1)
     dw FFKF_PAL | FFKF_CLI | FFKF_PRE
-    dw 6                        ; ...6 reads running, it is the vertical blank
+    dw FFV_HOLD                 ; ...6 reads running, it is the vertical blank
+                                ; (more on a fast machine: ffv_vrcal)
     dw 24                       ; the blank's start to the view's first line:
                                 ; 49 scan lines of 449, in the view's lines
                                 ; (a line of the view is two scan lines)
@@ -272,10 +275,62 @@ ffv_v_init:
     mov byte [ffv_lq + bx], 0
     dec bx
     jns .lq0
+    call ffv_vrcal
     jmp ffv_covered
 .bad:
     stc
     FF_VERB_OUT
+
+; ffv_vrcal - HOW MANY READS RUNNING ARE THE VERTICAL BLANK, on this machine
+; (FLIPPER-SPEC 5.6): the bit is set for 6.4 us of every line too, and six passes
+; of ffe_vr's loop are less than that on a 486. A look-alike of it is timed, and
+; the hold is the passes in 12 us, FFV_HOLD at the least - which is what every
+; machine but a fast one gets. Written in the card block, before the engine
+; copies it and where help reads it. Clobbers AX, BX, CX, DX, SI
+ffv_vrcal:
+    mov dx, [ffv_hdr + FFM_CARD + FFK_VRPORT]
+    mov bx, 00FFh               ; (a mask that makes every read a set one)
+    mov cx, FFV_HOLDN
+    pushf                       ; (1.2 ms at 4.77 MHz)
+    cli
+    call .clk
+    mov si, ax
+    mov ah, bl
+.l:
+    in al, dx
+    or al, 1
+    test al, bl
+    jnz .set
+.set:
+    dec ah
+    jz .got
+    loop .l
+.got:
+    call .clk
+    popf
+    sub si, ax                  ; SI = PIT counts (they run DOWN)
+    mov ax, FFV_HOLDN * 143 / 10 ; ...of 838 ns: 12 us are 14.3
+    xor dx, dx
+    inc si                      ; (never 0)
+    div si
+    cmp ax, FFV_HOLD
+    jae .min
+    mov ax, FFV_HOLD
+.min:
+    cmp ax, 255                 ; (the loops count it in AH)
+    jbe .max
+    mov ax, 255
+.max:
+    mov [ffv_hdr + FFM_CARD + FFK_VRHOLD], ax
+    ret
+.clk:                           ; AX = PIT channel 0's count
+    xor al, al
+    out 43h, al
+    in al, 40h
+    mov ah, al
+    in al, 40h
+    xchg al, ah
+    ret
     FFV_STAY
 ; ffv_covered - FFV_INIT's end: the cover's map, over all that is behind us
 ffv_covered:
@@ -1087,10 +1142,12 @@ ffv_v_ballc:
     cmp byte [ffv_pdue], 0      ; A SPRITE DUE WITHIN FFV_TOPG LINES OF THE
     je .o9                      ; VIEW'S TOP leads the beam as a box there
     mov bx, [ffv_pmin]          ; does: FFV_BALLW first, interrupts off, the
-    sub bx, [ffv_line]          ; palette at the next window. Written after
-    cmp bx, FFV_TOPG            ; the palette, the upper flipper at the top of
-    jge .o9                     ; the view changed pose a refresh late in a
-    or al, FFR_ROW0             ; frame that ran long (FLIPPER-SPEC 26)
+    cmp bx, 0FFFFh              ; palette at the next window. Written after
+    je .o9                      ; the palette, the upper flipper at the top of
+    sub bx, [ffv_line]          ; the view changed pose a refresh late in a
+    cmp bx, FFV_TOPG            ; frame that ran long (FLIPPER-SPEC 26). (0FFFFh:
+    jge .o9                     ; what is due is a loose thing out of the view)
+    or al, FFR_ROW0
 .o9:
     ; BUT NOT WHILE A WHOLE LOOK WAITS (a table with ends: FLIPPER-SPEC 111.3). After the box a
     ; window has room for ten colours, and a look is over two hundred: with the ball at the

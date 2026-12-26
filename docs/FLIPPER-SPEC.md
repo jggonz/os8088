@@ -196,6 +196,19 @@ one refresh in PIT counts, and flags: has palette steps (`FFKF_PAL`);
 interrupts off from the rise through the palette on every image
 (`FFKF_CLI`); `FFV_FLIP` before the wait (`FFKF_PRE`).
 
+**The VGA's 6 is the least, not the number.** A line's blank is 6.4 us, and on a
+486 six reads are less: any line was taken for the retrace. `FFV_INIT` times the
+loop on the PIT (`ffv_vrcal`, once a launch, in the room the cover's map takes
+afterwards) and writes the reads that take 12 us into the block, 6 at the least and
+255 at the most, before the engine copies it; help reads the block itself. A
+4.77 MHz machine keeps 6. A hold of 1 is the sync's own bit and stays 1.
+On 86Box's 486DX2-66 with a VLB GD5428 (`vm/486-vlb`), Event Horizon:
+
+| | hold | frames a second, every refresh / half | the model's speed |
+|---|---|---|---|
+| 6 reads and 8,192 | 6 | 5,140 / 43 | 147 times / 1.23 times |
+| by time | 28 | 35.0 / 35.0 | 1.00 / 1.00 |
+
 ### 5.7 The link block
 
 The words the spine fills at each launch, after its last claim, and hands to
@@ -481,8 +494,9 @@ while it runs, behind the kernel's handler: section 100.) PIT channel 0 counts d
 a tick (the kernel's mode 2), and `ffe_clk` - Bonanza's `bz_clk_sample` -
 counts a reload whenever a sample reads higher than the last, so two samples
 must be under a tick (262k clk) apart; it is sampled at every rise.
-`ffe_vr` itself spins with no sample in it and is bounded by a count of
-reads. Interrupts are off only from the rise through the first write when
+`ffe_vr` itself spins with no sample in it for `FFE_VRLIM` reads; when they are
+up (a slow machine's never are) it samples the clock and goes on, and gives up only
+when a refresh has gone since the first such sample. Interrupts are off only from the rise through the first write when
 the ball is near the view's top, and on VGA through the palette.
 
 ## 9. kern_mega
@@ -4652,7 +4666,7 @@ asked for and `ffv_fresh`, which puts it in the picture the page is copied
 from. The poses the engine last asked for are kept in the room and asked for
 again on shutting, so the engine's belief is never wrong. The table's mood
 is lifted and put back the same way (the VGA's 64 colours, the CGA's
-intensity).
+intensity, an EGA's palette: 97.6).
 
 **The palette's cycles turn** while a page stands: the spine waits a retrace
 and calls `FFV_PAL` with one refresh gone. DAC 240 to 243 take the chunk's four
@@ -7614,7 +7628,8 @@ shares a word with its old place and the union is 14 bytes. The old place's box,
 the table back over what the ball has in that word.
 
 When they meet the old one is written first, whichever is the upper; the test for a box near the
-view's top looks at the higher of the two. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
+view's top looks at the higher of the two, and `ffv_hwin` (67.3) takes the first line and the last
+of both. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
 `-herc`) gives every blur frame such a step: with the old order 26 of 27 images are wrong on the CGA
 and 33 of 35 on the Hercules, with the new none.
 
