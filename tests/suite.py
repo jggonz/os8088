@@ -3938,6 +3938,25 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("zeptonrules", "soak", py("tests/zepton.py", "--rules"), 8.0,
+        "Zepton (§151) on the host: a scripted flight agrees with the PICO-8 cart to the "
+        "unit, and foes' shots, hits and the share of scoring flights agree in number",
+        needs=("nasm", "unicorn"), wants=("build/zepton.bin",)),
+    Row("zeptonplay", "soak", py("tests/zepton.py", "--play", "os8088_5150_sb_gla"), 12.0,
+        "Zepton (§151) on a 5150 with a Sound Blaster: title music, steering, a silent "
+        "pause, the last hit, the score table saved to SYSTEM/APPDATA and no leaked voice",
+        needs=("marty", "nasm"),
+        wants=("build/zepton360.img", "build/os8088-360.img", "build/sound.bin")),
+    Row("zeptonvga", "soak", py("tests/zepton.py", "--play", "os8088_xt_vga"), 10.0,
+        "Zepton (§151) on an XT with VGA: the same walk through mode 0Dh at three scans a row",
+        needs=("marty", "nasm"), wants=("build/zepton360.img", "build/os8088-360.img")),
+    Row("zeptonherc", "soak", py("tests/zepton.py", "--play", "os8088_5150_herc_gla"), 8.0,
+        "Zepton (§151) on a 5150 with Hercules: the same walk in two colors",
+        needs=("marty", "nasm"), wants=("build/zepton360.img", "build/os8088-360.img")),
+    Row("zeptonsmall", "soak", py("tests/zepton.py", "--play", "os8088_5150_cga_gla", "--small"), 9.0,
+        "Zepton (§151) on kern_small and CGA: no rate hook there, so the tick keeps time",
+        needs=("marty", "nasm"),
+        wants=("build/zepton360.img", "build/small360.img", "build/smallk/kernel.bin")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,
         "WireBall 8088 physics: center/end contact, paddle motion, ball extent, "
         "rally acceleration, swept end contact and remaining substep motion (SPEC.md 109)",

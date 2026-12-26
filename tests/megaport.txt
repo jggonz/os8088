@@ -477,3 +477,4 @@ redlinechipvga@tune secs=150 -chipset= +--tune +os8088_redline_vga_gla   # the W
 # OPTIONAL INTERNATIONAL KEYBOARD (SPEC.md 9.16, 6.7)
 kbdlayouttext-vga secs=200 ---profile +--image=build/mega.img   # all three physical layouts, CP850 edit/save/reopen, two real instance holds and final drop; 170.19s measured. Scratch system must start with mega.img; omit MartyPC's instruction profiler.
 kbdlayouthiber secs=50   # active-layout and glyph-only holds survive actual fixed-disk hibernate/resume, header/glyph/document and next physical key; 40.16s measured.
+zeptonvga secs=13 OS88_MEGA_EMU=86box   # Zepton (SPEC.md 151) in protected mode on a 286: play, pause, die, save, reopen

@@ -25418,6 +25418,25 @@ $(BUILD)/volt360.img: VOLT_SIZE = 360
 $(VOLT_DISKS): $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT
 
+# ZEPTON (§151). One package for every display.
+ZEPTON_DISKS := $(addprefix $(BUILD)/,zepton.img zepton360.img zepton720.img zepton120.img)
+.PHONY: zepton zeptondisk
+zepton: $(BUILD)/zepton.o88
+zeptondisk: $(ZEPTON_DISKS)
+ZEPTON_SRC := apps/zepton/zepton.asm apps/zepton/video.inc apps/zepton/terrain.inc apps/zepton/game.inc \
+              apps/zepton/draw.inc apps/zepton/menu.inc apps/zepton/sound.inc apps/zepton/art/cart.inc \
+              apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc apps/os88data.inc
+$(BUILD)/zepton.bin: $(ZEPTON_SRC) | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -o $@ apps/zepton/zepton.asm
+$(BUILD)/zepton.o88: %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/zepton.img: ZEPTON_SIZE = 1440
+$(BUILD)/zepton120.img: ZEPTON_SIZE = 1200
+$(BUILD)/zepton720.img: ZEPTON_SIZE = 720
+$(BUILD)/zepton360.img: ZEPTON_SIZE = 360
+$(ZEPTON_DISKS): $(BUILD)/zepton.o88 apps/zepton/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(ZEPTON_SIZE) -o $@ $(BUILD)/zepton.o88 apps/zepton/README.TXT $(APPDATAFOLDER)
+
 # ==== VoxelCopter for kern_mega on 386+ (SPEC.md 146) ====
 # Self-contained 32-bit Voxel Space helicopter sim (pure 386 integer ISA, zero
 # x87 FPU, zero external assets). On-demand only: plain `make` and `make mega`
