@@ -3,7 +3,7 @@
 
     python3 tests/flipper/ffmedia.py list                  # what there is
     python3 tests/flipper/ffmedia.py take eh-vga ...       # record a take (minutes each) into build/ffmedia/
-    python3 tests/flipper/ffmedia.py make [NAME ...]       # cut the files of docs/pr-media/flipper/ out of the takes
+    python3 tests/flipper/ffmedia.py make [NAME ...]       # cut the files of build/ffmedia/out/ out of the takes
     python3 tests/flipper/ffmedia.py all
 
 Not a suite row: it checks nothing. It needs `make`, `make flipperdisk`, `make marty`, node, ffmpeg, Pillow and numpy.
@@ -35,7 +35,7 @@ import os88ui              # noqa: E402
 
 B = ROOT / "build"
 W = Path(os.environ.get("FFMEDIA") or B / "ffmedia")
-OUT = ROOT / "docs" / "pr-media" / "flipper"
+OUT = W / "out"
 PLAN = ROOT / "docs" / "plans" / "floppy-flipper"
 DISK = {"eh": "event360", "k640": "640k-360", "esc": "escap360", "all": "flip-720"}
 CODE = {"eh": "ffeh", "k640": "ffk640", "esc": "ffesc"}

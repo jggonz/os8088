@@ -52736,7 +52736,8 @@ is smaller or quicker than the kernel's two (Floppy Flipper's: `docs/FLIPPER-SPE
 `ahead(stream, length)`, which must be 0: a stream that ends where its output ends is unpacked over itself,
 as every stream here is (20.13.7), for that is how `op_fetch` sizes the claim. The directory is
 the package's own, where the tool may keep what it has made. The part table's format byte is 2, and
-`tools/os88parts.py` refuses to unpack such a part, which only its own packer reads. Not with
+`tools/os88parts.py` refuses to unpack such a part, which only its own packer reads; so does
+`tools/os88wire.py`, which keeps the package off The Wire: its cell fence (92.2) reads every code part. Not with
 `--part-deep`, `--part-dict` or an `OP_ZFILL` row.
 
 **The guest side, opt-in.** `%define OP_UNPACKER <label>` before `os88parts.inc` makes `op_fetch` call

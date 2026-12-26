@@ -381,7 +381,13 @@ def _pieces(blob):
         at, gran = os88pkg.part_table(img)   # either magic (SPEC.md 20.12.2)
         if at is not None:
             n = img[at + os88pkg.PARTS_HDR - 2]
-            fid = os88lz.LZ4 if img[at + os88pkg.PART_FMT_AT] == 0 else os88lz.LZB
+            fmt = img[at + os88pkg.PART_FMT_AT]
+            if fmt > os88lz.LZB:
+                raise Refused("the package's parts are in a format of its own "
+                              "(SPEC.md 20.12.7.8), so the API cells they "
+                              "call cannot be read and its Wire level is "
+                              "unknown")
+            fid = os88lz.LZB if fmt else os88lz.LZ4
             for i in range(n):
                 b0, pfl, off, ulen, zkb = struct.unpack_from(
                     "<BBHHH", img, at + os88pkg.PARTS_HDR + os88pkg.PART_ROW * i)
@@ -810,7 +816,10 @@ def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
             scan = [b for b in blobs if pkg_fmt(b)]
             icon = icon_of(blobs[0], files[0])
 
-        lvl, top = cell_level(scan)
+        try:
+            lvl, top = cell_level(scan)
+        except Refused as ex:
+            raise Refused("%s: %s" % (stem, ex))
         if top is not None and top >= WIRE_TABLE_END:
             raise Refused("%s far-calls cell 0x%04X, at or past WIRE_TABLE_END "
                           "0x%04X - newer than any Wire level, so no machine "
@@ -1089,7 +1098,11 @@ def verify(blob, pkgdir=None, extra=None):
         """The level fmt_check holds WC_NEEDW to: the container's, raised by
         what the published packages far-call (SPEC.md 92.2's cell fence).
         None, and no level check, outside an OS tree."""
-        lvl, top = cell_level(pkgs)
+        try:
+            lvl, top = cell_level(pkgs)
+        except Refused as ex:
+            no("%s: %s" % (tag, ex))
+            return None
         if lvl is None:
             if not base <= rneedw <= WIRE_LEVEL:
                 no("%s: WC_NEEDW is %d, outside %d..%d"
