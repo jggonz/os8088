@@ -278927,3 +278927,75 @@ chip back. The worker's stack is MIDIRack's class, `OS88_STACK_384`.
 3.6 s for a 22 KB rag of 5,132 events and 6.0 s for a 30 KB toccata of 7,308,
 and playback of either was never behind its clock. The library's median file is 4 KB
 and one in ten is over 17 KB.
+
+## 151. ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`)
+
+A native 8086 remake of REZ's *Zepton*, a voxel-landscape shooter for the
+PICO-8. One package runs on an 8088 and up, in 16 colours on VGA and EGA, four
+on CGA and two on Hercules. `make zepton` builds it and `make zeptondisk` its
+disks at all four sizes. It is on demand and on no shipped disk.
+
+**The art, sound and rules are the cart's, and the cart carries no licence.**
+`tools/zepton_transcribe_once.py` took them once into `apps/zepton/art/cart.inc`.
+`make` never runs it and never needs the cart. `apps/zepton/art/README.md` holds
+the provenance. Publishing the package needs its author's permission.
+
+### 151.1 Picture
+
+- Everything is drawn on the cart's own 128 x 128 raster in its 16 colours.
+- VGA is mode 0Dh with CRTC register 9 set to three scans a row, so one memory
+  row is one game row. EGA keeps its timing and stretches 128 rows to 192.
+  Both draw a hidden page and flip.
+- A VGA draws in write mode 3, where the byte written is the pixel mask, so
+  only a change of colour costs an `OUT`. An EGA has no such mode and sets the
+  bit mask instead.
+- A VGA caches each sprite, at each of its four places in a byte, as a list of
+  offsets and masks by colour. The cache is the 8 KB that a CGA or Hercules
+  draws its picture in, and empties itself when full. A sprite cut by the
+  screen's edge is still drawn pixel by pixel.
+- CGA and Hercules draw a 64 x 128 nibble buffer and copy it through a dither.
+  The status bar's last six rows are copied only when it has changed.
+  Status digits, "PRESS" and the menu ground take plain colours there, because
+  a dither would lose them.
+- Coordinates are 1/64 of a unit. The horizon is 512 units, **8000h**: a foe or
+  a laser just born is that far away, so a signed compare of its depth is wrong.
+
+### 151.2 Time and detail
+
+`FSXF_RATE` counts sixtieths of a second. `kern_small` refuses it and the clock
+falls back to the tick. Each frame runs the steps that are due, eight at most,
+so below 7.5 frames a second the game runs slower than the cart.
+An 8088 starts at 16 rows of land and other processors at 48. The game lowers
+that on a machine that cannot hold 12 frames a second. Keys 1, 2 and 3 set it.
+
+| Machine | Frames a second | Speed of the cart |
+|---|---|---|
+| 4.77 MHz 8088, VGA (MartyPC) | 5.9 open, 3.9 with guns | 77%, 51% |
+| 4.77 MHz 8088, CGA (MartyPC) | 4.5 open, 3.1 with guns | 60%, 41% |
+| 4.77 MHz 8088, Hercules (MartyPC) | 4.1 open, 2.9 with guns | 54%, 39% |
+| 16 MHz 286, VGA (86Box, not cycle-accurate) | 16 to 19 | full |
+
+The 8088 rows are one keyed flight at 16 rows of land: 6 seconds open, then 19
+with the guns held.
+
+### 151.3 Rules
+
+`step` is the cart's `_update60`. These are easy to lose and each has been:
+
+- A flight starts at height 96. Speed is (64 + height)/128 units a step.
+- A foe fires on every step of each 128th 32nd of a second since it was born,
+  so one or two shots, and none while the ship stands still.
+- A laser lives until its muzzle, not its tip, passes the player. It can hit
+  from behind.
+- A missile is tested against every row between the ship and itself on every
+  step, because it sinks.
+
+### 151.4 State and tests
+
+Eight scores and the mouse, invert and sound choices are in
+`SYSTEM/APPDATA/ZEPTON.DAT`. The disk rule must ship that folder, because
+`os88data.inc` does not make one.
+
+`zeptonrules` runs the package's code under Unicorn against
+`tests/zepton_cart.json`, numbers recorded from the cart. `zeptonplay`,
+`zeptonvga` and `zeptonherc` play it through on MartyPC.

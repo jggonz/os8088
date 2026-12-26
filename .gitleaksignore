@@ -1,0 +1,12 @@
+# Floppy Flipper's design pages hold their art as base64. These lines are
+# its animation frames, which gitleaks takes for API keys.
+docs/plans/floppy-flipper/clockwork/out/minerva.json:generic-api-key:1
+docs/plans/floppy-flipper/clockwork/tower/out/overwound.json:generic-api-key:1
+docs/plans/floppy-flipper/clockwork/tower/tower.html:generic-api-key:364
+docs/plans/floppy-flipper/clockwork/viewer.html:generic-api-key:77
+docs/plans/floppy-flipper/retro/out/k640.json:generic-api-key:1
+docs/plans/floppy-flipper/retro/out/k640b.json:generic-api-key:1
+docs/plans/floppy-flipper/retro/out/sideb.json:generic-api-key:1
+docs/plans/floppy-flipper/retro/play.html:generic-api-key:297
+docs/plans/floppy-flipper/retro/viewer.html:generic-api-key:74
+docs/plans/floppy-flipper/surf/out/outtheback.json:generic-api-key:1

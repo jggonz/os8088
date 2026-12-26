@@ -456,6 +456,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | XMASCGA | `apps/xmascga/xmascga.asm` | §140 | no |
 | XMASTREE | `apps/xmastree/xmastree.asm` | §140 | no |
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
+| Zepton | `apps/zepton/zepton.asm` | §151 | no |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
 
 ## SPEC.md sections
@@ -609,6 +610,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 145 | Volt Rally — fullscreen combat racing (`apps/volt/`) |
 | 146 | VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`) |
 | 147 | MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`) |
+| 151 | ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`) |
 
 ## docs/
 
