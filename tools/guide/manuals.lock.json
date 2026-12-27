@@ -1255,9 +1255,9 @@
   "sources": [
    "drivers/sound"
   ],
-  "stamped": "7e798409c",
+  "stamped": "8aae7da89",
   "strings": "f777e5d5ed2b7bd2",
-  "why": "drivers/sound gained snddiag.inc and SDG_* hooks that expand to nothing in the shipped build: SOUND.DRV is byte-identical (t_debugdisk), so nothing a user reads changed"
+  "why": "Memory figure is 8.5K with a mixer card, as the site has it"
  },
  "SPACEJAM_MID": {
   "sources": [],
