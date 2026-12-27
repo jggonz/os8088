@@ -723,9 +723,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "0b8205f66",
-  "strings": "a01ac0ee747ec314",
-  "why": "Release 20261220: checked the prompts, driver page and disk inventory against #498-#509. Regulus Run's disk and the Amstrad mouse driver text are already in Setup's catalogs; nothing in the Install manual changed."
+  "stamped": "b29e6921c",
+  "strings": "b2cf68df31c2112d",
+  "why": "Release 20261227: only the version file changed. Checked: no driver, system disk name or source choice moved since 20261220; Floppy Flipper's disks reach the Setup list from mkzip.py's inventory, which the page describes generally."
  },
  "INTRO_MID": {
   "sources": [],

@@ -278933,12 +278933,13 @@ and one in ten is over 17 KB.
 A native 8086 remake of REZ's *Zepton*, a voxel-landscape shooter for the
 PICO-8. One package runs on an 8088 and up, in 16 colours on VGA and EGA, four
 on CGA and two on Hercules. `make zepton` builds it and `make zeptondisk` its
-disks at all four sizes. It is on demand and on no shipped disk.
+disks at all four sizes. It is on demand and on no shipped disk: The Wire
+distributes it (the owner's decision, 2026-12-27).
 
-**The art, sound and rules are the cart's, and the cart carries no licence.**
+**The art, sound and rules are the cart's.**
 `tools/zepton_transcribe_once.py` took them once into `apps/zepton/art/cart.inc`.
 `make` never runs it and never needs the cart. `apps/zepton/art/README.md` holds
-the provenance. Publishing the package needs its author's permission.
+the provenance.
 
 ### 151.1 Picture
 

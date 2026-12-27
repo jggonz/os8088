@@ -1,5 +1,5 @@
-20261220
-* Regulus Run, a 3D space game for XTs
-* Volt Rally, and VoxelCopter on 386+
-* Music Wire finds and plays MOD music
-* Amstrad PC1512 and PC1640 mouse
+20261227
+* Floppy Flipper: pinball, three tables
+* Music Wire plays MIDI, 5,063 pieces
+* OPL3 cards no longer taken for OPL2
+* Volt Rally CGA on the 286+ system

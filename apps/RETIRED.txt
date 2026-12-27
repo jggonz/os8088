@@ -123,7 +123,7 @@ local      muswire     # SPEC.md 147.10. Music Wire: distributed via The Wire
                        # rather than pre-installed on the system floppies or
                        # the live payload - the owner's decision, 2026-12-19.
                        # `make muswiretest` builds its gate disks.
-local      zepton      # SPEC.md 151. ZEPTON: its art, sound and music are REZ's
-                       # PICO-8 cart's, which carries no licence, so it goes on
-                       # no image that is distributed. `make zepton` /
-                       # `make zeptondisk` build it standalone.
+local      zepton      # SPEC.md 151. ZEPTON, after REZ's PICO-8 game: distributed
+                       # via The Wire (`make zepton` -> ZEPTON.O88) rather than
+                       # on a disk - the owner's decision, 2026-12-27.
+                       # `make zeptondisk` builds standalone disks.
