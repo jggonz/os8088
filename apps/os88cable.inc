@@ -28,7 +28,9 @@
 ; The includer provides:
 ;   lk_blk     LK_SIZE bytes of state (its bss)
 ;   lk_sbuf    SER_BUFFER_SIZE bytes in its own region: the lease's rings
-;   lk_crct    512 bytes: the CRC's table, built when a port is opened
+;   lk_crct    512 bytes: the CRC's table, built when a port is opened. Not
+;              with LK_CRCBITS defined: the CRC is then taken bit by bit,
+;              ~540 bytes fewer for about six times the time a byte
 ;   lk_lens    a byte per type, the body's length with its CRC (0: no such
 ;              type); LK_NTYPES the table's length
 ;   lk_take    called with AL = the type and SI = a valid body (length and
@@ -146,7 +148,9 @@ lk_lease:
     call OSAPI_SERIAL
     jc .refused
     mov byte [lk_blk+LK_OPEN], 1
+%ifndef LK_CRCBITS
     call lk_crcinit
+%endif
     xor ax, ax
     mov [lk_blk+LK_OLD], al
     mov [lk_blk+LK_HEARD], al
@@ -381,6 +385,8 @@ lk_byte:
 lk_frame:
     cmp cl, LK_MAXF
     ja .drop
+    cmp cl, 3                   ; (a type and a CRC at least: a type with no
+    jb .drop                    ; body is 0 in lk_lens, and CL = 0 matched it)
     mov bl, [si]
     cmp bl, LK_NTYPES
     jae .drop
@@ -537,6 +543,25 @@ lk_flush:
 ; lk_crc - CRC-16/CCITT-FALSE: AX the seed, SI the bytes, CX the count. AX
 ; the CRC, SI past them. A byte a table lookup (lk_crct): ~40 cycles where
 ; the bit loop was ~400 (LINK-PLAN 11.2). Changes CX
+%ifdef LK_CRCBITS
+lk_crc:
+    jcxz .out
+.byte:
+    xor ah, [si]
+    inc si
+    push cx
+    mov cx, 8
+.bit:
+    shl ax, 1
+    jnc .nx
+    xor ax, 0x1021
+.nx:
+    loop .bit
+    pop cx
+    loop .byte
+.out:
+    ret
+%else
 lk_crc:
     jcxz .out
     push bx
@@ -582,6 +607,7 @@ lk_crcinit:
     pop bx
     pop ax
     ret
+%endif                          ; LK_CRCBITS
 
 lk_errs:    dw lk_m_search, lk_m_busy, lk_m_mouse, lk_m_mport, lk_m_none
             dw lk_m_buffer, lk_m_search, lk_m_search, lk_m_drv, lk_m_bios

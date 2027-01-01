@@ -608,23 +608,34 @@ UQ_SZ       equ UQ_PAY + UQ_DATA
 %endif
 
 ; --- NETV_UDP: AL = 1 bind CX = a port, 0 release ----------------------------
+; THE PORT IS THE INSTANCE'S THAT BOUND IT (SPEC.md 72.24): while another
+; holds it a bind is NETE_BUSY - the same number too, which until SPEC.md 155
+; stole it - and a release does nothing. The holder may bind again. Under a
+; raw claim a bind is NETE_BUSY: the pump is stopped and the port would be
+; deaf. A release is never refused for it
 eth_v_udp:
-    or  al, al
-    je  .release
-    jcxz eth_uarg
+    mov bl, [eth_cslot]         ; who asks (BX is the door's)
     cmp word [eth_uport], 0
-    je  .take
-    cmp cx, [eth_uport]         ; (the same port again: still ours)
-    jne eth_v_raw.held          ; NETE_BUSY: another port is bound
-.take:
+    je  .mine                   ; (nobody's)
+    cmp bl, [eth_uslot]
+    je  .mine
+    or  al, al                  ; ANOTHER INSTANCE'S: a bind is refused, and
+    jnz eth_v_raw.held          ; a release is nothing (CF = 0: `or`)
+    ret
+.mine:
+    or  al, al
+    jz  .release
+    jcxz eth_uarg
+    cmp byte [eth_raw], 0
+    jne eth_v_raw.held
+    mov [eth_uslot], bl         ; whose: NETV_GONE releases it
     mov [eth_uport], cx
-    mov al, [eth_cslot]         ; (whose: NETV_GONE releases it)
-    mov [eth_uslot], al
+.empty:
     and word [eth_uqe], 0       ; the queue empty - and CF = 0, the answer
     ret
 .release:
-    and word [eth_uport], 0     ; (CF = 0: `and` clears it)
-    ret
+    and word [eth_uport], 0
+    jmp short .empty
 
 eth_uarg:                       ; NETE_ARG, the three verbs' refusal
     mov ax, NETE_ARG

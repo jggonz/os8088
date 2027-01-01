@@ -144418,7 +144418,7 @@ DNS). What these verbs add is a **package's port** and a queue for it.
 
 | verb | in | out |
 |---|---|---|
-| `NETV_UDP` 18 | `AL` = 1 bind `CX` = a port, 0 release | CF=0. CF=1 `AX=NETE_BUSY` (another port is bound: one at a time) or `NETE_ARG` (port 0) |
+| `NETV_UDP` 18 | `AL` = 1 bind `CX` = a port, 0 release | CF=0, `AX` as it came. CF=1 `AX=NETE_BUSY` (another instance holds the port, or a raw claim is held) or `NETE_ARG` (port 0) |
 | `NETV_UDPTX` 19 | `SI` = the payload, `CX` = its length (<= 512), `DI` = six bytes: the IP address, then the port (a little-endian word) | CF=0 sent. CF=1 `AX=NETE_NOLINK`: no port bound, or no ARP answer yet (a request has gone out: send again on the next tick) |
 | `NETV_UDPRX` 20 | `DI` = a buffer, `CX` = its capacity | CF=0: the source's six bytes (as `UDPTX`'s `DI`) at `DI`, the payload after them, and `CX` = the payload's **true** length (72.22.2's rule); CF=1 = none queued; CF=1 `AX`=`NETE_ARG`: capacity < 6, the datagram left queued |
 
@@ -144437,16 +144437,37 @@ DNS). What these verbs add is a **package's port** and a queue for it.
 - **`NETV_UDPRX` is the card's service**: it pumps the ring, as every verb
   does. So a game polling it once a frame keeps the stack alive inside a
   §53 bracket, by §53.7's rule for a driver attached before entry.
+- **The port belongs to the instance that bound it.** There is one port a
+  machine, so while an instance holds it a bind by any other answers
+  `NETE_BUSY`, for the same number too (until SPEC.md 155 the same number
+  took it away in silence). A release by an instance that does not hold it
+  does nothing and answers CF=0. The holder may bind again, the same number
+  or another: the port is the new one. Every bind, and the holder's release,
+  empties the queue, so no datagram outlives the port it came to.
+- **Bind from a callback or a worker, not from the entry proc.** An entry
+  proc has no instance slot yet (it reads as FFh), so its port would belong to
+  nobody and no teardown would release it.
 - **The instance's teardown releases its port** (`NETV_GONE`), as its
   sockets are dropped.
+- **A release can be refused**: `NETE_BUSY` is also the door's answer to
+  any verb while another task is inside the driver (72.2.2), and the port is
+  then still held. A caller that hands the port on asks again.
+  `apps/os88udp.inc`'s `ud_close` says so with CF=1.
 - **They need no socket pool** and do not claim one (`eth_user`: every
   verb from `NETV_RAW` up). They cannot run with a raw claim held, which
   stops the pump and so the stack (72.22.1): UDP and raw frames are two
-  ways to the card, never at once.
+  ways to the card, never at once. So a bind under a raw claim is refused,
+  `NETE_BUSY`, where it used to succeed and hear nothing. The other way
+  round is not refused: `NETV_RAW` never looks at the port, since DOS claims
+  the card for a whole session (72.22), and a bound port is deaf until the
+  claim goes back.
 - **The parallel cable refuses all three** (`NET.DRV`): `nwire.inc` has no
   datagram, as it has no raw frame (72.22.3).
 
-WireArena is the first user (docs/plans/completed/WIREARENA-NET-PLAN.md 3).
+`apps/os88udp.inc` is the package's side of all three, and 155.9 says what
+its calls answer. WireArena is the first user
+(docs/plans/completed/WIREARENA-NET-PLAN.md 3), and WireGames and its games
+the next (155).
 
 ### 72.25 One `ETHER.DRV`, every card a backend in a SLOT (`drivers/ether/nicslot.inc`)
 
@@ -279599,7 +279620,7 @@ holds the port the bind answers `NETE_BUSY` (155.9): *The game is still using th
 
 ### 155.8 The games' carrier (`apps/os88match.inc`)
 
-One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `ud_blk` (`UD_SIZE`
+One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `drivers/net/netpkg.inc`, `ud_blk` (`UD_SIZE`
 88 bytes), `mt_blk` (`MT_SIZE` 12) and `mt_take`. It defines `UD_PORT` and `ud_take` itself. With `MT_TICKETONLY` defined it is
 `mt_arg`, `mt_ident` and the `MT_*` offsets alone: WireArena has its own `UD_PORT`, `ud_take` and carrier.
 
@@ -279608,12 +279629,13 @@ One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `ud_blk` (
 
 | | |
 |---|---|
-| `mt_arg` | entry proc only. CF=0 a ticket, checked whole, `MT_ON` 1. CF=1 none, or not a good one: an ordinary launch |
+| `mt_arg` | entry proc only. CF=0 a ticket, checked whole, `MT_ON` 1. CF=1 none, or not a good one: an ordinary launch. An address of zeros is good only with three or four players |
 | `mt_tick` | each window tick, **never inside a bracket** (it may attach a driver, §53.7). With `MT_ON` 1, `ud_open` every ninth: up is 2, `NETE_NOLINK` and `NETE_BUSY` are tried again, anything else is 3 |
 | `mt_send` | `SI`, `CL` a frame: to the peer. CF=1 not sent |
 | `mt_poll` | `CX` at most this many: `mt_take` gets `SI`, `CL`, `BX` as `ud_take` does |
 | `mt_ident` | `DX:AX` an identity: the tag in `DX`; in `AX` the seat in bits 14-15 and 14 random bits |
-| `mt_close` | the port released, `MT_ON` 3. CF=1 the card was busy: call it again. To reopen, set 1. To leave the room for the cable, close and then set 0 |
+| `mt_close` | the port released, `MT_ON` 3. CF=1 the card was busy: call it again. To leave the room for the cable, close and then set 0 |
+| `mt_open` | with `MT_REOPEN` defined: the port wanted again, `MT_ON` 1, after `mt_close` or after a cable match. Do not store 1 in place of the call: after a cable match `ud_blk` may hold serial bytes, which would read as a bound port, and it clears them |
 
 - **A datagram is one frame of the game's own, with no header**, its CRC or XOR included, and without
   the cable's 7Eh framing and escapes: WireBall's 30 bytes, WireFleet's 64, and for the three that use
@@ -279632,7 +279654,7 @@ One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `ud_blk` (
 - A game with a ticket does not search the COM ports, and says *Room match* where it
   would name one. Its Link menu's own commands leave the room match and use the cable, and its waiting line says so.
 
-Assembled as a draft, not run: 501 bytes, of which `os88udp.inc` is 242 and `mt_arg` 118. `MT_TICKETONLY` is 141.
+Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN`. `MT_TICKETONLY` is 145.
 
 | game | where it joins |
 |---|---|
@@ -279646,7 +279668,8 @@ Assembled as a draft, not run: 501 bytes, of which `os88udp.inc` is 242 and `mt_
 **ETHER.DRV** (§72.24 is rewritten with the code, by the story that changes it):
 
 - **`NETV_UDP` is checked for its owner.** Binding while another instance holds **any** port answers
-  `NETE_BUSY`, the same number included, where the same number stole it. A release by an instance that does not hold it does nothing, CF=0.
+  `NETE_BUSY`, the same number included, where the same number stole it. The holder may bind again, the same port or another.
+  A release by an instance that does not hold it does nothing, CF=0. A release empties the queue, as a bind does.
 - **Binding while a raw claim is held answers `NETE_BUSY`**: the pump is stopped, and the port would hear nothing.
   `NETV_RAW` itself is unchanged, as DOS claims the card that way for a whole session (§72.22).
 - A success leaves `AX` as it came. The bind spent `AL` on the slot number, and slot 2 read as `NETE_BUSY`.
@@ -279659,9 +279682,10 @@ Assembled as a draft, not run: 501 bytes, of which `os88udp.inc` is 242 and `mt_
 - **Then it pumps the card once (`NETV_STATE`) and asks for the address.** `NETV_ADDR` does not pump, so a caller that
   asked only that never saw a late DHCP answer.
 - **`UD_HELD`** (offset 7) is *the port is ours*, and `UD_ON` *and we have an address*. A refused address leaves the port held for the next try.
-- A `DRVE_*` refusal comes back with `AH` = 1, since `DRVE` 1 and 2 are `NETE_NOLINK` and `NETE_BUSY`.
-- **`ud_close` releases whatever is held, and can fail**: CF=1, nothing cleared, when another task is inside the driver. Who hands
-  the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
+- It binds again on each try until there is an address, which its holder may, so a driver that went away in between is attached again.
+- A `DRVE_*` refusal comes back with `AH` = 1, since `DRVE` 1 and 2 are `NETE_NOLINK` and `NETE_BUSY`. 0100h is no driver layer.
+- **`ud_close` releases whatever is held, and can fail**: CF=1, nothing cleared, when another task is inside the driver. With the
+  driver gone the port is gone too: CF=0. Who hands the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
 - `ud_poll` drops a datagram under 3 bytes. `UD_PORT` may be a memory operand.
 
 **`apps/os88cable.inc`**: `lk_frame` refuses a length under 3. A type with no body has length 0 in `lk_lens`, so an empty datagram after
