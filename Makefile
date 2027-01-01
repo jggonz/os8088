@@ -8466,6 +8466,28 @@ VCOLDPART = $(if $(VPDIAG),,$(BUILD)/vcold.bin)
 $(BUILD)/video.o88: $(BUILD)/video.bin $(BUILD)/vblk.bin $(VCOLDPART) tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS) $(if $(VPDIAG),,--part $(BUILD)/vcold.bin)
 
+# Prism (§152). One file on every geometry and in APPS on the complete
+# and live sets. A source scene shares the viewer's two private pages.
+.PHONY: prism prismdisk
+#> [Build] prism :: build Prism, the XT graphics gallery
+prism: $(BUILD)/prism.o88
+PRISM_DISKS := $(addprefix $(BUILD)/,prism.img prism120.img prism720.img prism360.img)
+#> [Build] prismdisk :: Prism data floppies for all four drive sizes
+prismdisk: $(PRISM_DISKS)
+$(BUILD)/prism.bin: apps/prism/prism.asm apps/prism/gallery.inc apps/prism/raster.inc \
+                     apps/prism/solids.inc apps/prism/rays.inc apps/prism/curves.inc \
+                     apps/prism/effects.inc apps/prism/fractals.inc \
+                     apps/os88api.inc apps/os88gfx.inc apps/wire/wiresin.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/prism/ -o $@ $<
+$(BUILD)/prism.o88: $(BUILD)/prism.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/prism.img: PRISM_SIZE = 1440
+$(BUILD)/prism120.img: PRISM_SIZE = 1200
+$(BUILD)/prism720.img: PRISM_SIZE = 720
+$(BUILD)/prism360.img: PRISM_SIZE = 360
+$(PRISM_DISKS): $(BUILD)/prism.o88 apps/prism/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(PRISM_SIZE) -o $@ $(BUILD)/prism.o88 apps/prism/README.TXT
+
 # WIREFRAME (SPEC.md 78): a rotating solid drawn with nothing but
 # OSAPI_GFX_LINE, and a frame-rate readout, so 5.6.4.1's walk can be SEEN
 # rather than only measured. wiresin.inc is a generated constant table and is
@@ -12635,7 +12657,7 @@ printworkshost: $(BUILD)/pwhost/t_printwrk
 
 .PHONY: printworks printworksdisk printworkshost
 
-# Parlor games (§152). The desktop and artwork ship inside each package.
+# Parlor games (§153). The desktop and artwork ship inside each package.
 $(eval $(call CC_PACKAGE,lexibay,parlor))
 $(eval $(call CC_PACKAGE,checkers,parlor))
 $(eval $(call CC_PACKAGE,starhop,parlor))
@@ -12643,12 +12665,13 @@ $(eval $(call CC_PACKAGE,reefline,parlor))
 $(eval $(call CC_PACKAGE,hangman,parlor))
 $(eval $(call CC_PACKAGE,mahjong,parlor))
 PARLOR := lexibay checkers starhop reefline hangman mahjong
-PARLORFILES := $(addprefix $(BUILD)/,$(addsuffix .o88,$(PARLOR)))
+PARLORFILES := $(BUILD)/lexibay.o88 $(BUILD)/checkers.o88 $(BUILD)/starhop.o88 \
+               $(BUILD)/reefline.o88 $(BUILD)/hangman.o88 $(BUILD)/mahjong.o88
 define PARLOR_GAME
 $(BUILD)/$(1).raw.asm: apps/parlor/parlor.h apps/parlor/desktop.h
 $(BUILD)/$(1).bin: apps/parlor/package.inc apps/parlor/paint.inc $(BUILD)/$(1).art.inc
 $(BUILD)/$(1).art.inc: tools/parlor_art.py tools/os88font.py docs/parlor/scenes.png \
-                         fonts/tallx.f8 $(wildcard apps/parlor/$(1).py) | $(BUILD)
+                         fonts/tallx.f8 apps/parlor/$(1).py | $(BUILD)
 	python3 tools/parlor_art.py $(1) $(BUILD)
 $(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h | $(BUILD)
 	$(CC) -DPARLOR_HOST -o $$@ $$<
@@ -20461,7 +20484,7 @@ N1942LIVE := $(BUILD)/1942.o88
 # §145. Include every display edition on the complete media.
 VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
 VOLT_COURSES := $(BUILD)/ferry.vrc $(BUILD)/night.vrc $(BUILD)/washout.vrc
-ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
+ALLAPPSFILES := $(PARLORFILES) apps/parlor/README.TXT $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20484,10 +20507,10 @@ ALLAPPS := $(ALLAPPSFILES) $(PX_SAMPLES_360) $(BUILD)/runcpm-src.stamp tools/get
 # volume's ASSOC.DAT (54.7.1). The LOOM=32 directory slots below are priced
 # by os88allapps.py like every other entry.
 
-ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
+ALLAPPSARGS := $(addprefix PARLOR:,$(PARLORFILES) apps/parlor/README.TXT) BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix BREADXT:,$(BUILD)/breadxt.o88 $(BREADXTFILES)) \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
-                                 $(BUILD)/frotz.o88 \
+                                 $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
                                  $(BUILD)/MIDIRACK.BNK) \
                $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(VOLT_COURSES) $(RDG_SHIP) $(N1942LIVE) \
                                   $(WA_SHIP)) \
@@ -20910,7 +20933,7 @@ XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK
 # FLIPPER/ is Floppy Flipper and its three tables, side by side as its window
 # lists them (FLIPPER-SPEC 85.5); no floppy but its own carries it.
 FFLIVE := $(addprefix $(BUILD)/,EVENTHZN.FFT 640K.FFT ESCAPE.FFT)
-LIVEPKGDEPS := $(PARLORFILES) $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(BUILD)/printwrk.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
@@ -20920,7 +20943,7 @@ LIVEPKGDEPS := $(PARLORFILES) $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) 
 # PiXEL's whole gallery rides the live volume in PICTURES/ (SPEC.md 106.7):
 # the everything sets carry the 360KB selection, which $(ALLAPPSARGS) does not
 # name, so the ten pictures are here once and not twice.
-LIVEPKGARGS := $(addprefix PARLOR:,$(PARLORFILES)) $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
+LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
                $(addprefix REGULUS:,$(BUILD)/regulus.o88) \
                $(addprefix FLIPPER:,$(BUILD)/flipper.o88 $(FFLIVE)) \

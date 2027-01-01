@@ -100,6 +100,14 @@ CLUSTERS = {
 
 SYSTEM_IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img",
                  "os8088-360.img"]
+# On-demand data floppies paired with a boot disk of the same geometry.
+# Stage 1 and its canary live on the system side of the pair.
+COMPANIONS = {
+    system: tuple(system.replace("os8088", stem).replace("-", "")
+                  for stem in ("prism", "parlor"))
+    for system in SYSTEM_IMAGES
+}
+PAIRED_MEDIA = [name for group in COMPANIONS.values() for name in group]
 SETUP_IMAGES = {
     "setup.img": "os8088.img",
     "setup-120.img": "os8088-120.img",
@@ -144,8 +152,8 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
 # ON-DEMAND data images, read when they have been built: PageDesk's own
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
-OPTIONAL_DATA = ["zepton.img", "zepton120.img", "zepton720.img", "zepton360.img",
-                 "parlor.img", "parlor120.img", "parlor720.img", "parlor360.img",
+OPTIONAL_DATA = [*PAIRED_MEDIA,
+                 "zepton.img", "zepton120.img", "zepton720.img", "zepton360.img",
                  "volt.img", "volt120.img", "volt720.img", "volt360.img",
                  "voxelcop.img", "voxelcop120.img", "voxelcop720.img", "voxelcop360.img",
                  "pagedesk.img", "pagedesk120.img", "pagedesk720.img",

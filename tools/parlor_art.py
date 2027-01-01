@@ -61,8 +61,7 @@ def build(key, out):
     i = GAMES.index(key)
     pictures = [banner(i)]
     mod = Path('apps/parlor',key+'.py')
-    if mod.exists():
-        pictures.extend(runpy.run_path(str(mod))['sprites']())
+    pictures.extend(runpy.run_path(str(mod))['sprites']())
     table = ['_pictures:']
     data = bytearray()
     for color, mono in pictures:

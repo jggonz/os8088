@@ -1,6 +1,6 @@
 #include "parlor.h"
 
-/* LexiBay (§152). The chart has a one-tile reef around all four sides,
+/* LexiBay (§153). The chart has a one-tile reef around all four sides,
  * so a word, jump over existing letters, or arrow never wraps a row.
  * The visible chart doubles as the preview. A nonzero berth remembers
  * which rack slot must get its letter back until the play is confirmed. */

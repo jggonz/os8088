@@ -1,6 +1,6 @@
 #include "parlor.h"
 
-/* Star Hop, Chinese checkers (§152). Columns are half steps. Two guard
+/* Star Hop, Chinese checkers (§153). Columns are half steps. Two guard
  * rows all round make even a double step from a tip safe to inspect.
  * Zero is the empty hole and a sentinel for "no selection". */
 #define NHOLES 121

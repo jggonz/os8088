@@ -1,4 +1,4 @@
-# Parlor games • §152
+# Parlor games • §153
 
 [Build diary](../HOW-PARLOR-WAS-BUILT.md) · [Designs](../parlor/design.png)
 

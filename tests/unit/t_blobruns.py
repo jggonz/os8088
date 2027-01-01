@@ -61,7 +61,7 @@ import os
 import struct
 import sys
 
-from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES
+from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES, COMPANIONS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -391,6 +391,14 @@ def main():
                         "this geometry (%s) cannot be read off a disk that "
                         "is not there" % (img, why))
             continue
+        # On a data disk the expected number of blob reads is zero.
+        # It must refuse boot before stage 1 can read the package as code.
+        for disk in COMPANIONS.get(img, ()):
+            data = os.path.join(ROOT, "build", disk)
+            if os.path.exists(data):
+                with open(data, "rb") as f:
+                    if b"Not a bootable disk." not in f.read(512):
+                        fail.append(f"{data}: missing the non-bootable floppy stub")
         nsec = asked if asked is not None else boot2_secs(sub)
         spt, r, (start, heads) = runs(path, nsec, blobseg(sub))
         seen.append(len(r))

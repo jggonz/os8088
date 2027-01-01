@@ -293,7 +293,7 @@ def main():
     for d in appdirs:
         if d in EXEMPT_DIRS:
             continue
-        if d == "parlor":     # §152 has six packages in this directory
+        if d == "parlor":     # §153 has six packages in this directory
             for game in ("LEXIBAY", "CHECKERS", "STARHOP", "REEFLINE", "HANGMAN", "MAHJONG"):
                 check(game+".O88" in named, "live media missing "+game+".O88")
             continue
