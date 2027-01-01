@@ -45,8 +45,8 @@ scanlines and 1,058 string transitions including empty and full strings.
 
 Each game had its own worktree and a host harness around the same C file
 that runs on the 8088. We kept the layout, display selection, sound and
-window callbacks in the common package. A second disk is optional once a
-game has opened. The rules and pictures travel in the executable.
+window callbacks in the common package. The rules and pictures travel in
+the executable. Checkers needs the game disk for its save slot.
 
 | Game | What to try | How a move is drawn |
 |---|---|---|
@@ -132,6 +132,36 @@ MartyPC provided the VGA framebuffer and the native one-bit CGA and Hercules
 screens. EGA used the XT machine in [86Box](86BOX.md). A second VGA pass
 ran under QEMU. The 128 KB check used the small kernel with a CGA and both
 360 KB disks. The tests check each package's instance slot after closing its
-window. For negative controls
-we changed the expected opening score from 28 to 29 and required the
-wrong serial port in scratch copies. Both failed at the intended assertions.
+window. In scratch copies we changed the expected opening score from
+28 to 29 and required the wrong serial port. Both failed at the
+intended assertions.
+
+### Integration checks
+
+The rule harnesses in `tests/parlor/` also passed with Clang's address
+and undefined behavior sanitizers. Regenerating the six sets of art in an
+empty directory gave byte-identical picture data, tables and icons. We
+read the six executables back from each size of FAT12 data disk and
+compared them with the packages that passed the build.
+
+We kept `OS88_BUILDNUM=477` across the final app and documentation
+commits so the guest symbols continued to match the tested kernel.
+No kernel source changed. The two soak rows ran with boot caches off.
+
+```sh
+export OS88_BUILDNUM=477 OS88_BOOTCACHE=0 OS88_MARTY_JOBS=2
+make parlorhost parlordisk
+python3 tools/os88test.py soak -k parlor -k lexicallink
+make -j3
+make test-full
+make budget-check
+```
+
+The two game rows passed. The fast tier passed 59 checks and skipped
+`pd360` because the optional PageDesk build was absent.
+The full tier passed 82 rows and skipped the same optional row on its
+first run. Its `hostwait` check asked for a reason for the fixed sampling
+interval in the Reef Line GIF recorder. We annotated that line and
+confirmed that the parsed Python program was unchanged. The failed row
+passed on its own with `python3 tools/os88test.py full -k hostwait`.
+All four kernel budgets passed. Physical hardware remains untested.

@@ -274,10 +274,10 @@ class Game:
                 self.m.run()
                 print("drop frame changes", [n for n, c in enumerate(pacing["changed"]) if c])
             elif self.args.shots and self.adapter == "vga":
-                # Record the guest's own frames at two display frames per sample.
                 self.m.pause()
                 self.m.key(key)
                 for _ in range(36):
+                    # host: Sample the GIF every two video frames, including mid-drop.
                     self.m.advance(frames=2)
                     if self.word("moves") == i + 1:
                         break

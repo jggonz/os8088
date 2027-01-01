@@ -10,7 +10,7 @@
 - [x] Reef Line. Drop pieces, block and win in any direction.
 - [x] Hangman. Use keys and mouse, repeat a guess, win and lose.
 - [x] Mahjong. Match open pairs, reject buried tiles and recover a deal.
-- [ ] Compare redraws on a 4.77 MHz XT, inspect color and mono captures,
+- [x] Compare redraws on a 4.77 MHz XT, inspect color and mono captures,
       check teardown, run relevant rows and the final suite.
 - [x] Redesign Lexical around the supplied reference and pair two PCs.
 - [x] Redesign Checkers with a move hint, recent moves and save/load.
@@ -20,9 +20,9 @@
 Each of the six games has its own development branch under `parlor/`.
 Three builders worked on two rounds of independent worktrees. The first
 round covered Lexical, Mahjong and Star Hop. The second covered Checkers,
-Reef Line and Hangman. Later rounds split the serial link, word rules and both board designs.
-The integration branch kept the shared renderer
-and built and tested each merge. The plan moved from §152 to §153 when
+Reef Line and Hangman. Later rounds split the serial link,
+word rules and both board designs. The integration branch kept the
+shared renderer and built and tested each merge. The plan moved from §152 to §153 when
 Prism landed on main.
 
 | Test | Result |
@@ -41,10 +41,16 @@ All six games opened, played and closed with the correct layout. The EGA
 runner also refused a stale emulator patch set before launch. We rebuilt
 the pinned 86Box interpreter and used its XT EGA profile.
 
-
 The [host](../parlor/shots/lexical-link-0.png) and
 [joiner](../parlor/shots/lexical-link-1.png) agreed on turns after
 retransmission. A deliberate wrong port assertion failed. The
 [Checkers save](../parlor/shots/checkers-vga-kings.png) reloaded with
 both kings and twelve undo positions. The small kernel played both
 redesigned games locally and declined the serial link as expected.
+
+The two soak rows, `parlor` and `lexicallink`, passed. The fast tier
+passed 59 checks. The full tier passed 82 and the remaining `hostwait`
+row passed after a comment documenting the GIF sample interval. Both
+tiers skipped the optional PageDesk row. All four kernel budgets passed.
+See the [integration checks](../HOW-PARLOR-WAS-BUILT.md#integration-checks)
+for commands and conditions.
