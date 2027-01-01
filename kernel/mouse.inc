@@ -4622,14 +4622,13 @@ mou_byte:
 ; task runs while one is inside MOUPRIV_ENTER, and nothing here re-enables
 ; interrupts.
 ;
-; IT SWAPS SP ALONE where MOUPRIV_ENTER banks and loads SS as well (SPEC.md
-; 9.10.1). The macro's SS half exists because a ROM service the kernel calls
-; with IF=1 may have switched stacks under an ISR (SPEC.md 7.4's int 13h). The
-; feed assumes SS = LOW_SEG, as in every os8088 task context by SPEC.md 1 -
-; true of a CH375 report from the worker, but NOT guaranteed on USBMOUSE.DRV's
-; PicoMEM path, which calls in from inside the card's IRQ handler and so
-; inherits whatever SS that interrupted. Nor does either store need the
-; macro's cs: override: an X cell arrives with DS = KERNEL_SEG.
+; IT BANKS AND LOADS SS AS WELL AS SP, as MOUPRIV_ENTER does (SPEC.md 9.10.1):
+; a ROM service the kernel calls with IF=1 may have switched stacks under an
+; ISR (SPEC.md 7.4's int 13h), and two callers ARE in one - INPORT.DRV's
+; (SPEC.md 9.18) and USBMOUSE.DRV's PicoMEM path. It moved SP alone until
+; INPORT.DRV, which under such a ROM wrote this chain's frames over the ROM's
+; own segment. The stores need no cs: override as the macro's do: an X cell
+; arrives with DS = KERNEL_SEG.
 ; -----------------------------------------------------------------------------
 MOU_FEEDROW equ 8               ; [mou_port] once a DRIVER has won. Past
                                 ; MOU_P2ROW and distinct from kern_emu's
@@ -4647,8 +4646,10 @@ osapi_mouse_feed:
     pushf
     cli
 %ifndef NO_MOUPRIV
-    mov [mou_psave], sp         ; MOUPRIV_ENTER's two useful instructions, and
-    mov sp, mou_pstack + MOU_PSTK   ; only those - see the header
+    mov [mou_psave], sp         ; MOUPRIV_ENTER's four, through DS - see the
+    mov [mou_pss], ss           ; header
+    mov ss, [mou_lowss]
+    mov sp, mou_pstack + MOU_PSTK
 %endif                          ; ...and GATED, because under NOMOUPRIV=1 there
                                 ; is no private stack to swap to: mou_pstack
                                 ; and mou_psave are inside the same
@@ -4687,7 +4688,8 @@ osapi_mouse_feed:
 .apply:
     call mou_apply_w            ; (a driver's CL may carry a wheel)
 %ifndef NO_MOUPRIV
-    mov sp, [mou_psave]         ; ...and the restore is gated with it
+    mov ss, [mou_pss]           ; ...and the restore is gated with it
+    mov sp, [mou_psave]
 %endif
     popf
     clc
