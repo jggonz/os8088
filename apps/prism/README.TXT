@@ -8,7 +8,7 @@ For a continuous show press T. Press it again to stay on one study.
   Up / Down       Previous / next collection
   1 to 6          Choose a study in this collection
   Space           Pause or play. Rerun a finished picture.
-  .               Stop and advance one frame or strip
+  .               Stop and advance one frame or strip. Restart a finished still.
   R               Start over, keeping your pause setting
   T               Start or stop the tour
 

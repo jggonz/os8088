@@ -96,6 +96,18 @@ def exercise(ui):
     ui.press('KeyT')
     assert not g.byte('tour')
     g.shown(3, 4)
+    # Sierpinski finishes in 72 bands even on an XT. Step from the end
+    # must return to the first band, held, with the old picture cleared.
+    ui.press('ArrowDown')
+    ui.press('Digit4')
+    g.shown(4, 3)
+    g.wait('completed Sierpinski', lambda: g.byte('done'), 35)
+    assert g.byte('row') == 144 and g.word('tick') == 72
+    assert any(g.picture()[32:])
+    ui.press('Period')
+    g.wait('first band after completion', lambda: g.byte('valid') and g.word('tick') == 1)
+    assert g.byte('paused') and g.byte('row') == 2 and not g.byte('done')
+    assert not any(g.picture()[32:]), 'remnants of the previous picture'
     g.close()
     print('Prism: CGA step, restart, wrap, bands, cancellation, mouse, tour and teardown')
 

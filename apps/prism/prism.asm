@@ -192,17 +192,15 @@ pr_worker:
     call OSAPI_WM_TOP
     cmp bx, [pr_win]
     jne .idle
-    cmp byte [pr_reset], 0
-    jne .first
+    ; Retry even a paused first frame if its last publication was clipped.
+    cmp byte [pr_valid], 0
+    je .first
     cmp byte [pr_paused], 0
     je .auto
     cmp byte [pr_steps], 0
     je .idle
-    mov byte [pr_allow], 1
-    dec byte [pr_steps]
     jmp short .ready
 .auto:
-    mov byte [pr_allow], 0
     cmp byte [pr_tour], 0
     je .ready
     mov cx, 180
@@ -223,7 +221,6 @@ pr_worker:
     call pr_next
     call OSAPI_WM_CLIP_CLEAR
 .first:
-    mov byte [pr_allow], 1
     mov al, [pr_group]
     mov [pr_kind], al
     xor ah, ah
@@ -282,7 +279,9 @@ pr_worker:
     je .publish
     ; A queued step (or the mandatory first picture) is allowed while
     ; paused. An intervening pause cancels an unsolicited in-flight frame.
-    cmp byte [pr_allow], 0
+    cmp byte [pr_valid], 0
+    je .publish
+    cmp byte [pr_steps], 0
     je .cancel
 .publish:
     call OSAPI_WM_CLIP_SET
@@ -296,8 +295,15 @@ pr_worker:
     call OSAPI_TASK_SLEEP
     jmp pr_worker
 
-pr_allow: db 0
 pr_commit:
+    ; Charge a queued step only after a successful clip. The initial
+    ; frame comes for free, even when the user has already queued a step.
+    cmp byte [pr_valid], 0
+    je .display
+    cmp byte [pr_steps], 0
+    je .display
+    dec byte [pr_steps]
+.display:
     mov word [pr_from], 0
     mov ax, [pr_height]
     mov [pr_depth], ax

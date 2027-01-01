@@ -402,13 +402,18 @@ pr_play:
     mov byte [pr_paused], 0
     jmp pr_again_now
 .hold:
+    call OSAPI_GET_TICKS
+    mov [pr_start], ax
     xor byte [pr_paused], 1
     mov byte [pr_steps], 0
     jmp pr_transport
 
 pr_step:
     cmp byte [pr_done], 0
-    jne .out
+    je .queue
+    mov byte [pr_paused], 1
+    jmp pr_again_now
+.queue:
     cmp byte [pr_steps], 255
     je .out
     inc byte [pr_steps]
@@ -424,6 +429,7 @@ pr_touring:
     cmp byte [pr_tour], 0
     je .draw
     mov byte [pr_paused], 0
+    mov byte [pr_steps], 0
     call pr_transport
 .draw:
     jmp pr_tour_tile

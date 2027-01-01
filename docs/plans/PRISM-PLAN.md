@@ -13,3 +13,11 @@
 
 All 30 studies have been seen in the integrated viewer on XT VGA.
 See the [contact sheet](../prism/gallery.png).
+
+## Findings from the shared QA pass
+
+| Case | Observation and resolution | Evidence |
+| --- | --- | --- |
+| Torus Knot at the closing vertex | The last point missed the first in the reference projection. Wrap the angle at 256. All 512 colour and mono poses now join. | [XT VGA, top right](../prism/gallery.png) and the closure check in `prismhost` |
+| Cover or hide the viewer during a paused frame | The worker could spend a step without displaying it. Retry the initial picture and charge a step only on a successful update. Resume the tour with a fresh interval. | 49 injected interruption and timing cases across colour, mono and CPU tiers passed after the fix. These inspect memory before any visible write. |
+| Step from a completed still | The Step button did nothing. It now restarts the picture paused after its first strip. | `prism` checks CGA rows and the empty remainder of the page. [Completed still](../prism/128k.png) |

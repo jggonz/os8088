@@ -279011,9 +279011,11 @@ Up and Down change collection, and 1 through 6 select within it. Space
 holds or resumes the picture, the period advances a single frame or
 render band, and R restarts the current study. The first frame appears
 even when the viewer has paused. Rendered stills stay visible on
-completion. Switching studies abandons unfinished work. T toggles a
-tour that moves on after a motion study has played or after a completed
-render has been on display for several seconds. Pause suspends the tour.
+completion. Space reruns a finished still and period restarts it paused.
+Switching studies abandons unfinished work. T toggles a tour that moves
+on after a motion study has played or after a completed render has been
+on display for several seconds. Pausing suspends the tour. Resuming
+starts a fresh viewing interval.
 
 ### 152.2 Composing a study
 

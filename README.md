@@ -1057,7 +1057,8 @@ this geometry too, and so is the everything disk.
 
 Its clusters are 512 bytes like the 1.44MB disk's rather than 1,024 like the
 two DD disks', so it has 2,371 of them — 1,185KB against 1,423KB — and that
-ratio, not the raw one, is what each disk is measured against. Word, Scribe, cword, PaccMan, the C64, the Apple II+, Weave, LOOM and Prism
+ratio, not the raw one, is what each disk is measured against. Word,
+Scribe, cword, PaccMan, the C64, the Apple II+, Weave, LOOM and Prism
 are small enough that every geometry carries the identical payload. Three are not, and each answers it in its own
 way: the **story disk** is a straight cut, because the 1.44MB story list alone
 is 2,519 clusters and two titles have to come off; the **RunCPM disk** drops
