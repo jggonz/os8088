@@ -144418,7 +144418,7 @@ DNS). What these verbs add is a **package's port** and a queue for it.
 
 | verb | in | out |
 |---|---|---|
-| `NETV_UDP` 18 | `AL` = 1 bind `CX` = a port, 0 release | CF=0. CF=1 `AX=NETE_BUSY` (another port is bound: one at a time) or `NETE_ARG` (port 0) |
+| `NETV_UDP` 18 | `AL` = 1 bind `CX` = a port, 0 release | CF=0, `AX` as it came. CF=1 `AX=NETE_BUSY` (another instance holds the port, or a raw claim is held) or `NETE_ARG` (port 0) |
 | `NETV_UDPTX` 19 | `SI` = the payload, `CX` = its length (<= 512), `DI` = six bytes: the IP address, then the port (a little-endian word) | CF=0 sent. CF=1 `AX=NETE_NOLINK`: no port bound, or no ARP answer yet (a request has gone out: send again on the next tick) |
 | `NETV_UDPRX` 20 | `DI` = a buffer, `CX` = its capacity | CF=0: the source's six bytes (as `UDPTX`'s `DI`) at `DI`, the payload after them, and `CX` = the payload's **true** length (72.22.2's rule); CF=1 = none queued; CF=1 `AX`=`NETE_ARG`: capacity < 6, the datagram left queued |
 
@@ -144437,16 +144437,37 @@ DNS). What these verbs add is a **package's port** and a queue for it.
 - **`NETV_UDPRX` is the card's service**: it pumps the ring, as every verb
   does. So a game polling it once a frame keeps the stack alive inside a
   §53 bracket, by §53.7's rule for a driver attached before entry.
+- **The port belongs to the instance that bound it.** There is one port a
+  machine, so while an instance holds it a bind by any other answers
+  `NETE_BUSY`, for the same number too (until SPEC.md 155 the same number
+  took it away in silence). A release by an instance that does not hold it
+  does nothing and answers CF=0. The holder may bind again, the same number
+  or another: the port is the new one. Every bind, and the holder's release,
+  empties the queue, so no datagram outlives the port it came to.
+- **Bind from a callback or a worker, not from the entry proc.** An entry
+  proc has no instance slot yet (it reads as FFh), so its port would belong to
+  nobody and no teardown would release it.
 - **The instance's teardown releases its port** (`NETV_GONE`), as its
   sockets are dropped.
+- **A release can be refused**: `NETE_BUSY` is also the door's answer to
+  any verb while another task is inside the driver (72.2.2), and the port is
+  then still held. A caller that hands the port on asks again.
+  `apps/os88udp.inc`'s `ud_close` says so with CF=1.
 - **They need no socket pool** and do not claim one (`eth_user`: every
   verb from `NETV_RAW` up). They cannot run with a raw claim held, which
   stops the pump and so the stack (72.22.1): UDP and raw frames are two
-  ways to the card, never at once.
+  ways to the card, never at once. So a bind under a raw claim is refused,
+  `NETE_BUSY`, where it used to succeed and hear nothing. The other way
+  round is not refused: `NETV_RAW` never looks at the port, since DOS claims
+  the card for a whole session (72.22), and a bound port is deaf until the
+  claim goes back.
 - **The parallel cable refuses all three** (`NET.DRV`): `nwire.inc` has no
   datagram, as it has no raw frame (72.22.3).
 
-WireArena is the first user (docs/plans/completed/WIREARENA-NET-PLAN.md 3).
+`apps/os88udp.inc` is the package's side of all three, and 155.9 says what
+its calls answer. WireArena is the first user
+(docs/plans/completed/WIREARENA-NET-PLAN.md 3), and WireGames and its games
+the next (155).
 
 ### 72.25 One `ETHER.DRV`, every card a backend in a SLOT (`drivers/ether/nicslot.inc`)
 
