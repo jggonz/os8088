@@ -1,6 +1,18 @@
 /* cc -DPARLOR_HOST tests/parlor/checkers.c -o build/checkershost */
 #include "../../apps/parlor/checkers.c"
 
+static int file_action;
+void ck_file(int save) { file_action=save+1; }
+
+int parlor_diff(char *old,char *s)
+{
+    assert(strlen(s)<=22);
+    if (!redraw && !strcmp(old,s)) return -1;
+    strcpy(old,s);
+    strcpy(span,s);
+    return 0;
+}
+
 static void blank(void)
 {
     int i;
@@ -11,7 +23,7 @@ static void blank(void)
 
 static void click(int p)
 {
-    game_click(36+(p%10-1)*40,16+(p/10-1)*32);
+    game_click(48+(p%10-1)*48,32+(p/10-1)*34);
     game_draw(0);
 }
 
@@ -133,6 +145,42 @@ static void opponent(void)
     }
 }
 
+static void panel_moves(void)
+{
+    char s[6];
+    game_new();
+    solo=0;
+    click(63); click(54);
+    click(32); click(43);
+    assert(jumps && turn==RED && saved==2);
+    game_click(540,266);         /* Hint selects D4 x B6 */
+    assert(picked==54 && focus==32);
+    game_click(540,236);         /* Jump */
+    assert(men[IVORY]==11 && saved==3 && prev==54 && dest==32);
+    notation(s,prev,dest);
+    assert(!strcmp(s,"D4xB6"));
+    assert(start[2]==32 && endpos[2]==43 && start[1]==63 && endpos[1]==54);
+    game_click(460,266);         /* Undo */
+    assert(men[IVORY]==12 && saved==2 && prev==32 && dest==43);
+    game_key('H',0);
+    game_key(13,0);
+    assert(men[IVORY]==11 && saved==3);
+    game_click(230,294);
+    assert(file_action==2);
+    game_click(340,294);
+    assert(file_action==1);
+    game_key(0,59);
+    assert(help_open && ck_redraw);
+    game_draw(1);
+    game_click(22,34);
+    assert(!help_open);
+    game_click(120,294);
+    assert(!saved && !prev && !dest);
+    shift=mono=1;
+    for (pressed=0;pressed<=8;++pressed) game_draw(1);
+    pressed=0;
+}
+
 int main(void)
 {
     opening();
@@ -140,6 +188,7 @@ int main(void)
     crowning();
     blocked();
     opponent();
+    panel_moves();
     puts("Checkers: captures, chains, crowns, draw, blocked loss, undo and CPU passed");
     return 0;
 }
