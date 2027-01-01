@@ -19,5 +19,7 @@ The binding contract is SPEC.md §152. The diary is
   *Evidence:* `dominohost`, `dominolink`, `dominolinkmega`.
 - [x] **Around it:** title screen, options, help, sound, and my match is there when I return.
   *Evidence:* the same rows: options and match read back after a restart.
-- [ ] **Acceptance:** rules and protocol on the host, the package on every adapter,
+- [x] **Acceptance:** rules and protocol on the host, the package on every adapter,
   two guests on a cable, the soak rows and `test-full`.
+  *Evidence:* all eight `domino*` rows, `make`, and `test-full` (83 passed, 1 skipped), 2027-01-01.
+  Not covered: real hardware, and kern_mega on a true 286 or 386.
