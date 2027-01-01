@@ -1318,6 +1318,13 @@ summary = "A rail shooter over an endless voxel landscape, after REZ's PICO-8 ga
 short = "Voxel rail shooter"
 needs = "A CGA, EGA, VGA or Hercules display"
 
+["DOMINO.O88"]
+title = "Cuban Dominoes"
+kind = "program"
+summary = "Double-nine partnership dominoes on a Havana street corner: against the computer, two to four people at one computer, or two computers on a null modem cable. Played full screen. Get it from The Wire."
+short = "Double-nine dominoes"
+needs = "A CGA, EGA, VGA or Hercules display"
+
 ["VOLTCGA.O88"]
 title = "Volt Rally, CGA color"
 kind = "program"

@@ -279055,7 +279055,7 @@ Four-handed partnership dominoes with a double-nine set, played full screen.
 You sit at the near side of the table, your partner opposite, a rival on each
 side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two to four people can share
 one computer (§153.6), or two people on two computers a null modem (§115). `make domino` builds it and
-`make dominodisk` its disks.
+`make dominodisk` a 360 KB disk for local use. It is distributed by The Wire (§92) and is on no release disk.
 
 ### 153.1 Rules
 
