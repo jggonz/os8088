@@ -312,8 +312,9 @@ def shared(machine, small, ega, shots):
                 return 0
             w, _, px = m.fbuf()
             top = get('_L', 2 * 14)
-            return sum(px[(y * w + x) * 3:(y * w + x) * 3 + 3] == px0 for y in range(top + 2, top + 60, 3)
-                       for x in range(122, 510, 3) for px0 in [bytes(v * 255 // 63 for v in (63, 58, 49))])
+            # the DAC's own six bits: MartyPC and Bochs widen them to eight differently
+            return sum([v >> 2 for v in px[(y * w + x) * 3:(y * w + x) * 3 + 3]] == [63, 58, 49]
+                       for y in range(top + 2, top + 60, 3) for x in range(122, 510, 3))
 
         assert get('_pics'), 'no pictures in the window'
         assert who() == 0x05, who()
@@ -373,7 +374,12 @@ def shared(machine, small, ega, shots):
             # from the play on, face down - until the next person asks for theirs
             until('the play', lambda: match(PLAYS, 2) > plays)
             assert match(PHASE) != 1 or match(LEFT + me) == held - 1
-            until('face down before anyone else is asked', lambda: get('_cover') == 1 or match(PHASE) != 1, 5)
+            # A person sitting next may be asked between two looks; a computer there leaves the
+            # tiles down and nobody asked for its whole turn, so then nothing else will do.
+            following = 7 >> ((me + 1) & 3) & 1
+            until('face down before anyone else is asked',
+                  lambda: get('_cover') == 1 or match(PHASE) != 1
+                  or following and get('_cover') == 2 and get('_me') != me, 5)
             sat.add(me)
             turns += 1
         assert len(sat) == 3 or get('_panel') == 1, sat

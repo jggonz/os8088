@@ -108,5 +108,6 @@ the reads hold off for three seconds whenever the mouse moves.
 ## Not done
 
 - No real hardware, and no real EGA card: EGA was checked on a VGA under a kernel that takes it for an EGA.
-- kern_mega ran under QEMU only, which does not fault where a real 286 would.
+- kern_mega plays the match and the shared table under Bochs, which faults where a real 386 would.
+  Its cable match ran under QEMU only, which does not. The game itself needed no change there.
 - Sound is the PC speaker.

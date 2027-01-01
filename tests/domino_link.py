@@ -97,12 +97,21 @@ class Noise:
 
 
 def same(machines, seen):
-    """The two tables, whenever both stand at one count, byte for byte."""
-    a, b = (m.table() for m in machines)
-    if a[D.PLAYS:D.PLAYS + 4] != b[D.PLAYS:D.PLAYS + 4] or a[0] != b[0]:
-        return
-    assert a == b, 'the tables differ'
-    seen.add(u16(a, D.PLAYS))
+    """The two tables, whenever both stand at one count, byte for byte. The guests run while
+    they are read, and a play raises the count before it moves the turn, so a difference counts
+    only if it is there again in later reads at the same count."""
+    for look in range(4):
+        a, b = (m.table() for m in machines)
+        if a[D.PLAYS:D.PLAYS + 4] != b[D.PLAYS:D.PLAYS + 4] or a[0] != b[0]:
+            return
+        if look and u16(a, D.PLAYS) != count:
+            return
+        count = u16(a, D.PLAYS)
+        if a == b:
+            seen.add(count)
+            return
+        Q.pace(machines[0], 0.05)
+    raise AssertionError(f'the tables differ at {count}: {[i for i in range(len(a)) if a[i] != b[i]]}')
 
 
 def play(machines, seen, done, secs):

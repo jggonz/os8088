@@ -5,7 +5,7 @@ graphics inside the package, after the supplied *La Esquina* mockup but with
 more room for the board. Monochrome layout and pictures on CGA and Hercules.
 Double nine. Two players over a null modem, as WireBall and WireFleet have.
 
-The binding contract is SPEC.md §152. The diary is
+The binding contract is SPEC.md §153. The diary is
 [HOW-CUBAN-DOMINOES-WAS-BUILT.md](../HOW-CUBAN-DOMINOES-WAS-BUILT.md).
 
 - [x] **Table:** I see the Havana street, the racks, the line and my tiles on VGA,
@@ -29,4 +29,5 @@ The binding contract is SPEC.md §152. The diary is
 - [x] **Acceptance:** rules and protocol on the host, the package on every adapter,
   two guests on a cable, the soak rows and `test-full`.
   *Evidence:* all eight `domino*` rows, `make`, and `test-full` (83 passed, 1 skipped), 2027-01-01.
-  Not covered: real hardware, and kern_mega on a true 286 or 386.
+  kern_mega runs the match and the shared table under Bochs (`mega-dominovga`, `mega-dominoshared`).
+  Not covered: real hardware.
