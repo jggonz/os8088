@@ -623,13 +623,9 @@ tx_uroom:
     mov cl, 4
     shl ax, cl
     mov [u_cap], ax
-    xchg dx, [u_seg]
-    or dx, dx
-    jnz .gr
-    mov dx, [u_seg]
+    mov [u_seg], dx
     mov ax, tx_reloc
     call OSAPI_MEM_MOVABLE
-.gr:
     pop cx
     jmp short .try
 .ok:
