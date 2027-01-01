@@ -12678,6 +12678,9 @@ $(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h 
 endef
 $(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
 
+$(BUILD)/checkers.raw.asm: apps/parlor/ckfile.h apps/parlor/ckdesk.h
+$(BUILD)/checkers.bin: apps/parlor/ckfile.inc apps/os88data.inc
+$(BUILD)/checkers.art.inc: docs/parlor/checkers-reference.png
 $(BUILD)/lexical.raw.asm: apps/parlor/lexrules.h apps/parlor/lexui.h apps/parlor/lexlink.h
 $(BUILD)/lexical.host: apps/parlor/lexrules.h
 $(BUILD)/lexical.bin: apps/parlor/lexlink.inc apps/os88cable.inc
@@ -12694,7 +12697,7 @@ $(BUILD)/parlor120.img: PARLOR_KB=1200
 $(BUILD)/parlor720.img: PARLOR_KB=720
 $(BUILD)/parlor360.img: PARLOR_KB=360
 $(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img: $(PARLORFILES) apps/parlor/README.TXT tools/os88disk.py
-	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES) apps/parlor/README.TXT
+	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES) apps/parlor/README.TXT --folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify $@
 
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------

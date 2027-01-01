@@ -61,11 +61,11 @@ def build(key, out):
     i = GAMES.index(key)
     # Lexical fills the window with the board and controls. Reserve the
     # banner's table slot so all six games can share the same sprite call.
-    pictures = [] if key == 'lexical' else [banner(i)]
+    pictures = [] if key in ('lexical', 'checkers') else [banner(i)]
     mod = Path('apps/parlor',key+'.py')
     pictures.extend(runpy.run_path(str(mod))['sprites']())
     table = ['_pictures:']
-    if key == 'lexical':
+    if key in ('lexical', 'checkers'):
         table.append('    times 4 dw 0')
     data = bytearray()
     for color, mono in pictures:

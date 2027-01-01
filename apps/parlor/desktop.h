@@ -10,7 +10,7 @@ static struct os88_video display;
 static struct os88_size content;
 static int shift, mono, redraw, pressed;
 static void *window;
-#ifndef LEXICAL
+#if !defined(LEXICAL) && !defined(CHECKERS)
 static char status[5][23];
 #endif
 
@@ -65,7 +65,7 @@ int rnd(int n) { return (unsigned)os88_rand() % n; }
 /* Compare against the last visible text. Pad the previous tail on shrink. */
 static char span[23];
 int parlor_diff(char *old, char *s);
-#ifndef LEXICAL
+#if !defined(LEXICAL) && !defined(CHECKERS)
 void line(int row, char *s)
 {
     int a;
@@ -98,7 +98,7 @@ static void geometry(void)
     mono=display.bpp<4;
 }
 
-#ifndef LEXICAL
+#if !defined(LEXICAL) && !defined(CHECKERS)
 static void panel(void)
 {
     sprite(-1,352,0);

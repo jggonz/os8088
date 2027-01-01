@@ -279084,3 +279084,23 @@ The 15-byte action holds a tile count and up to seven pairs of zero-based
 row-major cell number and uppercase letter. Local rack order, cursor and
 tentative tiles are private. A repeated turn cannot score twice. Reject
 an illegal turn. Close and Local release the port and stop polling.
+
+### 153.2 Checkers board
+
+Checkers uses the 600 by 304 layout with files A through H, ranks 8 through
+1, wood and teal squares and red and black pieces. The side panel shows
+captured men, recent moves, the current player and a suggested move.
+Hint selects a legal move. Enter or the action button plays it. Undo
+restores the position and the corresponding history.
+
+F3 writes one 512-byte `SYSTEM/APPDATA/CHECKERS.SAV` on the package's
+volume through the §19.9 walker. F4 checks the entire record before
+replacing the game. Bytes 0 through 7 hold CK, version 1, solo, winner,
+chain square, history length (0 through 12) and a reserved zero.
+At byte 8 the current position precedes up to twelve earlier positions,
+oldest first. Each 36-byte record holds turn, previous source and destination,
+quiet half-moves and 32 dark squares in row order. Each piece is 0 empty,
+1 red, 2 black, 3 red king or 4 black king. Squares use a decimal rank
+from the top and file from the left, both one-based. At offset 510 store
+a little-endian 16-bit check word, starting at 1 and multiplying by 31
+then adding the next byte for each of the first 510 bytes.

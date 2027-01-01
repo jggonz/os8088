@@ -14,4 +14,7 @@ section .text
 %ifdef PARLOR_LINK
 %include "parlor/lexlink.inc"
 %endif
+%ifdef PARLOR_CHECKERS
+%include "parlor/ckfile.inc"
+%endif
     CC_IMAGE_END
