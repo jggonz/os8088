@@ -104,7 +104,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
 
 ### Wave 1: foundation
 
-- [ ] **W1.1 A PC can serve.** I run `python3 tools/wiregames_server.py` and it lists rooms, seats
+- [x] **W1.1 A PC can serve.** I run `python3 tools/wiregames_server.py` and it lists rooms, seats
   players, starts them and relays when they are far apart.
   *Owns:* `tools/wgproto.py` (the formats once, for server and tests), `tools/wiregames_server.py` (standard library; `--relay`, `--bind`), `tests/wgproto.py`.
   *Host checks:* `wgproto`, §155.3's worked start first. *Soak rows affected:* none.

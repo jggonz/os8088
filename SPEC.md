@@ -279348,7 +279348,7 @@ The server's local player is near to everyone.
 **In a relayed room** the server passes each datagram of 3 to 64 bytes that does not start with `B7h`,
 unchanged, from one player's recorded address to the other's, at most 40 a second each way. It drops
 the rest. Each one passed counts as hearing from its sender. If the source IP is a member's and the port is not,
-and **exactly one** member of all its PLAYING rooms has that IP, the new port is recorded: a router may
+and **exactly one** member of all its PLAYING rooms has that IP, and his room is relayed, the new port is recorded: a router may
 renumber a mapping that was idle while the game loaded.
 
 **The lobby, the server and every game in a room use one port, `WG_PORT` 30155**, at
@@ -279449,7 +279449,10 @@ ANA's ticket (155.7)   G112DEC00A070014CB75
 
 ### 155.4 The server
 
-A tick is 1/18.2 second, on a PC too. The server polls its port each tick, at most four datagrams, and answers what it is sent.
+`tools/wgproto.py` is both state machines, run by the Python server and by the tests. **Where this text leaves an order or
+a detail open, it decides**, and the 8086 halves are compared with it (how a random word is spent is in its header).
+
+A tick is 1/18.2 second, on a PC too. The server polls its port each tick, at most four datagrams (the Python server 32), and answers what it is sent.
 **Apart from the beacon it never speaks first to a stranger, and its answer to one is never
 longer than what he sent** (why MAKE and JOIN are padded to 64). A member gets at most one SEAT in 9 ticks.
 So a forged source address gains little.
@@ -279462,17 +279465,20 @@ So a forged source address gains little.
   goes out at once, at most once in 4 ticks.
 - **A wrong sid**, in any type but SEEK and LEAVE, is answered NO 13 with the sid, +6 word and key **it came with** and +13 = 0.
 - **Answers are owed, not sent at once.** The card's ARP table has four
-  entries and the first send to a new address fails (§72.24). Each member is owed at most one of each of SEAT, NO, GO and RUN, and
-  all non-members together one answer: another that falls due while it waits is dropped. At most two are sent a
-  tick, to members in turn. One that fails is tried again **on each of the next two ticks, and then the turn
-  passes on** and comes back to it. Without the two, its ARP answer is pushed out before its turn. Without the
-  passing on, two machines switched off would take every send.
+  entries and the first send to a new address fails (§72.24). Each member is owed at most one of each of SEAT, NO, GO and RUN, sent
+  in the order NO, GO, RUN, SEAT. All non-members together are owed at most four, in the order they asked, and one more is dropped. (Not
+  one: two machines that ask in the same tick go on doing so, and the second would never be answered.) At most two are sent a
+  tick: to the members in turn, one each, and the non-members are one place in that turn. One that fails is tried again **on each of the next two ticks, and then the turn
+  passes on** and comes back to it. A non-member's is then dropped. Without the two, its ARP answer is pushed out before its turn. Without the
+  passing on, two machines switched off would take every send. While one place is being tried again, the tick's other send goes to the next that is owed.
+  The Python server sends eight a tick, up to four of them to non-members, who may have 32 waiting.
 - **MAKE and JOIN are idempotent**: the same member asking again gets the SEAT it has. From an address that
   holds a seat under **another key**, that seat first leaves, as by LEAVE: its LEAVE was lost.
 - **Not a member** (or a room that is gone): STAY, START and GOT are answered NO with +13 = 0 and reason 12 if the room
   is there, else 1. LEAVE is not answered.
 - **Closing a room** takes its bit out of the live mask at once. Its slot is kept CLOSING for 54 ticks: each
-  member is owed NO with the reason and +13 = 0, and again for each STAY, START or GOT.
+  member is owed NO with the reason and +13 = 0, and again for each STAY, START or GOT, or a late repeat of its MAKE or JOIN.
+- **Going back to OPEN**, by any row below, owes every member a SEAT, and nobody is ready. From PLAYING it also stamps them all as heard.
 
 | room state | on | does |
 |---|---|---|
@@ -279484,7 +279490,9 @@ So a forged source address gains little.
 | any | the maker's LEAVE, or the maker silent 273 ticks in OPEN | closed, reason 7 |
 | OPEN | START of the room's gen | refused with +13 = 5: not seat 0 (16), under two taken (8), another not ready (9), not near (15). The maker is always ready. A tag is drawn: STARTING |
 | STARTING | at once, and each 9 ticks | GO to **every** member, those who have answered too: it is how they know the server is there |
-| STARTING | GOT 0 with the tag, from all | PLAYING, all playing. RUN to each, 6 times at 3 ticks. On an os8088 server the local player launches after the last |
+| STARTING | STAY | heard, and **no SEAT**: it would carry the new gen, and the GO after it would not be newer |
+| OPEN | GOT | heard. SEAT: the start failed, and the SEAT that said so was lost |
+| STARTING | GOT 0 with the tag, from all | PLAYING, all playing. RUN to each, 6 times at 3 ticks. On an os8088 server the local player launches after the last: his RUN is sent 3 ticks after the sixth round, and his GOT does not bring it sooner |
 | STARTING | GOT not 0 with the tag, LEAVE, or `WG_GOMAX` 364 ticks | OPEN, nobody ready, SEAT with the GOT's reason, or 8, or 11 |
 | PLAYING | GOT with the tag | RUN again |
 | PLAYING | STAY of the room's gen | that member is back: here. SEAT. OPEN once every member is back or has left |
@@ -279493,7 +279501,7 @@ So a forged source address gains little.
 | PLAYING | nobody heard for `WG_LONG` 240 minutes | room gone. Counted in minutes: a tick difference is good to 32,767 |
 | PLAYING | a MAKE that finds no free slot | the PLAYING room longest unheard goes, if that is 30 minutes or more |
 
-A START or a GOT whose gen or tag is not the room's is ignored, and a STAY whose gen is not only says *I am here*.
+A START whose gen is not the room's is ignored, and a GOT whose tag is not, but in OPEN, and a STAY whose gen is not only says *I am here*.
 In PLAYING that one does not bring the member back. Silence is not absence while PLAYING: a bracket stops the lobby. A server whose
 own machine played stamps every member as heard when it takes its port back.
 
@@ -279504,17 +279512,20 @@ member of every room but the one starting, three times, before it lets the port 
 
 | state | sends | leaves |
 |---|---|---|
-| BROWSE | SEEK by broadcast on opening, on Refresh, and each 91 ticks while nothing is heard. To a typed address, SEEK with bit 0 each 18 ticks: HERE, then each page HERE counted, in turn | MAKE, JOIN |
+| BROWSE | SEEK by broadcast on opening, on coming back to BROWSE, on Refresh, and each 91 ticks while nothing is heard. To a typed address, SEEK with bit 0 each 18 ticks: HERE, then each page HERE counted, in turn | MAKE, JOIN |
 | ASKING | the MAKE or JOIN each 18 ticks, 5 times | SEAT with its key's first two bytes: ROOM. NO: BROWSE with the reason. Neither, 18 ticks after the fifth: *No answer.* (for MAKE, 155.1's other way first) |
 | ROOM | STAY each 18 ticks, and at once when Ready changes. START each 18 ticks from the press until a GO, a NO for it or a newer gen | GO of a newer gen: ARMED. NO with +13 = 0, or `WG_GONE` without an answer: BROWSE |
 | ARMED | writes the start file once, then GOT each 9 ticks | RUN with the tag: AWAY. SEAT, open, of a newer gen: ROOM with its reason. NO with +13 = 0, or `WG_ARMED` 1,092 ticks without a GO: BROWSE. *Leave* is live throughout |
 | AWAY | nothing; the port is released | *Back to the Room* binds it again: ROOM |
 
+- **A send that fails** is tried again on each of the next two ticks, and then counts as sent and waits its period.
+- *Create* with a typed address that has not been heard yet is *No answer.* at once: there is no sid to ask with.
 - **LEAVE** is sent on three successive ticks with the room's rid and key, while the window is already in BROWSE. On closing, three times in a row.
 - **The peer's own frame is a RUN.** In ARMED, after its GOT 0, a datagram of 3 to 64 bytes that does **not** start with `B7h`, from the address
   GO resolved to, counts as RUN: the other machine is already in the game. An os8088 server sends its RUNs in one second and
   then has no port to answer a GOT from, and its game may take many seconds to load off a floppy (why `WG_ARMED` is a minute). (Not with *listen*, which has no address.)
-- **gen** in STAY and START is the newest this client has taken from a SEAT or GO **in this room**. A SEAT older than it is dropped. A SEAT
+- **gen** in STAY and START is the newest this client has taken from a SEAT or GO **in this room**. A SEAT older than it is dropped, and so
+  is one in state 1 or a newer one that is not open. A SEAT
   that is open and newer clears the player's Ready.
 - **Lists.** At most 16 rooms from 4 servers. A server not heard for 273 ticks goes, with its rows. A row goes when a live
   mask from its server has its bit clear, and is **refreshed by any that has it set**, so one lost page drops nothing. A LIST
@@ -279530,7 +279541,8 @@ member of every room but the one starting, three times, before it lets the port 
 Every datagram is hostile until checked, on both sides, in this order: length at
 least 8 and at most 64; `B7h 47h`; version; a type this side takes; the exact length; sid; then
 each field against its bound **before** it indexes anything: slot < 8 (16 in the
-Python server and the lists), seats 2-4 and no more than the game's, seats taken <= seats, seat < seats, players 2-4, state <= 2, member state <= 3.
+Python server and the lists), seats 2-4 and no more than the game's, seats taken <= seats, seat < seats, players 2-4, state <= 2, member state <= 3, reason <= 17,
+HERE's pages <= 8, a rid's random bits not 0, GO's tag not 0. Before all of it, a source whose first byte is 0 (unless from the ring) or 224 and up is dropped.
 A game outside 1-5 is NO 4 to a MAKE, a greyed row in a LIST, and a dropped datagram elsewhere. A text byte outside 20h-7Eh is stored as `?`.
 A failure drops the datagram and steps a counter. Nothing is allocated, opened or
 written to disk because of a datagram, except the start file, and that only in
