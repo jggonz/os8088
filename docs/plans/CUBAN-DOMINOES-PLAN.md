@@ -1,0 +1,19 @@
+# Cuban Dominoes: delivery plan
+
+The brief (owner, 2027-01-01): a fully graphical Cuban dominoes game with its
+graphics inside the package, after the supplied *La Esquina* mockup but with
+more room for the board. Monochrome layout and pictures on CGA and Hercules.
+Double nine. Two players over a null modem, as WireBall and WireFleet have.
+
+The binding contract is SPEC.md §152. The diary is
+[HOW-CUBAN-DOMINOES-WAS-BUILT.md](../HOW-CUBAN-DOMINOES-WAS-BUILT.md).
+
+- [ ] **Table:** I see the Havana street, the racks, the line and my tiles on VGA,
+  EGA, Hercules and CGA, each with a layout made for it.
+- [ ] **Play:** I play a whole match with a computer partner against two computer
+  rivals, by keyboard or mouse, and it scores as §152.1 says.
+- [ ] **Two computers:** we join over a null modem as partners or as rivals. A pulled
+  cable pauses the match and it goes on afterwards.
+- [ ] **Around it:** title screen, options, help, sound, and my match is there when I return.
+- [ ] **Acceptance:** rules and protocol on the host, the package on every adapter,
+  two guests on a cable, the soak rows and `test-full`.

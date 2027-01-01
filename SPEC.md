@@ -279000,3 +279000,92 @@ Eight scores and the mouse, invert and sound choices are in
 `zeptonrules` runs the package's code under Unicorn against
 `tests/zepton_cart.json`, numbers recorded from the cart. `zeptonplay`,
 `zeptonvga` and `zeptonherc` play it through on MartyPC.
+
+## 152. CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`)
+
+Four-handed partnership dominoes with a double-nine set, played full screen.
+You sit at the near side of the table, your partner opposite, a rival on each
+side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two people on two
+computers can share the table over a null modem (§115). `make domino` builds it and
+`make dominodisk` its disks.
+
+### 152.1 Rules
+
+- 55 tiles. Each seat is dealt 10 and **15 sleep**: nobody draws.
+- Play runs counter-clockwise. The seats are numbered that way from 0. Seats 0
+  and 2 are partners, 1 and 3 are partners.
+- The first hand's opener is random. Afterwards the seat that won the hand opens the next,
+  with any tile. A double has no branches.
+- A seat that can play must. One that cannot passes, and the program passes for it.
+- A hand ends when a seat plays its last tile, or at once when no tile held fits
+  either end (`tranque`). A blocked hand goes to the seat holding the fewest
+  pips. If the fewest is shared by both teams nobody scores and the seat after
+  the last opener opens.
+- The winners score the pips left in their **opponents'** hands only. The first team
+  to the target (100, 150 or 200) wins the match.
+- A deal that gives any seat five or more doubles is dealt again.
+
+These follow pagat.com's *Cuban Dominoes*. It allows, rather than requires, that last redeal.
+
+### 152.2 The table
+
+The line of play lies on a fixed **track** of 24-pixel-wide cells folded in four
+rows, three cell heights apart, joined at alternate ends by two cells. A tile
+takes two consecutive cells, so it turns a corner by itself. A double takes one
+and lies across the line, except at a corner, where it takes two in line.
+The opener goes near the middle. When an end would run off the track the whole line is laid
+again, centred. At most 37 tiles can be played (74 cells) and the track holds 102 or more.
+
+| | VGA | EGA | Hercules | CGA |
+|---|---|---|---|---|
+| Mode | 640 x 480 x 16 (12h) | the desktop's 640 x 350 x 16 | 720 x 348 x 2 | 640 x 200 x 2 |
+| Cell | 24 x 24 | 24 x 18 | 24 x 16 | 24 x 11 |
+| Street picture, rows | 104 | 66 | 92 | 30 |
+
+- VGA sets sixteen colours of its own in the DAC. There is no `FSXM_*` for mode
+  10h, so EGA takes a same-mode bracket, sets the palette registers and
+  puts the default ones back before it leaves.
+- CGA and Hercules have their own layout and **their own black-and-white
+  pictures**, never a dithered copy of the colour ones.
+- Every picture is byte-aligned in x and opaque, so nothing is drawn twice.
+
+### 152.3 Parts
+
+The package's image holds the program. Its lazy, compressed parts are one art
+part for each adapter and the title picture in pieces under 64 KB. An art part
+starts with a directory of words (`DL_*`, `apps/domino/dm.h`) that holds the
+adapter's whole layout, so the program has no per-adapter constant.
+`tools/os88domino.py` writes them: `build` needs only the Python standard library,
+and `convert`, which needs Pillow and is never run by `make`, remakes the
+native pictures in `apps/domino/art/native/` from the generated sources beside them.
+Tiles, pips, arrows and racks are vector shapes that `build` rasterises for each
+adapter's pixel shape.
+
+### 152.4 Two computers
+
+The framer and port search are `apps/os88cable.inc`'s through Byteopoly's bridge
+(`apps/byteopoly/bp_cable.inc`), 2400 baud. The lease is opened from the launcher window,
+because §53.7 forbids it in a bracket. Both machines hold the whole match and
+run the same rules from one seed, so the computer seats think alike on both and
+**only the two people's moves cross the cable**.
+
+| Type | Body (little-endian, CRC not shown) |
+|---|---|
+| 1 HELLO | version, nonce (2), place: 0 desktop, 1 title, 2 table |
+| 2 START | match id (2), seed (2, 2), seating, target, level |
+| 3 SYNC | match id (2), plays (2), last own play's index (2), its tile, its end, check (2), place |
+
+- The higher nonce hosts, sits at seat 0, and chooses seating and options. The other sits at seat 2
+  (partners) or 1 (rivals).
+- SYNC repeats every 5 ticks and carries the sender's latest play until the other
+  side's count passes it, so a lost frame costs a fraction of a second. A
+  person may not play again until their previous play is acknowledged that way.
+- `plays` counts plays and passes across the whole match. When both counts agree the checks
+  must too, or the match ends and says so.
+- Five seconds of silence shows CABLE LOST and play waits. It resumes by itself.
+  A peer with a new nonce has restarted, which ends the match.
+
+### 152.5 State
+
+`SYSTEM/APPDATA/DOMINO.DAT` keeps the options and a solo match, written when the
+bracket ends. A cable match is not saved.
