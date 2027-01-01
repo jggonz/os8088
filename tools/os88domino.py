@@ -46,7 +46,12 @@ SCREENS = {
                 STATY=191, STATH=9, BACKH=12, RAILH=2, RX=(58, 38, 18),
                 CUP=(3, 163, 8, 26), CIG=(68, 163, 10, 26), ROWS=134, ya=2.4),
 }
-TITLE_PIECES = {'vga': 3, 'ega': 2, 'herc': 1, 'cga': 1}
+PASSES = {'vga': (0, 4, 2, 6, 1, 5, 3, 7), 'ega': (0, 4, 2, 6, 1, 5, 3, 7),
+          'herc': (0, 2, 1, 3), 'cga': (0, 1)}      # the title's rows, interlaced
+CARDS = ('one', 'friends', 'cable')                 # the window's pictures, 136 wide
+DESK = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170),
+        (170, 85, 0), (170, 170, 170), (85, 85, 85), (85, 85, 255), (85, 255, 85),
+        (85, 255, 255), (255, 85, 85), (255, 85, 255), (255, 255, 85), (255, 255, 255)]
 
 
 # --- PNG, palettised, no library ---------------------------------------------
@@ -336,13 +341,21 @@ def build(out):
     for name, k in SCREENS.items():
         (out / f'DM{name.upper()}.BIN').write_bytes(art_part(name))
         w, h, px, _ = png_read(NATIVE / f'{name}-title.png')
-        n = TITLE_PIECES[name]
-        rows = h // n
-        for i in range(n):
-            a, b = i * rows, h if i == n - 1 else (i + 1) * rows
-            d = planar(w, b - a, px[a * w:b * w], k['PL'])
-            assert len(d) < 65000
-            (out / f'DT{name.upper()}{i}.BIN').write_bytes(d)
+        px = bytearray(px)
+        for y in range(k['ROWS'], h):               # the menu's ground is plain
+            px[y * w + 128:(y + 1) * w - 128] = bytes([FELT]) * (w - 256)
+        for i, first in enumerate(PASSES[name]):
+            rows = range(first, h, len(PASSES[name]))
+            (out / f'DT{name.upper()}{i}.BIN').write_bytes(
+                planar(w, len(rows), b''.join(px[y * w:(y + 1) * w] for y in rows), k['PL']))
+    for part, rows, planes in (('DWCOL', (64,), 4), ('DWBW', (64, 32), 1)):
+        d = b''
+        for h in rows:
+            for c in CARDS:
+                pw, ph, px, _ = png_read(NATIVE / f'{"col" if planes > 1 else "bw"}{h}-{c}.png')
+                assert (pw, ph) == (136, h)
+                d += planar(pw, ph, px, planes)
+        (out / f'{part}.BIN').write_bytes(d)
 
 
 # --- convert: the generated sources -> native pictures ------------------------------
@@ -471,6 +484,12 @@ def convert():
                 im, _ = prop('mprops', which, k, ya)
                 png_write(NATIVE / f'{name}-{n}.png', *im.size, ink(im, 110), pal)
         print(name, pal)
+    for c in CARDS:
+        png_write(NATIVE / f'col64-{c}.png', 136, 64, dither(grab(f'w-{c}', 136, 64), DESK, .4), DESK)
+        bw = [(0, 0, 0)] * 5 + [(255, 255, 255)] + [(0, 0, 0)] * 10
+        for h in (64, 32):
+            png_write(NATIVE / f'bw{h}-{c}.png', 136, h, bytearray(
+                WHITE if v > 140 else BLACK for v in np.asarray(grab(f'mw-{c}', 136, h, None, 'L')).reshape(-1)), bw)
 
 
 if __name__ == '__main__':

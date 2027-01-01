@@ -13,6 +13,7 @@ void dv_text(int xb, int y, const char *s, int ink, int paper);
 void dv_rect(int x1, int y1, int x2, int y2, int colour);
 void dv_cur_show(int x, int y);
 void dv_cur_hide(void);
+void dm_pack(const unsigned char *planes, int step, int n, unsigned char *out);
 int  dm_muldiv(int a, int b, int c);
 
 #define A_VGA  0
@@ -23,6 +24,7 @@ int adapter;
 unsigned dv_seg;
 unsigned dv_row[480];
 int dv_h, dv_wb, dv_cstep;
+int dv_step = 2;                        /* dv_blit's rows apart, in dv_row's bytes */
 unsigned char dv_mono, dv_fh;
 unsigned char dm_font[0x65 * 13];
 static int L[DL_N];
@@ -33,11 +35,18 @@ static unsigned char pal[48];
 /* options, kept in the save file */
 struct save {
     unsigned char sig, ver;
-    unsigned char level, target, fast, sound, seating, pad;
+    unsigned char level, target, fast, sound, seating;
+    unsigned char who;                  /* bits 0-3 the chairs people take, 4-5 W_* */
 };
-static struct save opt = { 'D', 1, L_FRIENDLY, 100, 0, 1, 0, 0 };
+#define W_ONE    0                      /* the window's cards, and what they mean */
+#define W_HERE   1
+#define W_CABLE  2
+#define PARTNERS 5                      /* chairs 1 and 3 */
+static struct save opt = { 'D', 1, L_FRIENDLY, 100, 0, 1, 0, PARTNERS };
 
 static int me;                          /* the seat at this machine */
+static int crowd;                       /* the seats people share it from, or 0 (152.6) */
+static int cover;                       /* 0 my tiles are up, 1 down, 2 down and asking */
 static int screen;                      /* PL_TITLE or PL_TABLE */
 static int quit;
 static unsigned due;                    /* the next thing happens then */
@@ -107,6 +116,7 @@ static void sing_tick(void)
 
 /* ---- pictures --------------------------------------------------------------- */
 static int ms_x, ms_y, ms_on, ms_btn;   /* the pointer */
+static unsigned ms_due;                 /* it is in use until then */
 static int cur_up;                      /* ...is on the screen */
 static void cur_off(void) { if (cur_up) { dv_cur_hide(); cur_up = 0; } }
 static void cur_on(void) { if (ms_on > 1 && !cur_up) { dv_cur_show(ms_x, ms_y); cur_up = 1; } }
@@ -260,8 +270,24 @@ static void draw_line(void)
 static const char *const robot[4] = { "TITO", "CHUCHO", "LOLA", "PEPE" };
 static int peer_seat(void) { return link_host ? (link_seating ? 1 : 2) : 0; }
 static int view(int seat) { return (seat - me) & 3; }
+static const char *const person[4] = { "PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4" };
+static const char *const passes[4] = { "PLAYER 1 passes", "PLAYER 2 passes", "PLAYER 3 passes", "PLAYER 4 passes" };
+static int person_at(int seat) { return (crowd >> seat) & 1; }
+static int heads(int mask) { int n; for (n = 0; mask; mask >>= 1) n += mask & 1; return n; }
+static void seat_people(void)           /* who is at this machine, for this match */
+{
+    crowd = 0;
+    cover = 0;
+    if (link_match) return;
+    me = 0;
+    if ((opt.who >> 4) != W_HERE || heads(opt.who & 15) < 2) return;
+    crowd = opt.who & 15;
+    cover = 1;
+    while (!person_at(me)) me++;
+}
 static const char *name(int seat)
 {
+    if (person_at(seat)) return person[seat];
     if (seat == me) return "YOU";
     if (link_match && seat == peer_seat()) return link_seating ? "RIVAL" : "AMIGO";
     return robot[seat];
@@ -301,14 +327,16 @@ static void draw_rack(int v)
         dv_blit(art, L[DO_SCENE] + (unsigned)(y * L[DL_W] + x + n * 2), L[DL_W],
             (unsigned)(L[DL_W] * L[DL_SCH]), x + n * 2, y, 20 - n * 2, h);
 }
+/* the side the scores show first: mine, or TEAM A at a shared table */
+static int ours(void) { return crowd ? 0 : me & 1; }
 static void draw_score(void)
 {
     int y, f;
     f = L[DL_FH];
     y = f > 8 ? 4 : 1;
-    t0(); ts(" US   "); tnum(m.score[me & 1], 5); ts(" ");
+    t0(); ts(crowd ? " TEAM A" : " US    "); tnum(m.score[ours()], 4); ts(" ");
     dv_text(1, y, tb, C_WHITE, C_BLACK);
-    t0(); ts(" THEM "); tnum(m.score[1 - (me & 1)], 5); ts(" ");
+    t0(); ts(crowd ? " TEAM B" : " THEM  "); tnum(m.score[1 - ours()], 4); ts(" ");
     dv_text(1, y + f, tb, C_WHITE, C_BLACK);
     dv_rect(8, y - 1, 8 + 12 * 8 - 1, y + 2 * f, C_GOLD);
 }
@@ -371,6 +399,31 @@ static void draw_mine(int p)
     dv_fill(x + 1, L[DL_MARKY], 2, L[DL_MARKH], my_turn && fits(p) ? C_GOLD : C_FELT);
     if (my_turn && p == sel) frame(p, C_GOLD);
 }
+static void face_down(int p)
+{
+    int x, y, h;
+    x = hand_x(p);
+    y = L[DL_HANDY];
+    h = 2 * L[DL_HH];
+    dv_fill(x, y, 4, h, C_NAVY);
+    dv_rect(x * 8 + 1, y + 1, x * 8 + 30, y + h - 2, C_GOLD);
+    dv_rect(x * 8 + 6, y + (h >> 2), x * 8 + 25, y + h - 1 - (h >> 2), C_GOLD);
+}
+static void ask(void)                   /* whose tiles they are, over them */
+{
+    int y, h, f, w;
+    f = L[DL_FH];
+    w = 36;
+    h = 2 * f + (f > 8 ? 13 : 5);
+    y = L[DL_HANDY] + ((2 * L[DL_HH] - h) >> 1);
+    f += f > 8 ? 2 : 1;
+    w = (L[DL_W] - 36) >> 1;
+    dv_fill(w, y, 36, h, C_BLACK);
+    dv_rect(w * 8 + 1, y, w * 8 + 286, y + h - 1, C_GOLD);
+    t0(); ts(person[me]); ts(", it is your turn");
+    dv_text(w + 5, y + (f > 10 ? 6 : 2), tb, C_GOLD, C_BLACK);
+    dv_text(w + 5, y + (f > 10 ? 6 : 2) + f, "ENTER turns your tiles up", C_WHITE, C_BLACK);
+}
 static void draw_hand(void)
 {
     int p, y;
@@ -378,7 +431,9 @@ static void draw_hand(void)
     dv_fill(0, y, L[DL_W], L[DL_STATY] - y, C_FELT);
     pic(L[DO_CUP], L[DL_CUPX], L[DL_CUPY], L[DL_CUPW], L[DL_CUPH]);
     pic(L[DO_CIG], L[DL_CIGX], L[DL_CIGY], L[DL_CIGW], L[DL_CIGH]);
-    for (p = 0; p < HANDSZ; p++) if (mine(p) != NONE) draw_mine(p);
+    for (p = 0; p < HANDSZ; p++)
+        if (mine(p) != NONE) { if (cover) face_down(p); else draw_mine(p); }
+    if (cover == 2) ask();
 }
 static void show_ends(void)
 {
@@ -412,6 +467,31 @@ static void choose(int p, int end)
     }
     show_ends();
     prompt();
+}
+
+/* a shared table turns to the next person, whose tiles stay down */
+static void turn_to(int seat)
+{
+    int v, moved;
+    cur_off();
+    moved = seat != me;
+    me = seat;
+    cover = 2;
+    my_turn = 0;
+    if (moved) {
+        sort_hand();
+        sel = 0;
+        for (v = 1; v < 4; v++) { call[v] = 0; draw_rack(v); draw_name(v); }
+    }
+    draw_hand();
+    say("Only this player looks, please");
+}
+static void tiles_up(void)
+{
+    if (cover != 2) return;
+    cur_off();
+    cover = 0;
+    draw_hand();
 }
 
 static void draw_table(void)
@@ -520,6 +600,7 @@ static void do_play(int seat, int slot, int end)
     sing(sfx_clack, 0);
     show_ends();
     if (v && m.left[seat] == 1) says(v, "ONE LEFT");
+    if (!v && crowd && m.phase == P_PLAY) { cover = 1; draw_hand(); }
     turn_done(seat);
 }
 
@@ -544,18 +625,21 @@ static void pmid(int y, const char *s, int ink) { ptext((pw - slen(s)) >> 1, y, 
 static void hand_over(void)
 {
     int i, s, k, t, rh, y, f, us;
+    const char *a, *b;
+    a = crowd ? "TEAM A" : "US";
+    b = crowd ? "TEAM B" : "THEM";
     panel = 1;
     my_turn = 0;
     f = L[DL_FH];
     rh = (L[DL_CH] > f ? L[DL_CH] : f) + (f > 8 ? 3 : 1);
     box(78, 4 * rh + 4 * f + (f > 8 ? 26 : 8));
     y = py + (f > 8 ? 7 : 3);
-    us = m.winner != NONE && !((m.winner ^ me) & 1);
+    us = m.winner != NONE && (m.winner & 1) == ours();
     t0();
     if (m.how == H_TIE) ts("TRANQUE! Level on pips, nobody scores.");
     else {
         if (m.how == H_BLOCK) { ts("TRANQUE! Fewest pips: "); ts(name(m.winner)); }
-        else if (m.winner == me) ts("DOMINO! You went out.");
+        else if (m.winner == me && !crowd) ts("DOMINO! You went out.");
         else { ts("DOMINO! "); ts(name(m.winner)); ts(" went out."); }
     }
     pmid(y, tb, C_GOLD);
@@ -578,25 +662,26 @@ static void hand_over(void)
     }
     y += f > 8 ? 4 : 1;
     t0();
-    if (m.how != H_TIE) { ts(us ? "US +" : "THEM +"); tnum(m.points, 0); ts("      "); }
-    ts("US "); tnum(m.score[me & 1], 0); ts("   THEM "); tnum(m.score[1 - (me & 1)], 0);
+    if (m.how != H_TIE) { ts(us ? a : b); ts(" +"); tnum(m.points, 0); ts("      "); }
+    ts(a); ts(" "); tnum(m.score[ours()], 0); ts("   "); ts(b); ts(" "); tnum(m.score[1 - ours()], 0);
     ts("   to "); tnum(m.target, 0);
     pmid(y, tb, C_WHITE);
     y += f + (f > 8 ? 3 : 0);
     if (m.phase == P_MATCH) {
         t0();
-        ts(us ? "YOUR SIDE WINS THE MATCH!" : "THEY WIN THE MATCH.");
-        if (!m.score[us ? 1 - (me & 1) : me & 1]) ts("  POLLONA!");
+        if (crowd) { ts(us ? a : b); ts(" WINS THE MATCH!"); }
+        else ts(us ? "YOUR SIDE WINS THE MATCH!" : "THEY WIN THE MATCH.");
+        if (!m.score[us ? 1 - ours() : ours()]) ts("  POLLONA!");
         pmid(y, tb, C_GOLD);
         pmid(y + f + (f > 8 ? 3 : 0), "ENTER  Back to the title", C_IVORY);
     } else {
-        t0(); ts(name(m.opener)); ts(m.opener == me ? " open the next hand." : " opens the next hand.");
+        t0(); ts(name(m.opener)); ts(m.opener == me && !crowd ? " open the next hand." : " opens the next hand.");
         pmid(y, tb, C_IVORY);
         pmid(y + f + (f > 8 ? 3 : 0), "ENTER  Deal", C_GOLD);
     }
     cur_off();
     draw_score();
-    sing(m.how == H_TIE ? sfx_tie : us ? sfx_win : sfx_lose, 0);
+    sing(m.how == H_TIE ? sfx_tie : us || crowd ? sfx_win : sfx_lose, 0);
     said = 0;
     say(m.phase == P_MATCH ? "MATCH OVER" : "HAND OVER");
 }
@@ -646,6 +731,7 @@ static void help_show(void)
 #define I_SOUND  6
 #define I_HELP   7
 #define I_LEAVE  8
+#define I_WHO    9
 static unsigned char item[9];
 static int items, at;
 static int title_link;                  /* the link state the menu shows */
@@ -657,7 +743,8 @@ static void build_menu(void)
     items = 0;
     if (m.phase != P_IDLE && m.phase != P_MATCH) item[items++] = I_GO;
     item[items++] = I_NEW;
-    if (link_state >= LS_UP && link_host) item[items++] = I_SEATS;
+    if (link_state >= LS_UP) { if (link_host) item[items++] = I_SEATS; }
+    else if (items == 1) item[items++] = I_WHO;     /* (between matches) */
     item[items++] = I_LEVEL;
     item[items++] = I_TARGET;
     item[items++] = I_SPEED;
@@ -678,7 +765,13 @@ static void draw_item(int i)
         else if (link_host) ts("New match with the other computer");
         else ts("The other computer deals");
     } else if (k == I_SEATS) ts(opt.seating ? "You two sit as: rivals" : "You two sit as: partners");
-    else if (k == I_LEVEL) ts(opt.level ? "Computer players: sharp" : "Computer players: friendly");
+    else if (k == I_WHO) {
+        ts("At this computer: ");
+        k = opt.who >> 4 == W_HERE ? opt.who & 15 : 0;
+        if (heads(k) < 2) ts("one player");
+        else if (heads(k) == 2) ts(k == 5 || k == 10 ? "two, partners" : "two, rivals");
+        else ts(heads(k) == 3 ? "three players" : "four players");
+    } else if (k == I_LEVEL) ts(opt.level ? "Computer players: sharp" : "Computer players: friendly");
     else if (k == I_TARGET) { ts("Play to: "); tnum(opt.target, 0); }
     else if (k == I_SPEED) ts(opt.fast ? "Pace: brisk" : "Pace: relaxed");
     else if (k == I_SOUND) ts(opt.sound ? "Sound: on" : "Sound: off");
@@ -717,36 +810,73 @@ static void menu_show(void)
     draw_menu();
 }
 
-/* the picture comes off the disk a piece at a time and is not kept */
+/* The picture comes off the disk a pass of its rows at a time and is not kept.
+ * The menu is there first and works: step() asks for one pass between two
+ * looks at the keyboard, so the picture fades in behind it (152.2). */
+static int title_at, title_n, title_part;       /* the next pass, passes, the first's part */
+static const char *notice;                      /* a line over the menu */
+
+int art_fetch(int i);                           /* dm_win.c: a part, 0 done */
+
+static void draw_notice(void)
+{
+    if (!notice) return;
+    dv_text((L[DL_W] - slen(notice)) >> 1, menu_y(0) - L[DL_FH] - 3, notice, C_BLACK, C_GOLD);
+}
 static void draw_title(void)
 {
-    int i, n, first, rows, y;
     screen = PL_TITLE;
     link_place = PL_TITLE;
     panel = 0;
+    notice = 0;
     cur_off();
-    n = adapter == A_VGA ? 3 : adapter == A_EGA ? 2 : 1;
-    first = adapter == A_VGA ? 4 : adapter == A_EGA ? 7 : adapter == A_HERC ? 9 : 10;
-    rows = L[DL_H] / n;
-    y = 0;
-    for (i = 0; i < n; i++) {
-        op_quiet = 1;
-        if (os88_part_fetch(first + i) == 0) {
-            dv_blit(os88_part_seg(first + i), 0, L[DL_W], (unsigned)(L[DL_W] * rows), 0, y, L[DL_W], rows);
-            os88_part_drop(first + i);
-        } else {                        /* no room for it: the plain table */
-            dv_fill(0, y, L[DL_W], rows, C_FELT);
-            if (!i) pic(L[DO_SCENE], 0, 0, L[DL_W], L[DL_SCH]);
-        }
-        y += rows;
-    }
-    op_quiet = 0;
+    hush();
+    title_part = adapter == A_VGA ? 4 : adapter == A_EGA ? 12 : adapter == A_HERC ? 20 : 24;
+    title_n = adapter < A_HERC ? 8 : adapter == A_HERC ? 4 : 2;
+    title_at = 0;
     menu_x = 16;
     menu_w = L[DL_W] - 32;
     menu_top = L[DL_ROWS];
     menu_ground = C_FELT;
+    dv_fill(0, 0, L[DL_W], menu_top, C_BLACK);
+    dv_fill(0, menu_top, 16, L[DL_H] - menu_top, C_BLACK);
+    dv_fill(menu_x + menu_w, menu_top, 16, L[DL_H] - menu_top, C_BLACK);
+    dv_fill(menu_x, menu_top, menu_w, L[DL_H] - menu_top, C_FELT);
     draw_menu();
-    sing(tune, 1);
+}
+static void title_pass(void)
+{
+    int i, first, h, top, wb;
+    unsigned seg, pstep, low;
+    i = title_part + title_at;
+    wb = L[DL_W];
+    if (art_fetch(i)) {                 /* no room for it: the plain table */
+        cur_off();
+        dv_fill(0, 0, wb, menu_top, C_FELT);
+        dv_fill(0, menu_top, 16, L[DL_H] - menu_top, C_FELT);
+        dv_fill(menu_x + menu_w, menu_top, 16, L[DL_H] - menu_top, C_FELT);
+        pic(L[DO_SCENE], 0, 0, wb, L[DL_SCH]);
+        title_at = title_n;
+    } else {
+        /* pass k's first row: k with its bits turned round */
+        for (first = 0, h = 1; h < title_n; h <<= 1) first = first << 1 | ((title_at & h) != 0);
+        h = (L[DL_H] - first + title_n - 1) / title_n;
+        top = (menu_top - first + title_n - 1) / title_n;
+        seg = os88_part_seg(i);
+        pstep = (unsigned)(wb * h);
+        low = (unsigned)(wb * top);
+        cur_off();
+        dv_step = 2 * title_n;
+        dv_blit(seg, 0, wb, pstep, 0, first, wb, top);
+        first += top * title_n;
+        dv_blit(seg, low, wb, pstep, 0, first, 16, h - top);
+        dv_blit(seg, low + menu_x + menu_w, wb, pstep, menu_x + menu_w, first, 16, h - top);
+        dv_step = 2;
+        os88_part_drop(i);
+        title_at++;
+    }
+    draw_notice();
+    if (title_at >= title_n) sing(tune, 1);     /* (the disk would hold its notes) */
 }
 
 /* ---- begin, go on ----------------------------------------------------------------------- */
@@ -754,6 +884,7 @@ static void hand_begin(void)
 {
     panel = 0;
     my_turn = 0;
+    cover = crowd != 0;
     sel = 0;
     sel_end = 1;
     sort_hand();
@@ -765,12 +896,14 @@ static void match_begin(word a, word b)
 {
     hush();
     match_new(a, b, link_match ? link_target : opt.target, link_match ? link_level : opt.level);
-    me = link_match && !link_host ? (link_seating ? 1 : 2) : 0;
+    if (link_match) me = link_host ? 0 : link_seating ? 1 : 2;
+    seat_people();
     hand_begin();
 }
 static void resume(void)
 {
     hush();
+    if (screen == PL_TITLE) { seat_people(); sort_hand(); }
     panel = 0;
     my_turn = 0;
     draw_table();
@@ -801,9 +934,18 @@ static void menu_do(int i, int step)
     if (k == I_HELP) { if (!step) help_show(); return; }
     if (k == I_LEAVE) { if (!step) quit = 1; return; }
     if (k == I_SEATS) opt.seating ^= 1;
+    else if (k == I_WHO) {              /* one, partners, rivals, three, four */
+        static const unsigned char ring[5] = { 0, 5, 3, 7, 15 };
+        int n;
+        k = opt.who >> 4 == W_HERE ? opt.who & 15 : 0;
+        for (n = 4; n && ring[n] != k; n--) ;
+        n += step < 0 ? 4 : 1;
+        if (n > 4) n -= 5;
+        opt.who = (unsigned char)(n ? W_HERE << 4 | ring[n] : opt.who & 15);
+    }
     else if (k == I_LEVEL) opt.level ^= 1;
     else if (k == I_SPEED) opt.fast ^= 1;
-    else if (k == I_SOUND) { opt.sound ^= 1; if (opt.sound) sing(tune, 1); else hush(); }
+    else if (k == I_SOUND) { opt.sound ^= 1; if (!opt.sound) hush(); else if (title_at >= title_n) sing(tune, 1); }
     else if (k == I_TARGET) {
         if (step < 0) opt.target = (unsigned char)(opt.target == 100 ? 200 : opt.target - 50);
         else opt.target = (unsigned char)(opt.target == 200 ? 100 : opt.target + 50);
@@ -879,6 +1021,7 @@ static void key(int k)
         return;
     }
     if (c == 27) { menu_show(); return; }
+    if (cover == 2 && (c == 13 || c == ' ')) { tiles_up(); return; }
     if (!my_turn) return;
     if (c == 13 || c == ' ') play_mine();
     else if (s == 0x4b) move_sel(-1);
@@ -912,9 +1055,10 @@ static void click(int x, int y)
         i = (x >> 3) - (L[DL_W] - 1 - slen(keys_play));
         if (i >= 33) menu_show();
         else if (i >= 23) help_show();
-        else if (i >= 11) play_mine();
+        else if (i >= 11) { if (cover == 2) tiles_up(); else play_mine(); }
         return;
     }
+    if (cover == 2 && y >= L[DL_HANDY]) { tiles_up(); return; }
     if (!my_turn) return;
     if (y >= L[DL_HANDY] - 4) {
         for (i = 0; i < HANDSZ; i++) {
@@ -947,9 +1091,11 @@ static void poll_mouse(void)
     if (x != ms_x || y != ms_y) {
         cur_off();
         ms_x = x; ms_y = y;
+        ms_due = now + 55;
         ms_on = ms_on < 2 ? ms_on + 1 : 2;     /* nobody moved it yet: unseen */
     }
     b = mouse.btn & 1;
+    if (b) ms_due = now + 55;
     if (b && !ms_btn) { ms_btn = b; click(x, y); }
     ms_btn = b;
 }
@@ -970,9 +1116,8 @@ static void step(void)
         if (m.phase == P_MATCH) return;         /* it was over: no news */
         m.phase = P_IDLE;
         draw_title();
-        cur_off();
-        t0(); ts(i == 1 ? " The two tables disagree: match ended. " : " The other computer left the match. ");
-        dv_text((L[DL_W] - tn) >> 1, menu_y(0) - L[DL_FH] - 3, tb, C_BLACK, C_GOLD);
+        notice = i == 1 ? " The two tables disagree: match ended. " : " The other computer left the match. ";
+        draw_notice();
         return;
     }
     if (link_begin) {
@@ -983,6 +1128,9 @@ static void step(void)
     }
     if (screen == PL_TITLE || panel == 3) {
         if ((!panel || panel == 3) && title_link != link_state * 2 + link_host) draw_menu();
+        if (screen == PL_TITLE && !panel && title_at < title_n
+            && !(ms_on > 1 && (int)(now - ms_due) < 0))
+            title_pass();       /* (a press during a read would be missed: a moving mouse waits) */
         return;
     }
     if (panel || (int)(now - due) < 0) return;
@@ -998,9 +1146,13 @@ static void step(void)
         cur_off();
         sing(sfx_knock, 0);
         if (v) { pass(s); says(v, "PASO!"); }
-        else { said = 0; say("NOTHING FITS: you pass"); pass(s); my_turn = 0; }
+        else { said = 0; say(crowd ? passes[s] : "NOTHING FITS: you pass"); pass(s); my_turn = 0; }
         turn_done(s);
         if (!v) due = os88_ticks() + 30;
+        return;
+    }
+    if (person_at(s) && (cover || v)) {
+        if (cover != 2) turn_to(s);
         return;
     }
     if (!v) {
@@ -1031,7 +1183,7 @@ static void step(void)
     }
     cur_off();
     t0();
-    say(s == ((me + 2) & 3) ? "Your partner's turn" : "Their turn");
+    say(crowd ? "The computer plays" : s == ((me + 2) & 3) ? "Your partner's turn" : "Their turn");
     ai_choose(s);
     do_play(s, ai_slot, ai_end);
 }
@@ -1074,6 +1226,7 @@ void dm_bracket(void)
     ms_on = 0;
     ms_btn = 1;
     now = os88_ticks();
+    seat_people();
     sort_hand();
     lay_all();
     draw_title();

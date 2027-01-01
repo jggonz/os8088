@@ -53,7 +53,7 @@ Measured on MartyPC, 4.77 MHz 8088, in milliseconds:
 | Move the selection | 81 | 17 |
 | Play a tile, with its flight | 366 | 287 |
 | The help page | 427 | 230 |
-| The title, from the floppy | 6945 | 766 |
+| The title, from the floppy (before it faded in) | 6945 | 766 |
 
 - **Text.** The first version wrote each letter to all four planes. Now the planes where
   ink and paper agree are filled once, and only the others take letters.
@@ -72,6 +72,38 @@ damaged on the way.
 
 Writing that test showed one bug. A machine that had been told of a new match, but had not yet dealt it,
 reported its old table under the new match's number.
+
+## A window with pictures, and friends at one computer
+
+The first window was three little dominoes, a Play button and a Cable menu somebody
+had to find. The second asks the one question that matters, *who is playing?*, with three pictures.
+The panel below belongs to the answer: whose chair is whose, or how to join two
+computers, with the step you are at marked and the cable drawn whole once the other machine is heard.
+
+| VGA | CGA |
+|---|---|
+| ![](domino/shots/window-here-vga.png) | ![](domino/shots/window-here-cga.png) |
+
+The prompts are in [PROMPT-WINDOW.md](../apps/domino/art/PROMPT-WINDOW.md). On a 4.77 MHz VGA XT the
+window paints in 288 ms and changes card in 148 to 183 ms.
+
+Dominoes at one screen has a problem cards on a real table do not: everybody sees your
+hand. So every play turns the tiles face down, and the next person's stay down until they
+ask. The line stays in view, and only names, racks and hand change, 562 ms on VGA and 207 ms on CGA.
+
+The first test for this passed with the tiles deliberately left face up. It
+now wants to see them go down after every play, and looks for ivory on the screen.
+
+## The title fades in
+
+The title took 6.9 s off the floppy with nothing to do but wait. Now the menu comes first and the
+picture is filed as eight interlaced passes, one read between two looks at the keyboard. The
+first lines show about 1.4 s after the menu and the picture is whole after 9.7 s: a little longer, because
+each pass is a seek, but nobody has to wait for it. Four passes were a second quicker
+and left keys unanswered for two. A press of the mouse button during a read is lost, so
+the reads hold off for three seconds whenever the mouse moves.
+
+![The title fading in](domino/title-fade.gif)
 
 ## Not done
 

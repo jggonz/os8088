@@ -175,8 +175,7 @@ _dv_blit:
     jz .next
 .row:
     mov di, [bx]
-    inc bx
-    inc bx
+    add bx, [_dv_step]
     add di, [bp+12]
     mov ax, si
     mov cx, [bp+16]
@@ -203,6 +202,52 @@ _dv_blit:
     pop di
     pop es
     add sp, 4
+    pop bp
+    ret
+
+; void dm_pack(const unsigned char *planes, int step, int n, unsigned char *out)
+; one row of n bytes in each of four planes `step` apart -> 4n bytes of packed
+; pixels, the high nibble leftmost (the window's, where BLITP refuses)
+_dm_pack:
+    push bp
+    mov bp, sp
+    push es
+    push si
+    push di
+    push ds
+    pop es
+    cld
+    mov si, [bp+4]
+    mov di, [bp+10]
+.byte:
+    mov bx, [bp+6]
+    mov al, [si]                ; planes 0..3 in al, ah, dl, dh
+    mov ah, [si+bx]
+    add bx, bx
+    mov dl, [si+bx]
+    add bx, [bp+6]
+    mov dh, [si+bx]
+    inc si
+    mov cx, 4
+.pair:
+%rep 2
+    shl dh, 1
+    rcl bl, 1
+    shl dl, 1
+    rcl bl, 1
+    shl ah, 1
+    rcl bl, 1
+    shl al, 1
+    rcl bl, 1
+%endrep
+    mov [di], bl
+    inc di
+    loop .pair
+    dec word [bp+8]
+    jnz .byte
+    pop di
+    pop si
+    pop es
     pop bp
     ret
 

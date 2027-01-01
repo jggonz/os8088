@@ -19,6 +19,13 @@ The binding contract is SPEC.md §152. The diary is
   *Evidence:* `dominohost`, `dominolink`, `dominolinkmega`.
 - [x] **Around it:** title screen, options, help, sound, and my match is there when I return.
   *Evidence:* the same rows: options and match read back after a restart.
+- [x] **Friends here:** two to four people play at one computer, in any chairs, and nobody sees
+  another's tiles.
+  *Evidence:* `dominoshared`, `dominosharedcga`; both fail with the tiles left up.
+- [x] **The window:** I see who can play and how to set it up, step by step, in pictures.
+  *Evidence:* the same rows, by mouse and keys; `dominolink` for the cable steps.
+- [x] **The title fades in** behind a menu that works at once.
+  *Evidence:* the adapter rows start from the menu before the picture is whole.
 - [x] **Acceptance:** rules and protocol on the host, the package on every adapter,
   two guests on a cable, the soak rows and `test-full`.
   *Evidence:* all eight `domino*` rows, `make`, and `test-full` (83 passed, 1 skipped), 2027-01-01.

@@ -19,18 +19,16 @@
 %define OP_HUSH _op_quiet       ; a picture that does not fit is no toast
 
 %include "cc/crt0.asm"
-    CC_PARTS_BEGIN 11                           ; (DOMINO_PARTS' order)
+    CC_PARTS_BEGIN 28                           ; (DOMINO_PARTS' order)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 0 the table: VGA
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 1 EGA
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 2 Hercules
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 3 CGA
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 4..6 the title: VGA
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 7..8 EGA
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 9 Hercules
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 10 CGA
+    %rep 8 + 8 + 4 + 2                          ; the title's passes: 4.. VGA,
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 12.. EGA, 20.. Hercules, 24.. CGA
+    %endrep
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 26 the window's pictures: colour
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 27 black and white
     CC_PARTS_END
 %include "domino.gen.asm"
 %include "os88ui.inc"

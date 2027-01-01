@@ -279005,8 +279005,8 @@ Eight scores and the mouse, invert and sound choices are in
 
 Four-handed partnership dominoes with a double-nine set, played full screen.
 You sit at the near side of the table, your partner opposite, a rival on each
-side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two people on two
-computers can share the table over a null modem (§115). `make domino` builds it and
+side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two to four people can share
+one computer (§152.6), or two people on two computers a null modem (§115). `make domino` builds it and
 `make dominodisk` its disks.
 
 ### 152.1 Rules
@@ -279054,13 +279054,21 @@ again, centred. At most 37 tiles can be played (74 cells) and the track holds 10
 - Every picture is byte-aligned in x and opaque, so nothing is drawn twice.
 - Esc at the table opens the title's menu in a box over it. The title picture comes off
   the disk (7 s on a 4.77 MHz VGA XT), so it is drawn only on entry and after a match.
+- **The title's menu is drawn first and works at once.** The picture is filed as interlaced
+  passes (VGA and EGA 8, Hercules 4, CGA 2), pass `k` holding every n-th row, in
+  bit-reversed order. The loop fetches and draws one pass between two looks at the
+  keyboard, so the picture fades in from black behind the menu. Leaving the title drops the rest.
+  No pass starts within 55 ticks (3 s) of the mouse moving, because a press during a read is not seen.
+  The menu's ground (columns 16 to W - 16 from its first row down) is plain felt in
+  every picture and no pass writes there.
 - The 13-row letters are WIN16's Terminal (`apps/win16/fonts/trm12.txt`, LGPL) with a plain
   zero. CGA uses the system's 8 x 8.
 
 ### 152.3 Parts
 
 The package's image holds the program. Its lazy, compressed parts are one art
-part for each adapter and the title picture in pieces under 64 KB. An art part
+part for each adapter, the title picture's passes (152.2), and the window's pictures in
+colour (three, 136 x 64, four planes) and in black and white (136 x 64 and 136 x 32). An art part
 starts with a directory of words (`DL_*`, `apps/domino/dm.h`) that holds the
 adapter's whole layout, so the program has no per-adapter constant.
 `tools/os88domino.py` writes them: `build` needs only the Python standard library,
@@ -279098,3 +279106,33 @@ run the same rules from one seed, so the computer seats think alike on both and
 `SYSTEM/APPDATA/DOMINO.DAT` keeps the options and a solo match, written when the
 bracket ends. A cable match is not saved. A file is believed only if `match_ok`
 finds every index inside its table and every tile in one place.
+
+### 152.6 Several people at one computer
+
+- `opt.who` holds the chairs people sit in (bits 0-3) and the window's card (bits 4-5: 0 one
+  player, 1 friends here, 2 two computers). With card 1, no peer and two or more chairs
+  taken, the match is **shared**; otherwise the person is seat 0. Any two, three or four chairs
+  may be taken, and a match may be gone on with after people have joined or left.
+- Chair n is seat n - 1, and its person is PLAYER n. Chairs 1 and 3 are partners, TEAM A;
+  2 and 4 are TEAM B. Scores show under those names, not US and THEM.
+- **Nobody's tiles are seen by another.** When a person has played, their tiles are
+  turned face down. At the next person's turn the table turns to that seat with
+  the tiles still down, names the player, and waits for ENTER, a click on the tiles, or the space
+  bar. The line and the racks stay in view. Only the names, racks and hand are redrawn.
+- A person who cannot play passes without being asked.
+- A shared match is not played over the cable.
+
+### 152.7 The window
+
+Three picture cards choose how to play: **Just me**, **Friends here**, **Two computers**. The
+panel under them belongs to the chosen card: a diagram at the left, numbered steps, and the
+buttons. Content is 456 x 252, or 456 x 136 on a 200-row screen.
+
+- The diagram of the first two is the table with its four chairs. With Friends here, a click on a
+  chair, or its number key, seats a person or the computer. Fewer than two people is refused.
+- Two computers shows the two machines, the cable drawn whole only while the peer is heard, and
+  marks the step the person is at. Connect opens the port, which Port names (Automatic, COM1, COM2).
+  Play waits for the peer. While a peer is there the other cards are refused: disconnect first.
+- The Cable menu does the same things. Left and Right choose a card, ENTER plays.
+- Colour pictures go down as planes (`OSAPI_GFX_BLITP`), or as packed pixels where that refuses.
+  With no memory for them the window draws three dominoes instead. They are let go if the game needs the room.

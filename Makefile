@@ -25541,7 +25541,8 @@ $(ZEPTON_DISKS): $(BUILD)/zepton.o88 apps/zepton/README.TXT tools/os88disk.py
 # CUBAN DOMINOES (§152). One C package for every display; every picture is a
 # lazy part, one set a card, in the shim's table order.
 DOMINO_PARTS := $(addprefix $(BUILD)/domino/,DMVGA.BIN DMEGA.BIN DMHERC.BIN DMCGA.BIN \
-                DTVGA0.BIN DTVGA1.BIN DTVGA2.BIN DTEGA0.BIN DTEGA1.BIN DTHERC0.BIN DTCGA0.BIN)
+                $(foreach n,0 1 2 3 4 5 6 7,DTVGA$(n).BIN) $(foreach n,0 1 2 3 4 5 6 7,DTEGA$(n).BIN) \
+                $(foreach n,0 1 2 3,DTHERC$(n).BIN) DTCGA0.BIN DTCGA1.BIN DWCOL.BIN DWBW.BIN)
 $(BUILD)/domino/DMVGA.BIN: tools/os88domino.py $(wildcard apps/domino/art/native/*.png) | $(BUILD)
 	python3 tools/os88domino.py build $(BUILD)/domino
 $(filter-out %/DMVGA.BIN,$(DOMINO_PARTS)): $(BUILD)/domino/DMVGA.BIN    # (one run writes them all)

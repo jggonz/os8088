@@ -3981,6 +3981,15 @@ SOAK = [
         "Cuban Dominoes (§152) on kern_small: the same walk with no window timer",
         needs=("marty", "nasm"),
         wants=("build/domino360.img", "build/domino.bin", "build/domino.gen.asm", "build/small360.img", "build/smallk/kernel.bin")),
+    Row("dominoshared", "soak", py("tests/domino.py", "--shared", "os8088_xt_vga"), 30.0,
+        "Cuban Dominoes (§152.6, 152.7): the window's cards, chairs and search by mouse and key, then three "
+        "people at one computer, no tiles shown before their player asks",
+        needs=("marty", "nasm"),
+        wants=("build/domino360.img", "build/domino.bin", "build/domino.gen.asm", "build/os8088-360.img")),
+    Row("dominosharedcga", "soak", py("tests/domino.py", "--shared", "os8088_5150_cga_gla"), 30.0,
+        "Cuban Dominoes (§152.6, 152.7): dominoshared in the 200-row window and on the black-and-white table",
+        needs=("marty", "nasm"),
+        wants=("build/domino360.img", "build/domino.bin", "build/domino.gen.asm", "build/os8088-360.img")),
     Row("dominolink", "soak", py("tests/domino_link.py"), 76.0,
         "Cuban Dominoes (§152.4): two QEMU guests on a null modem that damages bytes and is pulled once - port "
         "search, deal, a hand as rivals with both tables alike at every count, a peer that starts again",
