@@ -202,7 +202,7 @@ _dv_blit:
     pop si
     pop di
     pop es
-    mov sp, bp
+    add sp, 4
     pop bp
     ret
 
@@ -331,7 +331,7 @@ _dv_text:
     pop si
     pop di
     pop es
-    mov sp, bp
+    add sp, 6
     pop bp
     ret
 

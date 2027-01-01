@@ -25542,10 +25542,11 @@ $(ZEPTON_DISKS): $(BUILD)/zepton.o88 apps/zepton/README.TXT tools/os88disk.py
 # lazy part, one set a card, in the shim's table order.
 DOMINO_PARTS := $(addprefix $(BUILD)/domino/,DMVGA.BIN DMEGA.BIN DMHERC.BIN DMCGA.BIN \
                 DTVGA0.BIN DTVGA1.BIN DTVGA2.BIN DTEGA0.BIN DTEGA1.BIN DTHERC0.BIN DTCGA0.BIN)
-$(BUILD)/domino/.built: tools/os88domino.py $(wildcard apps/domino/art/native/*.png) | $(BUILD)
+$(BUILD)/domino/DMVGA.BIN: tools/os88domino.py $(wildcard apps/domino/art/native/*.png) | $(BUILD)
 	python3 tools/os88domino.py build $(BUILD)/domino
+$(filter-out %/DMVGA.BIN,$(DOMINO_PARTS)): $(BUILD)/domino/DMVGA.BIN    # (one run writes them all)
+	@test -f $@ || python3 tools/os88domino.py build $(BUILD)/domino
 	@touch $@
-$(DOMINO_PARTS): $(BUILD)/domino/.built ;
 $(eval $(call CC_PACKAGE,domino,domino,,$(DOMINO_PARTS)))
 $(BUILD)/domino.raw.asm: $(wildcard apps/domino/*.c) apps/domino/dm.h
 $(BUILD)/domino.bin: $(wildcard apps/domino/*.inc) apps/byteopoly/bp_cable.inc apps/os88cable.inc \
