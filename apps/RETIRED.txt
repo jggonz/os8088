@@ -127,3 +127,7 @@ local      zepton      # SPEC.md 151. ZEPTON, after REZ's PICO-8 game: distribut
                        # via The Wire (`make zepton` -> ZEPTON.O88) rather than
                        # on a disk - the owner's decision, 2026-12-27.
                        # `make zeptondisk` builds standalone disks.
+local      domino      # SPEC.md 153. CUBAN DOMINOES: 265 KB, so it has a disk of
+                       # its own (`make dominodisk`), as Byteopoly has. Which
+                       # shipped image or catalogue carries it is the owner's
+                       # decision, not taken yet.
