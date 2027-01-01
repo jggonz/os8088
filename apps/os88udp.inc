@@ -7,55 +7,84 @@
 ;
 ; ud_open needs the stack to have an address (DHCP bound, or static): the
 ; caller asks again on its next tick while ud_open answers NETE_NOLINK,
-; and falls back to raw frames if it never comes.
+; and falls back to raw frames if it never comes (after ud_close: the port
+; is held from the first try on, UD_HELD).
 ;
 ; The includer provides:
-;   UD_PORT    the port, both ours and the one we send to
+;   UD_PORT    the port, both ours and the one we send to: a number, or a
+;              word in memory (`%define UD_PORT [my_port]`), which may
+;              change only while nothing is held
 ;   ud_blk     UD_SIZE bytes of state (its bss)
-;   ud_take    called with SI = a datagram, CL = its length (at most
-;              UD_MAX), BX = its source's six bytes (in ud_blk)
+;   ud_take    called with SI = a datagram, CL = its length (3 to UD_MAX),
+;              BX = its source's six bytes (in ud_blk)
 
 UD_IP       equ 0               ; our address (4), then UD_PORT (2)
-UD_ON       equ 6               ; 1: the port is bound
+UD_ON       equ 6               ; 1: the port is ours and we have an address
+UD_HELD     equ 7               ; 1: the port is ours (ud_close gives it back)
 UD_BCAST    equ 8               ; 255.255.255.255:UD_PORT (6)
 UD_NRX      equ 14              ; (w) datagrams received; (w) polls made
 UD_NPOLL    equ 16
 UD_SRC      equ 18              ; the last datagram's source (6)
 UD_BUF      equ 24              ; a datagram received
+UD_MIN      equ 3               ; (a CRC or a type and a body: no game's is less)
 UD_MAX      equ 64
 UD_SIZE     equ UD_BUF + UD_MAX
 
-; ud_open - ETHER.DRV attached if it was not, our address asked, the port
-; bound. CF = 1 refused, AX = the driver layer's error, or NETE_NOLINK: no
-; address yet (ask again). UI task. Keeps all but AX
+; ud_open - the port bound, and our address asked. CF = 1 refused, AX =
+;   NETE_NOLINK  no address yet: ask again. The port IS held meanwhile
+;   NETE_BUSY    another program has the port or the raw wire, or another
+;                task is inside the driver: ask again
+;   01xxh        ETHER.DRV could not be attached: AL = the DRVE_* (0: no
+;                driver layer). AH is 1 because DRVE 1 and 2 would read as
+;                the two above
+; UI task. Keeps all but AX
+;
+; THE BIND COMES FIRST, and DRVU_UP only when the door says nobody is behind
+; it: DRVU_UP reads CTRL.DRV off the system disk even for a driver that is up,
+; which a one-floppy machine with the game's disk in cannot do. First also
+; because a program's first verb decides whether it claims the socket pool,
+; and a UDP verb does not (SPEC.md 72.13.4). Bound AGAIN on each try, which
+; its holder may (72.24), so a driver that went away in between is found out
+%if UD_HELD != UD_ON + 1
+  %error "ud_close clears UD_ON and UD_HELD as one word"
+%endif
 ud_open:
     cmp byte [ud_blk+UD_ON], 0
     jne .ok
     push bx
     push cx
     push di
+    call .bind
+    jnc .held
+    inc ax                      ; NETE_NODRV, the kernel's own, is 0 - asked
+    dec ax                      ; so because CF = 1 is the answer of the rest
+    jnz .no
     mov ax, (DRVU_UP << 8) | DRVC_NET
     call OSAPI_DRV_USE
-    jc .out
-    mov bh, DRVC_NET
-    mov bl, NETV_ADDR
+    jc .drve
+    call .bind
+    jc .no
+.held:
+    mov byte [ud_blk+UD_HELD], 1
+    mov bx, (DRVC_NET << 8) | NETV_STATE ; the card pumped: NETV_ADDR does
+    call OSAPI_DRV_CALL         ; not, and a late DHCP answer is in its ring
+    jc .no
+    mov bx, (DRVC_NET << 8) | NETV_ADDR
     mov di, ud_blk+UD_IP
     call OSAPI_DRV_CALL         ; CF = 1: no address yet
-    jc .out
-    mov bh, DRVC_NET
-    mov bl, NETV_UDP
-    mov al, 1
-    mov cx, UD_PORT
-    call OSAPI_DRV_CALL
-    jc .out
-    mov byte [ud_blk+UD_ON], 1
-    mov word [ud_blk+UD_IP+4], UD_PORT
+    jc .no
     mov ax, 0xFFFF
     mov [ud_blk+UD_BCAST], ax
     mov [ud_blk+UD_BCAST+2], ax
-    mov word [ud_blk+UD_BCAST+4], UD_PORT
+    mov cx, UD_PORT
+    mov [ud_blk+UD_IP+4], cx
+    mov [ud_blk+UD_BCAST+4], cx
+    mov byte [ud_blk+UD_ON], 1
     clc
-.out:
+    jmp .no
+.drve:
+    mov ah, 1                   ; (CF = 1 still)
+.no:
     pop di
     pop cx
     pop bx
@@ -63,19 +92,34 @@ ud_open:
 .ok:
     clc
     ret
-
-; ud_close - the port released. Keeps all but AX
-ud_close:
-    cmp byte [ud_blk+UD_ON], 0
-    je .out
-    push bx
-    mov bh, DRVC_NET
-    mov bl, NETV_UDP
-    xor al, al
+.bind:                          ; (CF alone is the answer: an ETHER.DRV from
+    mov bx, (DRVC_NET << 8) | NETV_UDP ; before 72.24's owner check spends AL)
+    mov al, 1
+    mov cx, UD_PORT
     call OSAPI_DRV_CALL
-    mov byte [ud_blk+UD_ON], 0
+    ret
+
+; ud_close - the port released, with an address or without. **IT CAN FAIL**:
+; CF = 1, another task is inside the driver, nothing changed, call it again.
+; A caller about to hand the port to another program must; at a window's
+; close the kernel's teardown frees it anyway. Keeps all but AX
+ud_close:
+    cmp byte [ud_blk+UD_HELD], 0
+    je .out                     ; (CF = 0)
+    push bx
+    mov bx, (DRVC_NET << 8) | NETV_UDP
+    xor ax, ax
+    call OSAPI_DRV_CALL
     pop bx
+    jnc .gone
+    cmp ax, NETE_BUSY           ; (any other refusal is a driver or a card
+    je .busy                    ; that is not there: nor is the port)
+.gone:
+    and word [ud_blk+UD_ON], 0  ; UD_ON and UD_HELD. CF = 0
 .out:
+    ret
+.busy:
+    stc
     ret
 
 ; ud_send - SI = a datagram, CL = its length, DI = the six bytes it goes to
@@ -126,6 +170,8 @@ ud_poll:
     inc word [ud_blk+UD_NRX]
     cmp cx, UD_MAX              ; (longer than any of ours: not ours)
     ja .n
+    cmp cl, UD_MIN              ; (...or shorter)
+    jb .n
     mov si, ud_blk+UD_BUF
     mov bx, ud_blk+UD_SRC
     call ud_take
