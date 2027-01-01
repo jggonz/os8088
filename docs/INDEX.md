@@ -437,7 +437,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | SKIES | `apps/skies/skies.asm` | §88 | yes |
 | SOLITAIRE | `apps/solitaire/solitaire.asm` | §43 | yes |
 | Sound Debug | `apps/snddiag/snddiag.asm` | §127.2 | no |
-| Star Hop | `apps/parlor/starhop.asm` |  | yes |
+| Star Hop | `apps/parlor/starhop.asm` | §154.3 | yes |
 | Sticky Note | `apps/stiknote/stiknote.asm` | §110.13 | yes |
 | System Check | `apps/syscheck/syscheck.asm` | §118 | yes |
 | TAMEGRAM | `apps/tamegram/tamegram.asm` | §49 | yes |
