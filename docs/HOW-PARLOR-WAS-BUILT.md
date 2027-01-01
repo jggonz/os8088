@@ -3,15 +3,15 @@
 [Plan](plans/PARLOR-PLAN.md) · [ImageGen prompts](parlor/prompts.md)
 
 We started with a sheet of six mockups and a separate atlas of illustrations.
-Four of the finished games use a scene as a landmark. The word game and
-Checkers went through a second design pass using the supplied references.
+Three finished games use a scene beside the board. We redesigned Lexical,
+Checkers and Star Hop using the supplied references.
 The design sheet is a sketch. The live boards follow the rules in §155.
 
 ![Concepts, before implementation](parlor/design.png)
 
 ## From images to a window
 
-Star Hop, Reef Line, Hangman and Mahjong have a 352 by 256 play surface.
+Reef Line, Hangman and Mahjong have a 352 by 256 play surface.
 Their illustrated titles are 192 by 132 sprites, each with four colour
 planes, a monochrome image and a half-height CGA band. A turn leaves the
 illustration alone. The blitter can walk overlapping window clips. When
@@ -19,9 +19,9 @@ a display declines the native blit the fallback unpacks one row at a time.
 Live text uses the system face. The panel compares each line against its
 previous value to avoid drawing unchanged glyphs.
 
-The [Lexical](parlor/lexical-reference.png) and
-[Checkers](parlor/checkers-reference.png) references asked for the extra
-space for the board, move history and controls. Those two windows use
+The larger boards in [Lexical](parlor/lexical-reference.png),
+[Checkers](parlor/checkers-reference.png) and
+[Star Hop](parlor/starhop-reference.png) each use
 600 by 304 logical pixels. We packed portraits and small objects from
 the supplied artwork alongside the game pieces. A 200-line screen halves
 the vertical coordinates. The package contains its own pictures, including
@@ -46,13 +46,14 @@ scanlines and 1,058 string transitions including empty and full strings.
 Each game had its own worktree and a host harness around the same C file
 that runs on the 8088. We kept the layout, display selection, sound and
 window callbacks in the common package. The rules and pictures travel in
-the executable. Checkers needs the game disk for its save slot.
+the executable. Checkers and Star Hop need the game disk
+for their save slots.
 
 | Game | What to try | How a move is drawn |
 |---|---|---|
 | [Lexical](parlor/shots/lexical-vga.png) | Play PIXEL from H8 and cross the L with LOGIC. The scores are 28 and 16. | A queue holds changed squares and the tray tracks the last image in each slot. |
 | [Checkers](parlor/shots/checkers-vga.png) | Press H to see the required jump. Enter plays it. | Compare 32 dark squares with the last set of stamped pieces. |
-| [Star Hop](parlor/shots/starhop-vga.png) | Press M four times for six players. Tab and Enter mark the first legal moves. | A list of changed holes includes the old and new targets. Patterns distinguish the six teams on a monochrome screen. |
+| [Star Hop](parlor/shots/starhop-vga.png) | Press H for a jump and Enter to play it. U takes back a round against five opponents. | A list of changed holes includes the old and new targets. Patterns distinguish the six teams on a monochrome screen. |
 | [Reef Line](parlor/shots/reefline-vga.png) | In local play, drop 12234334464 for a diagonal. | Each timer step replaces the previous shell or pearl and stamps its next position. |
 | [Hangman](parlor/shots/hangman-vga.png) | Type a masked word in Duel. A duplicate guess is free. | A miss adds one part of the puppet. The alphabet and answer remember which letters have changed. |
 | [Mahjong](parlor/shots/mahjong-vga.png) | Press H to highlight a match, Enter to take it and U to put it back. | Removing a pair reveals the new faces and ledges in the two stacks. |
@@ -91,6 +92,39 @@ then switched the opponent to the computer and pressed H. Red has a forced
 jump from F8 to H6. Eight pieces remain on each side. F3 saved the game,
 F2 reset it and F4 brought back the jump with twelve turns of undo history.
 
+### Star Hop against five opponents
+
+![Eleven rounds of Star Hop in MartyPC](parlor/shots/starhop.gif)
+
+The [reference](parlor/starhop-reference.png) shows a red marble hopping
+over aqua into the middle of the star. We reached the same jump by
+playing eleven rounds against five opponents. The replay has one frame
+per human turn, starting with the opening hint. The [last VGA frame](parlor/shots/starhop-vga.png)
+and the replay end on the same pixels. Press Enter to play the jump.
+H suggests a continuation and Enter without a target ends a chain.
+
+The art converter samples the portrait, computer, wood and corner details.
+There are four versions of each cell because a 14-pixel horizontal offset
+can put its centre at four different positions inside a byte. Each version
+restores its own wood. A changed hole takes one aligned 24 by 16 stamp.
+The roster repeats the patterns on the one-bit marbles so players can
+identify each team on [Hercules](parlor/shots/starhop-herc.png) and
+[CGA](parlor/shots/starhop-cga.png). The title, controls and board all
+fit the 200-line desktop.
+
+The first Tab on the earlier board took 112,308 cycles (23.53 ms). The
+larger board took 101,417 cycles (21.25 ms) for the same keyboard action.
+Both are single samples. The positions and artwork differ. An ordinary
+selection leaves the roster and static board alone.
+
+The first CGA test caught the game clearing its busy flag at the start
+of each computer move. The test could read it before all five replies
+had landed. The revised game keeps it set across the whole computer round.
+All four adapters and the small kernel then played the opening round,
+saved, undid all six moves, reloaded the same marbles and switched to local
+play. A host test also tries invalid holes, broken undo entries and bad
+checksums. A failed load leaves the game intact.
+
 ## Final measurements
 
 On the redesigned Lexical board we timed P in PIXEL. Sampling the following
@@ -107,7 +141,7 @@ computer turns and floppy access are outside that interval.
 |---|---|---:|---:|---:|
 | Lexical | P | 137,717 | 28.85 | 15,202 |
 | Checkers | Tab | 159,467 | 33.41 | 16,364 |
-| Star Hop | Tab | 112,308 | 23.53 | 17,117 |
+| Star Hop | Tab | 101,417 | 21.25 | 19,561 |
 | Reef Line | 1, begin drop | 106,143 | 22.24 | 20,102 |
 | Hangman | S in SHERIFF | 114,079 | 23.90 | 19,698 |
 | Mahjong | H | 231,885 | 48.59 | 17,646 |
@@ -120,6 +154,7 @@ The [on-disk guide](../apps/parlor/README.TXT) lists the controls.
 
 ```sh
 python3 tests/parlor_play.py --bench --shots build/evidence
+python3 tests/parlor_play.py --bench --showcase --shots build/evidence starhop
 python3 tests/parlor_play.py --adapter cga --shots build/evidence
 python3 tests/parlor_play.py --adapter herc --shots build/evidence
 OS88_EMU=86box python3 tests/parlor_play.py --adapter ega --shots build/evidence
@@ -159,8 +194,8 @@ make budget-check
 
 The two game rows passed. The fast tier passed 59 checks and skipped
 `pd360` because the optional PageDesk build was absent.
-The full tier passed 82 rows and skipped the same optional row on its
-first run. Its `hostwait` check asked for a reason for the fixed sampling
+Before the Star Hop redesign, the full tier passed 82 rows and skipped
+the same optional row on its first run. Its `hostwait` check asked for a reason for the fixed sampling
 interval in the Reef Line GIF recorder. We annotated that line and
 confirmed that the parsed Python program was unchanged. The failed row
 passed on its own with `python3 tools/os88test.py full -k hostwait`.

@@ -21,7 +21,7 @@ Each of the six games has its own development branch under `parlor/`.
 Three builders worked on two rounds of independent worktrees. The first
 round covered Lexical, Mahjong and Star Hop. The second covered Checkers,
 Reef Line and Hangman. Later rounds split the serial link,
-word rules and both board designs. The integration branch kept the
+word rules and three board designs. The integration branch kept the
 shared renderer and built and tested each merge. The plan moved to §155 after Prism,
 Cuban Dominoes and teXT landed on main.
 
@@ -29,7 +29,7 @@ Cuban Dominoes and teXT landed on main.
 |---|---|
 | [Lexical](../parlor/shots/lexical-vga.png) | A crossing scores 28 and 16. The game refuses a disconnected tile. A scratch assertion expecting 29 failed. |
 | [Checkers](../parlor/shots/checkers-herc.png) | Select the compulsory capture, take it and undo. Crowning, chains, draw and blocked endings have host cases. |
-| [Star Hop](../parlor/shots/starhop-cga.png) | Two-player move and six-player selection. The host checks chained jumps, camps and wins. |
+| [Star Hop](../parlor/shots/starhop-cga.png) | Red plays a suggested jump. The five opponents reply. Restore the saved round after Undo and check local play. |
 | [Reef Line](../parlor/shots/reefline.gif) | Eleven drops produce a highlighted diagonal win. Host cases cover the other directions, a draw and timer refusal. |
 | [Hangman](../parlor/shots/hangman-ega.png) | Mask SHERIFF, make four misses, repeat Q for free and finish with E, I and R. The host checks wins and losses. |
 | [Mahjong](../parlor/shots/mahjong-vga.png) | Hint, remove a pair, undo and hint again. The host solves and unwinds 256 deals and checks blocked positions. |
@@ -45,10 +45,10 @@ The [host](../parlor/shots/lexical-link-0.png) and
 [joiner](../parlor/shots/lexical-link-1.png) agreed on turns after
 retransmission. A deliberate wrong port assertion failed. The
 [Checkers save](../parlor/shots/checkers-vga-kings.png) reloaded with
-both kings and twelve undo positions. The small kernel played both
+both kings and twelve undo positions. The small kernel played all three
 redesigned games locally and declined the serial link as expected.
 
-The two soak rows, `parlor` and `lexicallink`, passed. The fast tier
+Before the Star Hop redesign, the two soak rows, `parlor` and `lexicallink`, passed. The fast tier
 passed 59 checks. The full tier passed 82 and the remaining `hostwait`
 row passed after a comment documenting the GIF sample interval. Both
 tiers skipped the optional PageDesk row. All four kernel budgets passed.
@@ -59,10 +59,15 @@ for commands and conditions.
 
 [Supplied design](../parlor/starhop-reference.png)
 
-- [ ] Fit the wooden star and all 121 holes on each display. Inspect the
+- [x] Fit the wooden star and all 121 holes on each display. Inspect the
       highlights and six distinct teams on color and monochrome screens.
-- [ ] Show all five computer opponents. Verify chaining, hints, the
+- [x] Show all five computer opponents. Verify chaining, hints, the
       round undo and every local seating option.
-- [ ] Save and restore a game. Reject a damaged record before changing play.
-- [ ] Exercise the action button, help and keyboard strip. Check XT repaint
+- [x] Save and restore a game. Reject a damaged record before changing play.
+- [x] Exercise the action button, help and keyboard strip. Check XT repaint
       cost, 128 KB local play and the four disk sizes. Update the PR gallery.
+
+The [eleven-round replay](../parlor/shots/starhop.gif) ends with a jump
+over Aqua. In the 4.77 MHz VGA test the Tab handler took 101,417 cycles,
+including the board update. The final package occupies 19,561 bytes on
+disk. F3 and F4 use a single sector on the Parlor disk.
