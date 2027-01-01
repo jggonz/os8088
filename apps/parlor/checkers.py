@@ -1,4 +1,4 @@
-"""Checkers §154.2. Bake the supplied reference into native board stamps."""
+"""Checkers §155.2. Bake the supplied reference into native board stamps."""
 from PIL import Image, ImageDraw, ImageOps
 
 # Reference crops are in source pixels. Game coordinates are independent

@@ -1,4 +1,4 @@
-"""Lexical §154.1 over two real emulated UARTs, including lost and duplicate turns."""
+"""Lexical §155.1 over two real emulated UARTs, including lost and duplicate turns."""
 
 from pathlib import Path
 import sys

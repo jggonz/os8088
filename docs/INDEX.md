@@ -376,7 +376,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | CHART | `apps/chart/chart.asm` | §82 | yes |
 | CWORD | `apps/cword/cword.asm` | §73.12 | yes |
 | CYCLONE 88 | `apps/cyclone/cyclone.asm` | §67 | yes |
-| Checkers | `apps/parlor/checkers.asm` | §154.2 | yes |
+| Checkers | `apps/parlor/checkers.asm` | §155.2 | yes |
 | Cuban Dominoes | `apps/domino/domino.asm` | §153 | no |
 | DOS | `apps/dos/dos.asm` | §96 | no |
 | DOS | `apps/dos/dosload.asm` | §96 | no |
@@ -403,7 +403,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Install | `apps/install/install.asm` | §117 | no |
 | LEMMINGS | `apps/lemmings/lemmings.asm` | §116 | no |
 | LOOM | `apps/loom/loom.asm` | `docs/WEAVE-SPEC.md` | yes |
-| Lexical | `apps/parlor/lexical.asm` | §154.1 | yes |
+| Lexical | `apps/parlor/lexical.asm` | §155.1 | yes |
 | MIDIRack | `apps/midirack/midirack.asm` | §105 | yes |
 | MINES | `apps/mines/mines.asm` | §23 | yes |
 | MISSILE | `apps/missile/missile.asm` | §48 | yes |
@@ -437,7 +437,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | SKIES | `apps/skies/skies.asm` | §88 | yes |
 | SOLITAIRE | `apps/solitaire/solitaire.asm` | §43 | yes |
 | Sound Debug | `apps/snddiag/snddiag.asm` | §127.2 | no |
-| Star Hop | `apps/parlor/starhop.asm` | §154.3 | yes |
+| Star Hop | `apps/parlor/starhop.asm` | §155.3 | yes |
 | Sticky Note | `apps/stiknote/stiknote.asm` | §110.13 | yes |
 | System Check | `apps/syscheck/syscheck.asm` | §118 | yes |
 | TAMEGRAM | `apps/tamegram/tamegram.asm` | §49 | yes |
@@ -466,6 +466,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
 | Zepton | `apps/zepton/zepton.asm` | §151 | no |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
+| teXT | `apps/text/text.asm` | §154 | no |
 
 ## SPEC.md sections
 
@@ -621,7 +622,8 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 151 | ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`) |
 | 152 | Prism — a gallery of moving geometry and ray tracing (`apps/prism/`, `PRISM.O88`) |
 | 153 | CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`) |
-| 154 | Parlor games (`apps/parlor/`) |
+| 154 | teXT — a quiet place to write (`apps/text/`, `TEXT.O88`) |
+| 155 | Parlor games (`apps/parlor/`) |
 
 ## docs/
 

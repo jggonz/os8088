@@ -1,4 +1,4 @@
-/* Lexical (§154). A one-cell border prevents wrap during word scans.
+/* Lexical (§155). A one-cell border prevents wrap during word scans.
  * Each tentative letter remembers its original rack slot in berth.
  * Only the letter and unpadded square number travel over the cable. */
 #define SIDE 15

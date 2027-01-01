@@ -1,4 +1,4 @@
-/* STARHOP.SAV (§154.3). Hole numbers on disk are 1..121 in row order.
+/* STARHOP.SAV (§155.3). Hole numbers on disk are 1..121 in row order.
  * The game always builds its hole table before the first file command.
  * Keep every untrusted byte outside the live board until validation ends. */
 #ifdef PARLOR_HOST

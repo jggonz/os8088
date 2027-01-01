@@ -1,4 +1,4 @@
-/* Star Hop (§154.3). The reference uses three separate surfaces: felt,
+/* Star Hop (§155.3). The reference uses three separate surfaces: felt,
  * the roster and the control rail. Only a new layout redraws the roster. */
 #include "shboard.h"
 #include "shfile.h"

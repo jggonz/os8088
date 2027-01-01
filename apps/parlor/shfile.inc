@@ -1,4 +1,4 @@
-; Star Hop (§154.3). One transfer on the package's own volume (§19.9).
+; Star Hop (§155.3). One transfer on the package's own volume (§19.9).
 section .text
 %include "os88data.inc"
 sh_filename: db 'STARHOP.SAV',0

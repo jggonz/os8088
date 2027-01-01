@@ -842,7 +842,10 @@ def build():
     specs = own_specs()
     for name, src, ships in packages():
         sec = ""
-        for num, title in sorted(head.items(), key=lambda kv: len(kv[0])):
+        # a mixed-case name as it is written first: teXT is not "text"
+        for num, title in sorted(head.items(), key=lambda kv: (
+                name != name.upper()
+                and not re.search(r"\b%s\b" % re.escape(name), kv[1]), len(kv[0]))):
             if "." in num:
                 continue
             if re.search(r"\b%s\b" % re.escape(name), title, re.I):

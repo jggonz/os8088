@@ -1,4 +1,4 @@
-/* Star Hop §154.3. Every cell, including the wood behind it, is one
+/* Star Hop §155.3. Every cell, including the wood behind it, is one
  * planar stamp. Its four phases place the centre at x+8, +10, +12 or +14. */
 static void sh_cell(int q, int kind)
 {

@@ -279185,7 +279185,100 @@ buttons. Content is 456 x 252, or 456 x 136 on a 200-row screen.
 - Colour pictures go down as planes (`OSAPI_GFX_BLITP`), or as packed pixels where that refuses.
   With no memory for them the window draws three dominoes instead. They are let go if the game needs the room.
 
-## 154. Parlor games (`apps/parlor/`)
+## 154. teXT — a quiet place to write (`apps/text/`, `TEXT.O88`)
+
+One column of proportional type in a typeface of its own, a word count at the
+foot, a thumb at the right edge when the text is longer than the page, and
+nothing else. Files are plain text, CR LF on the disk and one 13 a line in
+memory. It makes no kernel, driver or SDK change.
+
+### 154.1 The page
+
+- The column is at most 520 px, about 70 characters, however large the window.
+  Its left edge is on the byte grid.
+- A line breaks after a space or a tab. Spaces at the break hang past the edge.
+  A word wider than the column is cut. Tab stops are 32 px.
+- The text and its newlines together may reach 64,000 bytes, so that what is
+  typed can always be saved. A longer file is refused and the page in hand
+  stays.
+
+### 154.2 The typeface
+
+`tools/textfont.py` generates `apps/text/txfont.inc`, and the build fails when
+the two disagree. Five faces cover CP850's printable codes:
+
+| Face | Used when | Levels | Rows, pitch |
+|---|---|---|---|
+| `tx_f_vga` | depth 4 or more, 400 lines or more | 4 | 16, 20 |
+| `tx_f_ega` | depth 4 or more, fewer lines | 4 | 13, 15 |
+| `tx_f_mono` | 1bpp, 400 lines or more | 2 | 16, 20 |
+| `tx_f_herc` | 1bpp, 300 lines or more | 2 | 13, 15 |
+| `tx_f_cga` | 1bpp, fewer lines, and every `kern_small` display | 2 | 11, 11 |
+
+Four levels are paper, light grey, dark grey and ink: colours 15, 7, 8 and 0 of
+the fixed palette, so no DAC or attribute register is touched. In planes that
+is two bits a pixel. Planes 0, 1 and 2 are always equal.
+
+### 154.3 A line
+
+A line is composed in RAM, from the first character that changed, and put up
+with one blit that carries its own paper. `OSAPI_GFX_BLITP` takes the four
+planes, `OSAPI_GFX_BLIT1` the one, and `OSAPI_GFX_BLIT4` packed pixels where
+BLITP refuses or the display is VESA. Nothing is erased first, so nothing
+flashes.
+
+### 154.4 The layout
+
+`m_st`/`m_en` say what each visible row should show and `g_*` what the glass
+does show. An edit tells `g_*` what it did to the glass (`tx_adjust`). A
+command ends in `tx_sync`, which scrolls rows that only moved and redraws the
+part of a row that differs. Rows out of view have no record: their breaks are
+found again from the start of their paragraph.
+
+Two rules are easy to lose:
+
+- `tx_wrap` uses the line buffer, so it marks the cached row stale.
+- An edit in the first word in view may let that word fit on the line above.
+  The view's own start is then looked up again.
+
+Keys that arrive while one is being handled are stored and drawn together,
+eight at most. `kern_small` has no window timer, so it draws each key, its
+caret does not blink, and the count is redrawn at once.
+
+### 154.5 The text
+
+A gap buffer in one movable claim, 2 KB at launch. The undo log is a second
+claim, made at the first edit, that grows to 48 KB and then forgets its oldest
+entries. A word and the spaces after it are one step. An edit too large for the
+log empties it and says so. A document is unsaved when undo does not stand
+where the file was written, so undoing back to the saved text clears the mark.
+
+A file is read into a claim of its own and swapped in only once it is whole.
+
+### 154.6 Speed
+
+Handler time on a 4.77 MHz 8088, MartyPC, from `tx_onkey`'s entry to its
+return, in `README.TXT`:
+
+| Key | VGA | CGA | Hercules |
+|---|---|---|---|
+| A letter at the end of the text | 27 ms | 22 ms | 24 ms |
+| A letter at the end of a row in mid-text | 35 ms | 30 ms | 31 ms |
+| A letter at the start of a full row | 80 ms | 44 ms | 46 ms |
+| Enter at the start of a row | 133 ms | 80 ms | 141 ms |
+| Down | 14 ms | 12 ms | 14 ms |
+| Page Down | 580 ms | 209 ms | 267 ms |
+
+### 154.7 Tests
+
+`textfuzz` runs the package's code under Unicorn with the OS's drawing calls
+modelled. After each of a few hundred random edits, moves, clicks and scrolls
+on six displays, the text, its counts and the undo log must agree with a Python
+model, and the picture must equal a fresh paint to the pixel. `textvga`,
+`textherc` and `textsmall` type, wrap, cut, paste, undo, save, reopen and close
+on MartyPC.
+
+## 155. Parlor games (`apps/parlor/`)
 
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
@@ -279211,7 +279304,7 @@ and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
 See the [plan](docs/plans/PARLOR-PLAN.md).
 
-### 154.1 Lexical cable play
+### 155.1 Lexical cable play
 
 The local game starts without a serial lease. Host plays first, Join plays
 second. Use the desktop lease (§115) and `apps/os88cable.inc` at 2400 baud.
@@ -279222,7 +279315,7 @@ row-major cell number and uppercase letter. Local rack order, cursor and
 tentative tiles are private. A repeated turn cannot score twice. Reject
 an illegal turn. Close and Local release the port and stop polling.
 
-### 154.2 Checkers board
+### 155.2 Checkers board
 
 Checkers uses the 600 by 304 layout with files A through H, ranks 8 through
 1, wood and teal squares and red and black pieces. The side panel shows
@@ -279242,7 +279335,7 @@ from the top and file from the left, both one-based. At offset 510 store
 a little-endian 16-bit check word, starting at 1 and multiplying by 31
 then adding the next byte for each of the first 510 bytes.
 
-### 154.3 Star Hop board
+### 155.3 Star Hop board
 
 The 600 by 304 client has a wooden six-pointed star, a player roster,
 a move preview and controls. The 121 holes occupy 17 rows. Coordinates
@@ -279266,5 +279359,5 @@ winner, history length and a reserved zero as the first eight bytes.
 Bytes 8 through 128 hold the 121 pieces in row order. Starting at 129
 store up to 32 undo entries, oldest first, as source and destination
 indices (1 through 121, both zero for a pass). Pad with zeroes to
-offset 510 and use the check word from §154.2. Do not mix histories
+offset 510 and use the check word from §155.2. Do not mix histories
 between different modes.

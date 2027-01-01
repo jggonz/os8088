@@ -1,4 +1,4 @@
-/* Lexical (§154) desktop. Each row uses an even y so its eight text
+/* Lexical (§155) desktop. Each row uses an even y so its eight text
  * scanlines survive on a 200-line desktop. Coordinates exclude chrome. */
 #define LX_LETTER 18
 #define LX_PLAYER 44

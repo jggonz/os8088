@@ -1,4 +1,4 @@
-# Parlor games • §154
+# Parlor games • §155
 
 [Build diary](../HOW-PARLOR-WAS-BUILT.md) · [Designs](../parlor/design.png)
 
@@ -22,8 +22,8 @@ Three builders worked on two rounds of independent worktrees. The first
 round covered Lexical, Mahjong and Star Hop. The second covered Checkers,
 Reef Line and Hangman. Later rounds split the serial link,
 word rules and both board designs. The integration branch kept the
-shared renderer and built and tested each merge. The plan moved to §154 after Prism
-and Cuban Dominoes landed on main.
+shared renderer and built and tested each merge. The plan moved to §155 after Prism,
+Cuban Dominoes and teXT landed on main.
 
 | Test | Result |
 |---|---|
@@ -55,7 +55,7 @@ tiers skipped the optional PageDesk row. All four kernel budgets passed.
 See the [integration checks](../HOW-PARLOR-WAS-BUILT.md#integration-checks)
 for commands and conditions.
 
-## Star Hop redesign • §154.3
+## Star Hop redesign • §155.3
 
 [Supplied design](../parlor/starhop-reference.png)
 

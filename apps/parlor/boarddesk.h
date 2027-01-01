@@ -1,4 +1,4 @@
-/* Wide board windows, §154.2–3. Apply a button on release over the same
+/* Wide board windows, §155.2–3. Apply a button on release over the same
  * button, and distinguish a reset from a single change to the board. */
 static int board_redraw;
 int board_hit(int x,int y);

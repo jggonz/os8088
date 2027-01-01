@@ -1,4 +1,4 @@
-; Lexical (§154.1). Private C bridge to the shared desktop lease (§115).
+; Lexical (§155.1). Private C bridge to the shared desktop lease (§115).
 ; C preserves BP, DS, SS:SP and direction. ES is always set explicitly
 ; for our own data. Deliver one frame per callback outside the framer's
 ; stack, so the game can validate a turn without nesting on lk_poll.

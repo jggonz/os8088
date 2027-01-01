@@ -3938,13 +3938,27 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("textfuzz", "soak", py("tests/text.py", "--fuzz"), 35.0,
+        "teXT (§154) on the host, six displays: after each random edit, move and scroll the "
+        "text, counts and undo agree with a model and the glass equals a fresh paint",
+        needs=("nasm", "unicorn"), wants=("build/text.bin",)),
+    Row("textvga", "soak", py("tests/text.py", "--play", "os8088_xt_vga"), 12.0,
+        "teXT (§154) on an XT with VGA: type, wrap, cut, paste, undo, save, reopen, close",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textherc", "soak", py("tests/text.py", "--play", "os8088_5150_herc_gla"), 12.0,
+        "teXT (§154) on a 5150 with Hercules: the same walk in the one-bit face",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textsmall", "soak", py("tests/text.py", "--play", "os8088_5150_cga_gla", "--small"), 12.0,
+        "teXT (§154) on kern_small and CGA: no window timer, so every key is drawn at once",
+        needs=("marty", "nasm"),
+        wants=("build/text360.img", "build/small360.img", "build/smallk/kernel.bin")),
     Row("lexicallink", "soak", py("tests/lexical_link.py"), 54.0,
-        "Lexical (§154.1) over a null modem. Pair COM2 and COM1, retry a lost "
+        "Lexical (§155.1) over a null modem. Pair COM2 and COM1, retry a lost "
         "turn, reject a duplicate, trade, pass and release both UARTs.",
         needs=("qemu", "nasm", "pil"),
         wants=("build/parlor.img", "build/os8088.img")),
     Row("parlor", "soak", py("tests/parlor_play.py"), 99.5,
-        "Parlor (§154), all six games on a VGA XT. Play, verify state, "
+        "Parlor (§155), all six games on a VGA XT. Play, verify state, "
         "reject an illegal move, undo, reset and check instance teardown",
         needs=("marty", "nasm", "pil"),
         wants=("build/parlor360.img", "build/os8088-360.img")),

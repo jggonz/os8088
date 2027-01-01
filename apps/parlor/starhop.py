@@ -1,4 +1,4 @@
-"""Bake Star Hop §154.3 into byte-aligned EGA and monochrome stamps."""
+"""Bake Star Hop §155.3 into byte-aligned EGA and monochrome stamps."""
 from PIL import Image, ImageDraw, ImageOps
 
 REFERENCE = 'docs/parlor/starhop-reference.png'
