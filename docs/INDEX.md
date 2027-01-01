@@ -416,6 +416,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | PiXEL | `apps/pixel/pixel.asm` | §106 | yes |
 | Pixelstein 3D | `apps/pixelstein/pxgame.asm` | §97 | no |
 | Pixelstein 3D | `apps/pixelstein/pxstein.asm` | §97 | yes |
+| Prism | `apps/prism/prism.asm` | §152 | yes |
 | REALDMG | `apps/realdmg/realdmg.asm` | §120.27 | yes |
 | RECORDER | `apps/recorder/recorder.asm` | §35 | no |
 | REDLINE | `apps/redline/redline.asm` | §103 | yes |

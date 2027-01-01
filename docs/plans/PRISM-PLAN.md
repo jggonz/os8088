@@ -3,13 +3,13 @@
 [Contract](../../SPEC.md#152-prism--a-gallery-of-moving-geometry-and-ray-tracing-appsprism-prismo88) · [Build diary](../HOW-PRISM-WAS-BUILT.md)
 
 - [x] **Foundation** — define the drawing calls and limits so collections can be built independently in isolated worktrees.
-- [ ] **Solids** — explore six rotating 3D objects. Check distinct projections over time and visible edges or faces in mono.
-- [ ] **Rays** — watch six ray-traced pictures develop. Check highlights, occlusion, completion, cancellation and restart.
-- [ ] **Curves** — explore six animated mathematical constructions. Check distinct motion and bounds.
-- [ ] **Effects** — watch six moving scenes driven by particles, depth or colour. Check coverage and motion on the XT.
-- [ ] **Fractals** — develop six different patterns in strips. Check repeatability and detail across the CPU tiers.
-- [ ] **Viewer** — launch a native package, choose by mouse or keyboard, pause, step and restart. Restore a covered picture and close cleanly.
+- [x] **Solids** — explore six rotating 3D objects. Check distinct projections over time and visible edges or faces in mono.
+- [x] **Rays** — watch six ray-traced pictures develop. Check highlights, occlusion, completion, cancellation and restart.
+- [x] **Curves** — explore six animated mathematical constructions. Check distinct motion and bounds.
+- [x] **Effects** — watch six moving scenes driven by particles, depth or colour. Check coverage and motion on the XT.
+- [x] **Fractals** — develop six different patterns in strips. Check repeatability and detail across the CPU tiers.
+- [x] **Viewer** — launch a native package, choose by mouse or keyboard, pause, step and restart. Restore a covered picture and close cleanly.
 - [ ] **Acceptance** — build all four floppy sizes. Inspect VGA, CGA, Hercules and EGA where available. Measure XT work and check faster machines, the regression rows and budgets. Record pictures, motion and limits in the PR.
 
-A checked study has been seen in the integrated viewer. I marks integration
-before the shared QA pass.
+All 30 studies have been seen in the integrated viewer on XT VGA.
+See the [contact sheet](../prism/gallery.png).

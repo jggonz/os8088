@@ -1008,6 +1008,7 @@ cleanly and runs wrong when C meets this machine.
 | `build/mega*.img`      | 1.44MB / 1.2MB           | **kern_mega**, the protected-mode system for a 286 or later with 1MB or more (`make mega`, released in `286-PLUS/`): `mega.img`/`mega120.img` boot it, `megaapps*.img` is its software disk - the programs built for it, Word and the video player among them - and `megaxtmp3*.img` and `megawin16*.img` carry one program each |
 | `build/zork*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Frotz story floppies (`make zdisk`). The 1.2MB one is the only list here that is a cut rather than a fill — the 1.44MB story set alone overruns it, so `ADVENT5.Z5` and `905.Z5` come off and nine of the eleven stay |
 | `build/word*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Microsoft Word floppies (`make worddisk`) |
+| `build/prism*.img` | 1.44MB / 720KB / 1.2MB / 360KB | [Prism](docs/HOW-PRISM-WAS-BUILT.md), 30 graphics studies for XT and later. Run `make prismdisk` and open `PRISM.O88` on B: |
 | `build/scribe*.img`    | 1.44MB / 720KB / 1.2MB / 360KB | Scribe, the fork of Word: one parted package + its welcome documents (`make scribedisk`) |
 | `build/cword*.img`     | 1.44MB / 720KB / 1.2MB / 360KB | Word in C: one package, its overlay a part of it, and `WELCOME.RTF` (`make cworddisk`) |
 | `build/2basic*.img`    | 1.44MB / 720KB / 1.2MB / 360KB | 2BASIC and 2BRES, with `EXAMPLES`, `GAMES`, `TESTS` and `TOOLS` laid out as upstream's B: disk (`make 2basicdisk`) |
@@ -1051,13 +1052,12 @@ neither 3.5" disk. It *can* boot the 360KB one, because a 1.2MB drive reads
 360KB media, and that is what it had to do; it then got 354 clusters of
 software in a drive with 2,371, and had to swap the media disk in for
 `BEVERLY.MOD`. The 1.2MB pair carries the full 1.44MB payload instead, and so
-does every application floppy: the ten on-demand disks above are built in
+does every application floppy: the on-demand disks above are built in
 this geometry too, and so is the everything disk.
 
 Its clusters are 512 bytes like the 1.44MB disk's rather than 1,024 like the
 two DD disks', so it has 2,371 of them — 1,185KB against 1,423KB — and that
-ratio, not the raw one, is what each disk is measured against. Eight of the
-eleven (Word, Scribe, cword, PaccMan, the C64, the Apple II+, Weave and LOOM)
+ratio, not the raw one, is what each disk is measured against. Word, Scribe, cword, PaccMan, the C64, the Apple II+, Weave, LOOM and Prism
 are small enough that every geometry carries the identical payload. Three are not, and each answers it in its own
 way: the **story disk** is a straight cut, because the 1.44MB story list alone
 is 2,519 clusters and two titles have to come off; the **RunCPM disk** drops
