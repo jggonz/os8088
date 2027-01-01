@@ -1,6 +1,6 @@
 #include "parlor.h"
 
-/* §153. Each square holds an aligned stack. Both neighbours are compared
+/* §154. Each square holds an aligned stack. Both neighbours are compared
  * at the height of the visible face, never at the floor of the board. */
 int ground = 2;
 char *button1 = "Hint";

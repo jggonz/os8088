@@ -488,3 +488,7 @@ flipper-reload-states-vga secs=45   # every sentence, and no claim left behind
 flipper-reload-damage-vga secs=75   # refused in the head, the code, each chunk and inside the bracket
 flipper-reload-scores-vga secs=75   # the close negotiator, the settings' file by sum
 flipper-esc-whole-game-vga secs=150   # ESCAPEMENT: loaded, linked, played by keys to its end, attract, the score kept and read back
+
+# CUBAN DOMINOES (SPEC.md 153): a C package, its parts and its fullscreen table
+dominovga secs=90   # a whole match on selectors: art parts, mode 12h, keys and mouse, the save
+dominoshared secs=60   # the picture window, the cable search, three people at one table

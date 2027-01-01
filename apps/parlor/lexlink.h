@@ -1,4 +1,4 @@
-/* Lexical §153.1. 2400 baud, 8N1 via os88cable.inc.
+/* Lexical §154.1. 2400 baud, 8N1 via os88cable.inc.
  * Body 01 'L' 'X', role | (action << 2), sender nonce, peer nonce,
  * next turn number (all little-endian words), 15 bytes of action.
  * Action zero is greeting, heartbeat or cumulative acknowledgement.

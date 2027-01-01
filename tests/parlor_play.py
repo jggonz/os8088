@@ -1,4 +1,4 @@
-"""Parlor game acceptance and XT keyboard redraw measurements (§153)."""
+"""Parlor game acceptance and XT keyboard redraw measurements (§154)."""
 
 import argparse
 import os

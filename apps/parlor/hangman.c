@@ -1,6 +1,6 @@
 #include "parlor.h"
 
-/* Hangman (§153). In a duel the setter's secret stays masked on the
+/* Hangman (§154). In a duel the setter's secret stays masked on the
  * stage and the keyboard. Six missed letters complete the puppet. */
 #define PER_TOPIC 20
 #define LIMIT 12

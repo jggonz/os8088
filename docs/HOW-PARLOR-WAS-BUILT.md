@@ -5,7 +5,7 @@
 We started with a sheet of six mockups and a separate atlas of illustrations.
 Four of the finished games use a scene as a landmark. The word game and
 Checkers went through a second design pass using the supplied references.
-The design sheet is a sketch. The live boards follow the rules in §153.
+The design sheet is a sketch. The live boards follow the rules in §154.
 
 ![Concepts, before implementation](parlor/design.png)
 

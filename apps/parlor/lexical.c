@@ -1,4 +1,4 @@
-/* Lexical (§153). The window owns the local and cable games alike.
+/* Lexical (§154). The window owns the local and cable games alike.
  * A remote player can inspect Help, but only the player on turn may edit. */
 #define LEXICAL
 #include "parlor.h"

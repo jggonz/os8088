@@ -1,4 +1,4 @@
-/* Checkers desktop, §153.2. Apply a button on release over the same
+/* Checkers desktop, §154.2. Apply a button on release over the same
  * button, and distinguish a reset from a single change to the board. */
 static int ck_redraw;
 int ck_hit(int x,int y);

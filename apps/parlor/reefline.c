@@ -1,6 +1,6 @@
 #include "parlor.h"
 
-/* Reef Line, §153. A pearl or a shell sinks until it hits the reef.
+/* Reef Line, §154. A pearl or a shell sinks until it hits the reef.
  * Sentinel edges make the four line scans independent of screen geometry.
  * The falling piece is a sprite only. It enters the position on landing. */
 #define COLS 7

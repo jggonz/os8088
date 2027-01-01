@@ -1,4 +1,4 @@
-/* Checkers save slot, §153.2. Keep the current board and the latest
+/* Checkers save slot, §154.2. Keep the current board and the latest
  * twelve complete undo positions in one sector. Never trust board indices
  * supplied by a file, including the inactive positions in the undo ring. */
 static Byte ck_space[1023];
