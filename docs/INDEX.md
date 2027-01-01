@@ -611,6 +611,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 146 | VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`) |
 | 147 | MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`) |
 | 151 | ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`) |
+| 152 | Parlor games (`apps/parlor/`) |
 
 ## docs/
 

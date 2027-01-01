@@ -279000,3 +279000,27 @@ Eight scores and the mouse, invert and sound choices are in
 `zeptonrules` runs the package's code under Unicorn against
 `tests/zepton_cart.json`, numbers recorded from the cart. `zeptonplay`,
 `zeptonvga` and `zeptonherc` play it through on MartyPC.
+
+## 152. Parlor games (`apps/parlor/`)
+
+Six independent movable C packages (§73) on one on-demand Parlor disk
+(§24, all four geometries). Each owns an ordinary desktop window (§11)
+and all game state. No kernel additions, external assets, network or
+persistent state. The close box releases the instance. F2 starts a new
+game. A refusal of a finite sound cue never affects play.
+
+| Package | Game contract |
+|---|---|
+| LEXIBAY | Original crossing word game for two local players on an 11 by 11 sea chart. Place letters from a rack, connect plays, score words and compass bonuses. Players judge spelling. |
+| CHECKERS | English draughts on 8 by 8, compulsory jumps, multiple captures, crowning and loss when blocked. |
+| STARHOP | Chinese checkers on a 121-hole star. Move one space or chain hops to race into the opposite camp. |
+| REEFLINE | Original reef game. Drop shells or pearls into seven columns. Four in a straight line wins. A filled field without a line draws. |
+| HANGMAN | Guess letters from the keyboard or the on-screen alphabet. Repeated guesses are free. Reveal the answer on a loss. |
+| MAHJONG | Mahjong solitaire. Remove matching uncovered tiles free on at least one horizontal side. Support hints and recovery from blocked positions. |
+
+Use game-local logical coordinates, with 352 by 256 for play, plus
+a 192-wide illustrated control strip. A 200-line desktop halves vertical
+distances. Inspect the window display and content on each paint. Color
+and monochrome sprites are built at host time. Paint exposed content on
+demand and invalidate changed positions on input. No idle redraw loop.
+See the [plan](docs/plans/PARLOR-PLAN.md).
