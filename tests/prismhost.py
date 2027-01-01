@@ -157,6 +157,12 @@ def draw(s, group, item, tick, cpu, row=0):
 def motion(s, group, item, cpu, tick):
     s.seed(0)
     page = draw(s, group, item, tick, cpu)
+    if group == 'pr_solids' and item == 5:
+        # The last sample of the Torus Knot takes angle 256. A word
+        # shift instead of a byte shift reads past the sine table here.
+        for axis in ('ps_x', 'ps_y', 'ps_z'):
+            points = s.u.mem_read(s.BASE + s.sym[axis], 65)
+            h.eq(points[64], points[0], f'Torus Knot closure on {axis} at tick {tick}')
     if s.mono:
         end = s.height * STRIDE
         h.eq(page[end:], bytes(PAGE - end), f'{group}[{item}] mono spill at tick {tick}')
