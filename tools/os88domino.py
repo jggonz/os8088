@@ -255,24 +255,20 @@ EXTRA = {                               # 0x7f.. : 8 columns, drawn on 13 rows
 
 
 def font(rows):
-    """32..126 of Liberation Mono Bold as PageDesk drew it, then EXTRA. An
-    8-row font leaves 32..126 blank: the program copies the system's."""
+    """32..126 of WIN16's Terminal (LGPL, apps/win16/fonts/trm12.txt) with a
+    plain zero, one row down in 13, then EXTRA. An 8-row font leaves 32..126
+    blank: the program copies the system's."""
     out = bytearray(0x85 * rows - 32 * rows)
     if rows == 13:
-        cur, top, lb, n = None, 0, 0, 0
-        for line in (ROOT / 'apps/pagedesk/fonts/mono-b-10.t88').read_text().splitlines():
-            f = line.split()
-            if line.startswith('glyph '):
-                cur, lb, top, n = int(f[1]), int(f[5]), int(f[7]), 0
+        cur, n = None, 0
+        for line in (ROOT / 'apps/win16/fonts/trm12.txt').read_text().splitlines():
+            if line.startswith('char '):
+                cur, n = int(line.split()[1]), 0
             elif cur and line and set(line) <= set('#.'):
-                v = 0
-                for i, c in enumerate(line):
-                    if c == '#' and 0 <= i + lb + 1 < 8:
-                        v |= 0x80 >> (i + lb + 1)
-                y = 10 - top + n
-                if 32 <= cur < 127 and 0 <= y < rows:
-                    out[(cur - 32) * rows + y] = v
+                out[(cur - 32) * rows + n + 1] = sum(0x80 >> x for x, c in enumerate(line[:8]) if c == '#')
                 n += 1
+        for y in range(3, 9):           # its zero has a stroke: two sides
+            out[(ord('0') - 32) * rows + y] = 0xCC
     for code, art in EXTRA.items():
         g = art.split()
         if rows == 8:

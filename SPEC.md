@@ -279038,16 +279038,24 @@ again, centred. At most 37 tiles can be played (74 cells) and the track holds 10
 
 | | VGA | EGA | Hercules | CGA |
 |---|---|---|---|---|
-| Mode | 640 x 480 x 16 (12h) | the desktop's 640 x 350 x 16 | 720 x 348 x 2 | 640 x 200 x 2 |
+| Mode | 640 x 480 x 16 (12h) | 640 x 350 x 16 (10h) | 720 x 348 x 2 | 640 x 200 x 2 |
 | Cell | 24 x 24 | 24 x 18 | 24 x 16 | 24 x 11 |
 | Street picture, rows | 104 | 66 | 92 | 30 |
 
-- VGA sets sixteen colours of its own in the DAC. There is no `FSXM_*` for mode
-  10h, so EGA takes a same-mode bracket, sets the palette registers and
-  puts the default ones back before it leaves.
+- VGA sets sixteen colours of its own in the DAC, EGA sixteen of its 64 in the
+  palette registers. There is no `FSXM_*` for mode 10h: on an EGA the bracket
+  takes `FSXM_VGA0D`, which hands over the card and its display (§53.4), and
+  then sets mode 10h through the BIOS. The bracket's exit sets the desktop's mode, and with
+  it the default palette. Nothing reads an EGA register.
+- With no memory for a colour art part (64 KB on VGA, 44 KB on EGA) a card that can set mode 6
+  gets CGA's table. kern_small draws that one on a VGA too.
 - CGA and Hercules have their own layout and **their own black-and-white
   pictures**, never a dithered copy of the colour ones.
 - Every picture is byte-aligned in x and opaque, so nothing is drawn twice.
+- Esc at the table opens the title's menu in a box over it. The title picture comes off
+  the disk (7 s on a 4.77 MHz VGA XT), so it is drawn only on entry and after a match.
+- The 13-row letters are WIN16's Terminal (`apps/win16/fonts/trm12.txt`, LGPL) with a plain
+  zero. CGA uses the system's 8 x 8.
 
 ### 152.3 Parts
 
@@ -279071,16 +279079,16 @@ run the same rules from one seed, so the computer seats think alike on both and
 
 | Type | Body (little-endian, CRC not shown) |
 |---|---|
-| 1 HELLO | version, nonce (2), place: 0 desktop, 1 title, 2 table |
+| 1 HELLO | version, nonce (2), place: 0 desktop, 1 title or menu, 2 table; 0 |
 | 2 START | match id (2), seed (2, 2), seating, target, level |
-| 3 SYNC | match id (2), plays (2), last own play's index (2), its tile, its end, check (2), place |
+| 3 SYNC | match id (2), plays (2), last own play's index (2), its tile, its end, check (2), place in bits 0-1 and hands dealt in 2-7 |
 
 - The higher nonce hosts, sits at seat 0, and chooses seating and options. The other sits at seat 2
   (partners) or 1 (rivals).
 - SYNC repeats every 5 ticks and carries the sender's latest play until the other
   side's count passes it, so a lost frame costs a fraction of a second. A
   person may not play again until their previous play is acknowledged that way.
-- `plays` counts plays and passes across the whole match. When both counts agree the checks
+- `plays` counts plays and passes across the whole match. When both counts and the hands dealt agree the checks
   must too, or the match ends and says so.
 - Five seconds of silence shows CABLE LOST and play waits. It resumes by itself.
   A peer with a new nonce has restarted, which ends the match.
@@ -279088,4 +279096,5 @@ run the same rules from one seed, so the computer seats think alike on both and
 ### 152.5 State
 
 `SYSTEM/APPDATA/DOMINO.DAT` keeps the options and a solo match, written when the
-bracket ends. A cable match is not saved.
+bracket ends. A cable match is not saved. A file is believed only if `match_ok`
+finds every index inside its table and every tile in one place.

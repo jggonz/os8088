@@ -207,77 +207,126 @@ _dv_blit:
     ret
 
 ; void dv_text(int xb, int y, const char *s, int ink, int paper)
+; The planes fall into four kinds by whether ink and paper have them. Two kinds
+; are one value all over and are filled; the other two take the glyphs, as they
+; are or turned over. So no byte is written twice, and no plane is drawn that
+; need not be: 2 glyph passes at most where there were 4
 _dv_text:
     push bp
     mov bp, sp
-    sub sp, 4                   ; [bp-2] the map mask, [bp-4] the column
+    sub sp, 6                   ; [bp-2] the kind, [bp-4] the length
     push es
     push di
     push si
-    mov byte [bp-2], 1
     mov es, [_dv_seg]
     cld
-.plane:
-    mov bx, [bp+10]
-    mov si, [bp+12]
+    mov si, [bp+8]
+    xor cx, cx
+.len:
+    lodsb
+    or al, al
+    jz .have
+    inc cx
+    jmp .len
+.have:
+    mov [bp-4], cx
+    or cx, cx
+    jnz .some
+    jmp .out
+.some:
+    mov word [bp-2], 0
     cmp byte [_dv_mono], 0
-    jne .lit
+    je .kind
+    mov bx, [bp+10]             ; one plane: its kind is known
+    mov al, [dv_lit+bx]
+    mov bx, [bp+12]
+    mov ah, [dv_lit+bx]
+    and ax, 0201h
+    or al, ah
+    xor ah, ah
+    mov [bp-2], ax
+    jmp .draw
+.kind:
+    mov al, [bp+10]
+    mov ah, [bp+12]
+    test byte [bp-2], 1
+    jnz .ink
+    not al
+.ink:
+    test byte [bp-2], 2
+    jnz .paper
+    not ah
+.paper:
+    and ah, al
+    and ah, 15                  ; the planes of this kind
+    jz .next
     mov dx, 3C4h
     mov al, 2
-    mov ah, [bp-2]
     out dx, ax
-    xor ax, ax
-    test bl, [bp-2]
-    jz .i
-    mov al, 0FFh
-.i:
-    test [bp-2], si
-    jz .have
-    mov ah, 0FFh
-    jmp .have
-.lit:
-    mov al, [dv_lit+bx]
-    mov ah, [dv_lit+si]
-.have:                          ; a byte is (glyph AND (ink^paper)) XOR paper
-    xor al, ah
-    mov dx, ax                  ; DL the and, DH the xor
-    mov ax, [bp+4]
-    mov [bp-4], ax
+.draw:
+    mov ax, [bp-2]
+    or al, al
+    jz .fill                    ; neither: 0
+    cmp al, 3
+    je .fill                    ; both: FFh
+    mov ah, 0                   ; ink alone: the glyph
+    cmp al, 1
+    je .glyphs
+    mov ah, 0FFh                ; paper alone: its opposite
+.glyphs:
+    mov dx, [bp+4]
     mov si, [bp+8]
 .ch:
     lodsb
     or al, al
-    jz .line
+    jz .next
     push si
+    push ax
     sub al, 32
-    mov ah, [_dv_fh]
-    mov cl, ah
+    mov cl, [_dv_fh]
     xor ch, ch
-    mul ah
+    mul cl
     mov si, ax
     add si, _dm_font
+    pop ax
     mov bx, [bp+6]
     shl bx, 1
     add bx, _dv_row
 .r:
     mov di, [bx]
-    add di, [bp-4]
+    add di, dx
     inc bx
     inc bx
     lodsb
-    and al, dl
-    xor al, dh
+    xor al, ah
     stosb
     loop .r
-    inc word [bp-4]
+    inc dx
     pop si
     jmp .ch
-.line:
+.fill:
+    neg al                      ; 0 or 3 -> 0 or FFh
+    sbb al, al
+    mov dl, [_dv_fh]
+    mov bx, [bp+6]
+    shl bx, 1
+    add bx, _dv_row
+.f:
+    mov di, [bx]
+    add di, [bp+4]
+    inc bx
+    inc bx
+    mov cx, [bp-4]
+    rep stosb
+    dec dl
+    jnz .f
+.next:
     cmp byte [_dv_mono], 0
     jne .out
-    shl byte [bp-2], 1
-    cmp byte [bp-2], 10h
-    jne .plane
+    inc word [bp-2]
+    cmp byte [bp-2], 4
+    jae .out
+    jmp .kind
 .out:
     pop si
     pop di

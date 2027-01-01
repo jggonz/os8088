@@ -109,7 +109,7 @@ static void sing_tick(void)
 static int ms_x, ms_y, ms_on, ms_btn;   /* the pointer */
 static int cur_up;                      /* ...is on the screen */
 static void cur_off(void) { if (cur_up) { dv_cur_hide(); cur_up = 0; } }
-static void cur_on(void) { if (ms_on && !cur_up) { dv_cur_show(ms_x, ms_y); cur_up = 1; } }
+static void cur_on(void) { if (ms_on > 1 && !cur_up) { dv_cur_show(ms_x, ms_y); cur_up = 1; } }
 
 static void pic(unsigned off, int xb, int y, int wb, int h)
 {
@@ -524,7 +524,7 @@ static void do_play(int seat, int slot, int end)
 }
 
 /* ---- panels over the table ------------------------------------------------------------- */
-static int panel;                       /* 0 none, 1 a hand is over, 2 help */
+static int panel;                       /* 0 none, 1 a hand is over, 2 help, 3 the menu */
 static int px, py, pw, ph;
 static void box(int w, int h)
 {
@@ -649,9 +649,8 @@ static void help_show(void)
 static unsigned char item[9];
 static int items, at;
 static int title_link;                  /* the link state the menu shows */
-#define MENU_X 16
-static int menu_w(void) { return L[DL_W] - 2 * MENU_X; }
-static int menu_y(int i) { return L[DL_ROWS] + i * (L[DL_FH] > 8 ? L[DL_FH] + 1 : 8); }
+static int menu_x, menu_top, menu_w, menu_ground;      /* on the title, or in a box */
+static int menu_y(int i) { return menu_top + i * (L[DL_FH] > 8 ? L[DL_FH] + 1 : 8); }
 
 static void build_menu(void)
 {
@@ -673,7 +672,7 @@ static void draw_item(int i)
     static char line[50];
     k = item[i];
     t0();
-    if (k == I_GO) ts(link_match ? "Go on with the cable match" : "Go on with the match");
+    if (k == I_GO) ts("Go on with the match");
     else if (k == I_NEW) {
         if (link_state < LS_UP) ts("New match");
         else if (link_host) ts("New match with the other computer");
@@ -687,10 +686,10 @@ static void draw_item(int i)
     else ts("Leave the table");
     for (k = 0; tb[k]; k++) line[k] = tb[k];
     line[k] = 0;
-    pad = (menu_w() - k) >> 1;
-    t0(); tpad(pad); ts(line); tpad(menu_w());
-    if (i == at) dv_text(MENU_X, menu_y(i), tb, C_BLACK, C_GOLD);
-    else dv_text(MENU_X, menu_y(i), tb, C_IVORY, C_FELT);
+    pad = (menu_w - k) >> 1;
+    t0(); tpad(pad); ts(line); tpad(menu_w);
+    if (i == at) dv_text(menu_x, menu_y(i), tb, C_BLACK, C_GOLD);
+    else dv_text(menu_x, menu_y(i), tb, C_IVORY, menu_ground);
 }
 static void draw_menu(void)
 {
@@ -699,8 +698,23 @@ static void draw_menu(void)
     build_menu();
     title_link = link_state * 2 + link_host;
     for (i = 0; i < items; i++) draw_item(i);
-    i = menu_y(items);
-    dv_fill(MENU_X, i, menu_w(), menu_y(9) - i > 0 && menu_y(9) < L[DL_H] - 20 ? menu_y(9) - i : 0, C_FELT);
+    i = menu_y(items);                  /* (8 lines at most: a shorter list cleans up) */
+    dv_fill(menu_x, i, menu_w, menu_y(8) - i, menu_ground);
+}
+/* Esc at the table: the same menu in a box, and no disk is read for it */
+static void menu_show(void)
+{
+    int top;
+    panel = 3;
+    link_place = PL_TITLE;
+    top = L[DL_FH] > 8 ? 8 : 4;
+    box(50, 8 * (L[DL_FH] > 8 ? L[DL_FH] + 1 : 8) + 2 * top);
+    menu_x = px + 1;
+    menu_w = 48;
+    menu_top = py + top;
+    menu_ground = dv_mono ? C_BLACK : C_NAVY;
+    at = 0;
+    draw_menu();
 }
 
 /* the picture comes off the disk a piece at a time and is not kept */
@@ -727,6 +741,10 @@ static void draw_title(void)
         y += rows;
     }
     op_quiet = 0;
+    menu_x = 16;
+    menu_w = L[DL_W] - 32;
+    menu_top = L[DL_ROWS];
+    menu_ground = C_FELT;
     draw_menu();
     sing(tune, 1);
 }
@@ -756,7 +774,8 @@ static void resume(void)
     panel = 0;
     my_turn = 0;
     draw_table();
-    if (m.phase == P_PLAY) pace(6, 12); else due = os88_ticks();
+    if (m.phase == P_PLAY) pace(6, 12);
+    else due = os88_ticks();                /* step() puts its panel back */
 }
 static void new_match(void)
 {
@@ -839,13 +858,13 @@ static void key(int k)
     c = k & 255;
     s = (k >> 8) & 255;
     if (c == 'f' || c == 'F') { quit = 1; return; }
-    if (panel) {
+    if (panel && panel != 3) {
         if (c == 13 || c == ' ' || c == 27) go_on();
         return;
     }
     if (s == 0x3b) { help_show(); return; }
-    if (screen == PL_TITLE) {
-        if (c == 27) { quit = 1; return; }
+    if (screen == PL_TITLE || panel == 3) {
+        if (c == 27) { if (panel) resume(); else quit = 1; return; }
         if (c == 13 || c == ' ') { menu_do(at, 0); return; }
         if (s == 0x4b) menu_do(at, -1);
         else if (s == 0x4d) menu_do(at, 1);
@@ -859,7 +878,7 @@ static void key(int k)
         }
         return;
     }
-    if (c == 27) { draw_title(); return; }
+    if (c == 27) { menu_show(); return; }
     if (!my_turn) return;
     if (c == 13 || c == ' ') play_mine();
     else if (s == 0x4b) move_sel(-1);
@@ -874,9 +893,9 @@ static int in_cell(int end, int x, int y)   /* the arrow, with room to miss */
 static void click(int x, int y)
 {
     int i, f;
-    if (panel) { go_on(); return; }
-    if (screen == PL_TITLE) {
-        if (x < MENU_X * 8 || x >= (MENU_X + menu_w()) * 8) return;
+    if (panel && panel != 3) { go_on(); return; }
+    if (screen == PL_TITLE || panel == 3) {
+        if (x < menu_x * 8 || x >= (menu_x + menu_w) * 8) { if (panel) resume(); return; }
         for (i = 0; i < items; i++)
             if (y >= menu_y(i) && y < menu_y(i + 1)) {
                 f = at;
@@ -891,7 +910,7 @@ static void click(int x, int y)
     }
     if (y >= L[DL_STATY]) {
         i = (x >> 3) - (L[DL_W] - 1 - slen(keys_play));
-        if (i >= 33) draw_title();
+        if (i >= 33) menu_show();
         else if (i >= 23) help_show();
         else if (i >= 11) play_mine();
         return;
@@ -962,8 +981,8 @@ static void step(void)
         match_begin(link_sa, link_sb);
         return;
     }
-    if (screen == PL_TITLE) {
-        if (!panel && title_link != link_state * 2 + link_host) draw_menu();
+    if (screen == PL_TITLE || panel == 3) {
+        if ((!panel || panel == 3) && title_link != link_state * 2 + link_host) draw_menu();
         return;
     }
     if (panel || (int)(now - due) < 0) return;
