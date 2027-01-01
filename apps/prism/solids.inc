@@ -853,9 +853,9 @@ ps_knot:
     xor di, di
 .vertex:
     mov bx, di
-    shl bx, 1
-    shl bx, 1
-    mov cl, bl                      ; t
+    shl bl, 1
+    shl bl, 1
+    mov cl, bl                      ; 4*i mod 256: vertex 64 closes on 0
     shl bl, 1
     add bl, cl                      ; 3t
     mov al, [pr_sin + bx]
