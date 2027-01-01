@@ -279556,11 +279556,15 @@ It is deleted on *Back to the Room* and when the window closes, so a stale ticke
 On RUN the client calls `ud_close` **on each tick until it succeeds** (155.9), and only then opens the link,
 from its `ONWAKE` with the gfx lock free.
 
-**The link is opened by a starter**, a package image of about 200 bytes held in the lobby and started
+**The link is opened by a starter**, a package image of 72 bytes held in the lobby and started
 by `OSAPI_PKG_START`'s image arm. Its entry proc calls the document arm with an empty name and the link as the document,
-which **posts** it (§21.5.4), and returns CF = 1. The kernel then opens the link from the UI task's own loop, at the depth of a
-double-click. Opened straight from the lobby's `ONWAKE` the link would stand deeper on task 0's 512 bytes, and `lnk_open` does nothing, and says
-nothing, with under 320 of them left (§26.10.3). The image arm's answer is `LD_EABORT` when all went well. Anything else is a failure the lobby shows.
+which **posts** it (§21.5.4), and returns CF = 1. The lobby writes the link's locator into the image first, at offset 32: the
+name in 13 bytes, its folder's cluster, its volume. The kernel then opens the link from the UI task's own loop, at the depth of a
+double-click: **486 of task 0's 512 bytes free at `lnk_open`, measured the same by both routes**, and at most 328 used at the deepest of the
+five games (Byteopoly). Opened straight from the lobby's `ONWAKE` the link stands 52 bytes deeper (62 on `kern_mega`): 434 free there, so it does
+open, but Byteopoly then uses 378. The starter keeps those bytes, as `lnk_open` does nothing, and says nothing, with under 320 left
+(§26.10.3). The image arm's answer is `LD_EABORT` when the starter ran. Anything else is a failure the lobby shows. It does not say that
+the link was posted or opened.
 The game reads the ticket with `OSAPI_ARG_TEXT` in its entry proc.
 
 **The ticket is 20 characters**, and a path may use the other 23:
