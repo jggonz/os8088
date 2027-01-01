@@ -460,6 +460,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
 | Zepton | `apps/zepton/zepton.asm` | §151 | no |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
+| teXT | `apps/text/text.asm` | §154 | no |
 
 ## SPEC.md sections
 
@@ -615,6 +616,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 151 | ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`) |
 | 152 | Prism — a gallery of moving geometry and ray tracing (`apps/prism/`, `PRISM.O88`) |
 | 153 | CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`) |
+| 154 | teXT — a quiet place to write (`apps/text/`, `TEXT.O88`) |
 
 ## docs/
 
