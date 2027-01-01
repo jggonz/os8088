@@ -140,9 +140,13 @@ $(BUILD)/$(1).gen.asm: $(BUILD)/$(1).raw.asm tools/cc8086.py tools/ccpeep.py $(C
 	python3 tools/cc8086.py $$< -o $$@ --max-frame $(CC_MAXFRAME) $(CC_PEEPARG)
 
 $(BUILD)/$(1).bin: apps/$(2)/$(1).asm $(BUILD)/$(1).gen.asm $(CC_RUNTIME) | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I $(BUILD)/ -o $$@ apps/$(2)/$(1).asm
+	$(NASM) -f bin -w+error -I apps/ $$(CC_ASMINC) -I $(BUILD)/ -o $$@ apps/$(2)/$(1).asm
 	@echo "$(1): $$(call FILESIZE,$$@) bytes"
 
+# CC_ASMINC, set on a package's own .bin (a target-specific variable), is a
+# further include path for its shim: Byteopoly's and Dominoes' drivers/net/
+# (SPEC.md 155.8). Unset, the command is the one it always was.
+#
 # $(4) is the PARTS (SPEC.md 20.12), one file per OS88_PART row that has file
 # bytes, in table order - appended by os88pkg.py after the image, and after
 # the overlay has been cut off it, so the three mechanisms stack in the one

@@ -12657,6 +12657,12 @@ printworkshost: $(BUILD)/pwhost/t_printwrk
 
 .PHONY: printworks printworksdisk printworkshost
 
+# What a game opened from a WireGames room is built from (SPEC.md 155.8): a
+# prerequisite of all five, listed before any of them so that each one's own
+# story adds the %include and nothing here. WireArena takes the ticket alone
+# and has os88udp.inc for itself.
+WGMATCH := apps/os88match.inc apps/os88udp.inc drivers/net/netpkg.inc
+
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------
 # One C package, BYTEOPLY.O88: the resident image, an eager embedded overlay
 # (73.14.2) and the art as a lazy part after it (131.10), Breadboard XT's
@@ -12677,7 +12683,8 @@ $(BUILD)/BPART2.BIN: tools/os88bpart.py tools/os88bbart.py apps/byteopoly/art.h 
 $(BUILD)/byteoply.raw.asm: $(BYTEOPOLYSRC)
 $(BUILD)/byteoply.bin: $(wildcard apps/byteopoly/*.inc) apps/breadxt/draw.inc \
                        $(wildcard apps/cc/gk.inc apps/cc/gkmus.inc) \
-                       apps/os88cable.inc apps/os88ui.inc
+                       apps/os88cable.inc apps/os88ui.inc $(WGMATCH)
+$(BUILD)/byteoply.bin: CC_ASMINC = -I drivers/net/
 $(BUILD)/byteoply.raw.asm: apps/cc/gk.h
 $(BUILD)/byteoply.bin: apps/cc/gkmus.inc
 
@@ -23574,8 +23581,8 @@ wirefleet-pair:
 wirefleettest: wirefleetdisk $(IMG)
 	python3 tests/wirefleetlink.py
 wirefleet: $(BUILD)/wireflet.o88
-$(BUILD)/wireflet.bin: apps/wirefleet/wirefleet.asm apps/wirefleet/wfmodel.inc apps/wirefleet/wflink.inc apps/wirefleet/wfchat.inc apps/wirefleet/wfsound.inc apps/wirefleet/wfsong.inc apps/wirefleet/wfanim.inc apps/wirefleet/wfsave.inc apps/wirefleet/wffull.inc apps/wirefleet/wfvideo.inc apps/wirefleet/wfcolor.inc apps/wirefleet/art/tiles.inc apps/wirefleet/art/fx.inc apps/os88api.inc apps/os88ui.inc apps/os88line.inc apps/os88alt.inc apps/os88gfx.inc apps/os88flat.inc apps/os88dec.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -l $(BUILD)/wireflet.lst --before "[map all $(BUILD)/wireflet.map]" -o $@ $<
+$(BUILD)/wireflet.bin: apps/wirefleet/wirefleet.asm apps/wirefleet/wfmodel.inc apps/wirefleet/wflink.inc apps/wirefleet/wfchat.inc apps/wirefleet/wfsound.inc apps/wirefleet/wfsong.inc apps/wirefleet/wfanim.inc apps/wirefleet/wfsave.inc apps/wirefleet/wffull.inc apps/wirefleet/wfvideo.inc apps/wirefleet/wfcolor.inc apps/wirefleet/art/tiles.inc apps/wirefleet/art/fx.inc apps/os88api.inc apps/os88ui.inc apps/os88line.inc apps/os88alt.inc apps/os88gfx.inc apps/os88flat.inc apps/os88dec.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc $(WGMATCH) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I drivers/net/ -l $(BUILD)/wireflet.lst --before "[map all $(BUILD)/wireflet.map]" -o $@ $<
 # The two lazy parts (SPEC.md 114.11), in WF_P_* row order: the effect
 # stamps, assembled from the committed fx.inc, and the Sound Blaster clips,
 # packed from the committed CC0 WAVs by a standard-library tool.
@@ -23690,7 +23697,7 @@ $(WASTAMP): | $(BUILD)
 wirearena: $(BUILD)/wirerena.o88
 $(BUILD)/watab.inc: tools/arenagen.py apps/wirearena/waconst.inc | $(BUILD)
 	python3 tools/arenagen.py $@
-$(BUILD)/wirearena.bin: apps/wirearena/wirearena.asm apps/wirearena/waconst.inc apps/wirearena/wasin.inc apps/wirearena/wafb.inc $(BUILD)/watab.inc apps/os88api.inc apps/os88pit.inc apps/os88parts.inc apps/os88partsbody.inc apps/wirearena/walink.inc apps/wirearena/wasetup.inc apps/wirearena/wactf.inc apps/os88cable.inc apps/os88raw.inc apps/os88udp.inc apps/os88ui.inc drivers/net/netpkg.inc $(WASTAMP) | $(BUILD)
+$(BUILD)/wirearena.bin: apps/wirearena/wirearena.asm apps/wirearena/waconst.inc apps/wirearena/wasin.inc apps/wirearena/wafb.inc $(BUILD)/watab.inc apps/os88api.inc apps/os88pit.inc apps/os88parts.inc apps/os88partsbody.inc apps/wirearena/walink.inc apps/wirearena/wasetup.inc apps/wirearena/wactf.inc apps/os88cable.inc apps/os88raw.inc apps/os88ui.inc $(WGMATCH) $(WASTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(WAMETER),-DWA_METER=$(WAMETER)) $(if $(WABENCH),-DWA_BENCH) -I apps/ -I apps/wirearena/ -I drivers/net/ -I $(BUILD)/ -l $(BUILD)/wirearena.lst -o $@ $<
 $(BUILD)/wrpart.bin: apps/wirearena/wrpart.asm apps/wirearena/wrender.inc apps/wirearena/wrlow.inc apps/wirearena/waconst.inc apps/wirearena/wasin.inc apps/wirearena/wrtab.inc apps/wirearena/wafb.inc $(BUILD)/watab.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/wirearena/ -I $(BUILD)/ -l $(BUILD)/wrpart.lst -o $@ $<
@@ -23833,8 +23840,8 @@ FFTEST-ASK:
 wireball-pair:
 	python3 tools/wireball-pair.py
 wireball: $(BUILD)/wireball.o88
-$(BUILD)/wireball.bin: apps/wireball/wireball.asm apps/wireball/wblink.inc apps/wireball/wbgame.inc apps/wireball/wbsound.inc apps/wireball/wbvideo.inc apps/wireball/wbfront.inc apps/wireball/art/wbfront.inc apps/os88api.inc apps/os88ui.inc apps/os88joy.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -l $(BUILD)/wireball.lst -o $@ $<
+$(BUILD)/wireball.bin: apps/wireball/wireball.asm apps/wireball/wblink.inc apps/wireball/wbgame.inc apps/wireball/wbsound.inc apps/wireball/wbvideo.inc apps/wireball/wbfront.inc apps/wireball/art/wbfront.inc apps/os88api.inc apps/os88ui.inc apps/os88joy.inc $(WGMATCH) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I drivers/net/ -l $(BUILD)/wireball.lst -o $@ $<
 $(BUILD)/wireball.o88: $(BUILD)/wireball.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $< -o $@
 wireballdisk: $(BUILD)/wireball.img $(BUILD)/wireball720.img $(BUILD)/wireball120.img $(BUILD)/wireball360.img
@@ -25596,7 +25603,8 @@ $(filter-out %/DMVGA.BIN,$(DOMINO_PARTS)): $(BUILD)/domino/DMVGA.BIN    # (one r
 $(eval $(call CC_PACKAGE,domino,domino,,$(DOMINO_PARTS)))
 $(BUILD)/domino.raw.asm: $(wildcard apps/domino/*.c) apps/domino/dm.h
 $(BUILD)/domino.bin: $(wildcard apps/domino/*.inc) apps/byteopoly/bp_cable.inc apps/os88cable.inc \
-                     apps/os88data.inc apps/os88ui.inc
+                     apps/os88data.inc apps/os88ui.inc $(WGMATCH)
+$(BUILD)/domino.bin: CC_ASMINC = -I drivers/net/
 DOMINO_DISKS := $(addprefix $(BUILD)/,domino.img domino360.img domino720.img domino120.img)
 .PHONY: domino dominodisk dominohost
 #> [Applications] domino :: Cuban Dominoes, double nine for one or two players (SPEC.md 153)
