@@ -1,6 +1,7 @@
+#define STARHOP
 #include "parlor.h"
 
-/* Star Hop, Chinese checkers (§154). Columns are half steps. Two guard
+/* Star Hop, Chinese checkers (§154.3). Columns are half steps. Two guard
  * rows all round make even a double step from a tip safe to inspect.
  * Zero is the empty hole and a sentinel for "no selection". */
 #define NHOLES 121
@@ -13,29 +14,20 @@
 #define NORTH 2
 #define MEMORY 32
 
-int ground=1;
-char *button1="Undo";
-char *button2="Mode";
-
 static int stride[6]={2,33,31,-2,-33,-31};
 static int widths[17]={1,2,3,4,13,12,11,10,9,10,11,12,13,4,3,2,1};
 static int opposite[7]={0,2,1,4,3,6,5};
-static int seats[5][7]={
-    {1,2,0}, {1,2,0}, {1,3,5,0}, {3,5,4,6,0}, {1,6,3,2,5,4,0}
+static int seats[6][7]={
+    {1,2,0}, {1,2,0}, {1,3,5,0}, {3,5,4,6,0},
+    {1,6,3,2,5,4,0}, {1,6,3,2,5,4,0}
 };
-static char *modes[5]={"Solo vs computer","2 players","3 players",
-                       "4 players","6 players"};
-static char *goals[7]={"","Red   > North","Blue  > South","Gold  > South east",
-                       "Green > North west","Pink  > South west","Aqua  > North east"};
-static char *wins[7]={"","Red wins!","Blue wins!","Gold wins!",
-                     "Green wins!","Pink wins!","Aqua wins!"};
 static unsigned char board[BOARD], camp[BOARD], legal[BOARD], visited[BOARD];
 static int hole[NHOLES], homes[7][10];
-static int mode, player, turn, winner, selected, focus, waiting;
+static int mode=5, player, turn, winner, selected, focus, waiting;
 static int targets[6], ntargets, trail[NHOLES], hops;
 static int from[MEMORY], to[MEMORY], history, head_move;
 static unsigned char queued[BOARD];
-static int dirty[NHOLES], ndirty, badge;
+static int dirty[NHOLES], ndirty;
 
 static void mark(int q)
 {
@@ -161,8 +153,9 @@ static void finish_move(int a, int b)
     from[head_move]=a;
     to[head_move]=b;
     head_move=(head_move+1)%MEMORY;
-    /* A solo undo rolls back a pair. Retire the oldest whole round
-     * as soon as its first half is overwritten. */
+    /* Never keep part of an old computer round. Five full six-seat
+     * rounds fit in the same ring as sixteen two-seat rounds. */
+    if (mode==5 && history==30) history-=6;
     if (!mode && history==MEMORY) history-=2;
     if (history<MEMORY) ++history;
     if (home_count()==10) {
@@ -174,10 +167,15 @@ static void finish_move(int a, int b)
     if (!seats[mode][turn]) turn=0;
     player=seats[mode][turn];
     cue(640);
-    if (!mode && player==NORTH) {
-        waiting=1;
-        if (!later(5)) game_tick();
-    }
+    waiting=turn!=0 && (mode==0 || mode==5);
+}
+
+/* Only an input callback launches the first reply. The timer callback
+ * schedules the rest iteratively, even on a kernel without timers. */
+static void end_turn(int a, int b)
+{
+    finish_move(a,b);
+    if (waiting && !later(5)) game_tick();
 }
 
 static void activate(int q)
@@ -185,7 +183,7 @@ static void activate(int q)
     int a;
     if (waiting || winner || !q) return;
     if (q==selected) {
-        if (hops) finish_move(trail[0],q);
+        if (hops) end_turn(trail[0],q);
         else clear_marks();
     } else if (!hops && board[q]==player) {
         select_hole(q);
@@ -193,12 +191,12 @@ static void activate(int q)
         a=selected;
         move_ball(a,q);
         if (legal[q]==1) {
-            finish_move(a,q);
+            end_turn(a,q);
         } else {
             trail[hops++]=a;
             visited[a]=1;
             select_hole(q);
-            if (!ntargets) finish_move(trail[0],q);
+            if (!ntargets) end_turn(trail[0],q);
             else cue(870);
         }
     } else {
@@ -206,34 +204,61 @@ static void activate(int q)
     }
 }
 
-/* Breadth-first jump reach for the north player. All intermediate landings
- * are empty again. Only the start must be lifted from the occupancy map.
- * A queue doubles as the list of flags to reset for the next marble. */
-static int queue[NHOLES];
-static int best, source, destination;
+/* Score a hole in the moving team's frame of reference. The lattice
+ * uses half columns, so x and y have the same parity. Rotating by 60
+ * degrees amounts to two exact halvings, even in the two side arms.
+ * Bring lagging pieces toward the axis and fill the far camp first. */
 static int value(int q)
 {
-    int x,y;
+    int x,y,t;
     x=COL(q);
+    y=ROW(q)-8;
+    if (player>2) {
+        if (player>=5) x=-x;
+        t=(x+y)/2;
+        x=(x-3*y)/2;
+        y=(player&1)?t:-t;
+    } else if (player==SOUTH) y=-y;
     if (x<0) x=-x;
-    y=ROW(q);
-    return y*16-x*3+(camp[q]==SOUTH ? 48 : 0);
+    return (8+y)*16-3*x+(camp[q]==opposite[player]?64:0);
 }
 
-static void consider(int a, int b)
+/* A jump is the first choice for a hint. A focused landing always has
+ * priority over this default. The side panel uses the same answer as
+ * Enter without changing the board, the selection or the search state. */
+static int landing(void)
 {
-    int score;
-    score=value(b)-value(a)-ROW(a);
-    if (score>best) {
-        source=a;
-        destination=b;
-        best=score;
+    int i,q,pick,high,v;
+    high=-30000;
+    pick=0;
+    for (i=0;i<ntargets;++i) {
+        q=targets[i];
+        v=value(q)+(legal[q]==2?512:0);
+        if (v>high) {
+            high=v;
+            pick=q;
+        }
     }
+    return pick;
 }
 
-static void search(int a)
+int suggested(void)
 {
-    int head,tail,i,b,q,d;
+    return selected && !focus && !hops ? landing() : 0;
+}
+
+/* The queue doubles as the list of visited flags to reset. A later hop
+ * may not use the marble's starting square as a bridge. A hint stops
+ * after the initial six rays so its landing can be played in one click.
+ * A computer turn searches all the reachable landings. */
+static int queue[NHOLES];
+static int best, source, destination;
+
+static void search(int a,int hint)
+{
+    int head,tail,i,b,q,d,base,v,jump;
+    base=value(a);
+    base+=base/16;               /* prefer a marble farther from home */
     board[a]=0;
     queue[0]=a;
     visited[a]=1;
@@ -243,38 +268,62 @@ static void search(int a)
         for (i=0;i<6;++i) {
             d=stride[i];
             b=q+d;
-            if (board[b]==WALL) continue;
-            if (!board[b]) {
-                if (!head) consider(a,b);
-            } else {
+            jump=board[b];
+            if (jump==WALL) continue;
+            if (jump) {
                 b+=d;
-                if (!board[b] && !visited[b]) {
+                if (board[b] || visited[b]) continue;
+                if (!hint) {
                     visited[b]=1;
                     queue[tail++]=b;
-                    consider(a,b);
                 }
+            } else if (head) continue;
+            v=value(b)-base;
+            if (hint && jump) v+=512;
+            if (v>best) {
+                source=a;
+                destination=b;
+                best=v;
             }
         }
     }
-    board[a]=NORTH;
+    board[a]=player;
     while (tail) visited[queue[--tail]]=0;
+}
+
+static void choose_move(int hint)
+{
+    int i,q;
+    best=-30000;
+    source=destination=0;
+    for (i=0;i<NHOLES;++i) {
+        q=hole[i];
+        if (board[q]==player) search(q,hint);
+    }
+}
+
+static void hint_move(void)
+{
+    if (selected && ntargets) {
+        cursor_at(landing());
+        return;
+    }
+    choose_move(1);
+    if (source) {
+        select_hole(source);
+        cursor_at(destination);
+    } else cue(170);
 }
 
 void game_tick(void)
 {
-    int i;
-    if (!waiting) return;
-    waiting=0;
-    best=-30000;
-    source=0;
-    for (i=0;i<NHOLES;++i)
-        if (board[hole[i]]==NORTH) search(hole[i]);
-    if (source) {
-        move_ball(source,destination);
+    while (waiting) {
+        waiting=0;
+        choose_move(0);
+        if (source) move_ball(source,destination);
+        /* A forced pass is recorded as 0 -> 0 and undoes normally. */
         finish_move(source,destination);
-    } else {
-        /* No legal move. Record a pass so Undo still restores a round. */
-        finish_move(0,0);
+        if (!waiting || later(5)) return;
     }
 }
 
@@ -300,14 +349,14 @@ static void undo(void)
             else --turn;
             player=seats[mode][turn];
         }
-    } while (!mode && player==NORTH && history);
+    } while ((mode==0 || mode==5) && turn && history);
 }
 
 void game_button(int index)
 {
     if (index==1) undo();
     else {
-        mode=(mode+1)%5;
+        mode=(mode+1)%6;
         game_new();
     }
 }
@@ -315,11 +364,11 @@ void game_button(int index)
 void game_click(int x, int y)
 {
     int row,col;
-    if (y<10 || y>=248) return;
-    row=(y-10)/14;
-    col=(x-176+widths[row]*12);
-    if (col<0 || col>=widths[row]*24) return;
-    activate(OFF(row,col/24*2+1-widths[row]));
+    if (y<8 || y>=280) return;
+    row=(y-8)>>4;
+    col=x-208+widths[row]*14;
+    if (col<0 || col>=widths[row]*28) return;
+    activate(OFF(row,col/28*2+1-widths[row]));
 }
 
 static void cycle(int delta)
@@ -345,6 +394,7 @@ static void cycle(int delta)
 
 void game_key(int ascii, int scan)
 {
+    int q;
     if (ascii=='U') undo();
     else if (ascii==27) {
         if (selected) undo();
@@ -352,92 +402,26 @@ void game_key(int ascii, int scan)
     }
     else if (ascii=='M') game_button(2);
     else if (!waiting && !winner) {
-        if (ascii==9 || scan==77 || scan==80) cycle(1);
+        if (ascii=='H') hint_move();
+        else if (ascii==9 || scan==77 || scan==80) cycle(1);
         else if (scan==75 || scan==72) cycle(-1);
         else if (ascii==13 || ascii==32) {
-            if (focus || selected) activate(focus?focus:selected);
-            else cycle(1);
+            if (focus) activate(focus);
+            else if (selected) {
+                q=suggested();
+                activate(q?q:selected);
+            } else hint_move();
         }
     }
 }
 
-static void tile(int q)
-{
-    int y,phase,id;
-    y=ROW(q);
-    phase=y&1;
-    id=board[q];
-    if (q==focus && !id) id=31+phase;
-    else {
-        if (q==focus || q==selected) id+=7;
-        else if (legal[q]) id=7;
-        id+=phase*14;
-    }
-    sprite(id,168+COL(q)*12-phase*4,10+14*y);
-}
-
-static void sky(void)
-{
-    int y,p,x;
-    label(40,12,"Turn",15,ground);
-    sprite(28,0,212);
-    sprite(29,280,212);
-    sprite(30,80,32);
-    sprite(30,248,14);
-    sprite(30,64,122);
-    sprite(30,272,114);
-    sprite(30,96,202);
-    sprite(30,224,224);
-    for (y=0;y<17;++y) {
-        p=y<4 || (y>=8 && y<=12);
-        x=168-12*(widths[y]-1)-4*(y&1);
-        sprite(33+p,x-8,10+14*y);
-        sprite(35+p,x+24*widths[y],10+14*y);
-    }
-}
-
+#ifndef PARLOR_HOST
+#include "shui.h"
+#else
+/* Host rule tests consume the same dirty queue between inputs. */
 void game_draw(int full)
 {
-    static char score[16]="At goal  0/10";
-    int n,q;
-    if (full) {
-        sky();
-        ndirty=0;
-        for (n=0;n<NHOLES;++n) {
-            tile(hole[n]);
-            queued[hole[n]]=0;
-        }
-    } else {
-        while (ndirty) {
-            q=dirty[--ndirty];
-            queued[q]=0;
-            tile(q);
-        }
-    }
-    if (full || badge!=player) {
-        sprite(player,8,12);
-        badge=player;
-    }
-    n=home_count();
-    score[8]=n==10?'1':' ';
-    score[9]='0'+n%10;
-    line(0,winner?wins[player]:goals[player]);
-    line(1,modes[mode]);
-    line(2,score);
-    if (winner) {
-        line(3,"All ten home!");
-        line(4,"New starts a game");
-    } else if (waiting) {
-        line(3,"Computer thinking...");
-        line(4,"");
-    } else if (hops) {
-        line(3,"Hop to a diamond or");
-        line(4,"click ball to finish");
-    } else if (selected) {
-        line(3,ntargets?"Move to a diamond":"No move here");
-        line(4,"Click ball to cancel");
-    } else {
-        line(3,"Choose a marble");
-        line(4,"Tab / Enter or mouse");
-    }
+    (void)full;
+    while (ndirty) queued[dirty[--ndirty]]=0;
 }
+#endif
