@@ -194,9 +194,11 @@ make budget-check
 
 The two game rows passed. The fast tier passed 59 checks and skipped
 `pd360` because the optional PageDesk build was absent.
-Before the Star Hop redesign, the full tier passed 82 rows and skipped
-the same optional row on its first run. Its `hostwait` check asked for a reason for the fixed sampling
-interval in the Reef Line GIF recorder. We annotated that line and
-confirmed that the parsed Python program was unchanged. The failed row
-passed on its own with `python3 tools/os88test.py full -k hostwait`.
-All four kernel budgets passed. Physical hardware remains untested.
+The full suite passed 83 rows with the same optional skip. All four
+kernel budgets passed. Physical hardware remains untested.
+
+A clean compile after integrating teXT reproduced all six compressed
+packages byte for byte. We also used a temporary host harness to send
+150,000 mixed inputs across all six Star Hop modes. It checked that
+every team retained ten marbles. Across 9,359 save and reload pairs,
+the board, active player and history length were unchanged.

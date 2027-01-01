@@ -48,10 +48,9 @@ retransmission. A deliberate wrong port assertion failed. The
 both kings and twelve undo positions. The small kernel played all three
 redesigned games locally and declined the serial link as expected.
 
-Before the Star Hop redesign, the two soak rows, `parlor` and `lexicallink`, passed. The fast tier
-passed 59 checks. The full tier passed 82 and the remaining `hostwait`
-row passed after a comment documenting the GIF sample interval. Both
-tiers skipped the optional PageDesk row. All four kernel budgets passed.
+Both soak rows, `parlor` and `lexicallink`, passed. The fast tier
+passed 59 checks and the full tier passed 83. Both skipped the optional
+PageDesk row. All four kernel budgets passed.
 See the [integration checks](../HOW-PARLOR-WAS-BUILT.md#integration-checks)
 for commands and conditions.
 
