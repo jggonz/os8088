@@ -12,7 +12,6 @@ from pathlib import Path
 import random
 import sys
 import tempfile
-import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
@@ -57,13 +56,10 @@ class Machine(W.Machine):
 
     def tap(self, name):
         self.hmp('sendkey ' + name)
-        time.sleep(0.12)
+        Q.pace(self, 0.12)
 
     def until(self, cond, what, secs=20):
-        end = time.time() + secs
-        while not cond():
-            assert time.time() < end, (what, self.index, self.state())
-            time.sleep(0.05)
+        assert Q.acted(self, cond, secs=secs, what=what), (what, self.index, self.state())
 
     def state(self):
         return {n: self.get('_' + n) for n in 'link_state link_host link_peer link_match link_bad screen panel my_turn at'.split()}
@@ -110,14 +106,14 @@ def same(machines, seen):
 
 
 def play(machines, seen, done, secs):
-    end = time.time() + secs
-    while not done():
-        assert time.time() < end, [m.state() for m in machines]
+    def turn():
         for m in machines:
             assert not m.get('_link_bad')
             if m.get('_my_turn') and m.get('_link_state') == UP:
                 m.tap('ret')
         same(machines, seen)
+        return done()
+    assert Q.acted(machines[0], turn, secs=secs, what='play'), [m.state() for m in machines]
 
 
 def main():
