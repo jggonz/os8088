@@ -3,12 +3,48 @@
 [Build diary](../HOW-PARLOR-WAS-BUILT.md) · [Designs](../parlor/design.png)
 
 - [x] Foundation. Establish rules, source images and adapter layouts.
-- [ ] Open each game directly from the Parlor disk. Check four geometries.
-- [ ] LexiBay. Cross a word, score a bonus and reject a disconnected play.
-- [ ] Checkers. Jump, crown and end a blocked game.
-- [ ] Star Hop. Move, chain jumps and reach the far camp.
-- [ ] Reef Line. Drop pieces, block and win in any direction.
-- [ ] Hangman. Use keys and mouse, repeat a guess, win and lose.
-- [ ] Mahjong. Match open pairs, reject buried tiles and recover a deal.
+- [x] Open each game directly from the Parlor disk. Check four geometries.
+- [x] Lexical. Cross a word, score a bonus and reject a disconnected play.
+- [x] Checkers. Jump, crown and end a blocked game.
+- [x] Star Hop. Move, chain jumps and reach the far camp.
+- [x] Reef Line. Drop pieces, block and win in any direction.
+- [x] Hangman. Use keys and mouse, repeat a guess, win and lose.
+- [x] Mahjong. Match open pairs, reject buried tiles and recover a deal.
 - [ ] Compare redraws on a 4.77 MHz XT, inspect color and mono captures,
       check teardown, run relevant rows and the final suite.
+- [x] Redesign Lexical around the supplied reference and pair two PCs.
+- [x] Redesign Checkers with a move hint, recent moves and save/load.
+
+## Guest QA
+
+Each of the six games has its own development branch under `parlor/`.
+Three builders worked on two rounds of independent worktrees. The first
+round covered Lexical, Mahjong and Star Hop. The second covered Checkers,
+Reef Line and Hangman. Later rounds split the serial link, word rules and both board designs.
+The integration branch kept the shared renderer
+and built and tested each merge. The plan moved from §152 to §153 when
+Prism landed on main.
+
+| Test | Result |
+|---|---|
+| [Lexical](../parlor/shots/lexical-vga.png) | A crossing scores 28 and 16. The game refuses a disconnected tile. A scratch assertion expecting 29 failed. |
+| [Checkers](../parlor/shots/checkers-herc.png) | Select the compulsory capture, take it and undo. Crowning, chains, draw and blocked endings have host cases. |
+| [Star Hop](../parlor/shots/starhop-cga.png) | Two-player move and six-player selection. The host checks chained jumps, camps and wins. |
+| [Reef Line](../parlor/shots/reefline.gif) | Eleven drops produce a highlighted diagonal win. Host cases cover the other directions, a draw and timer refusal. |
+| [Hangman](../parlor/shots/hangman-ega.png) | Mask SHERIFF, make four misses, repeat Q for free and finish with E, I and R. The host checks wins and losses. |
+| [Mahjong](../parlor/shots/mahjong-vga.png) | Hint, remove a pair, undo and hint again. The host solves and unwinds 256 deals and checks blocked positions. |
+
+The 128 KB CGA test initially clicked beside drive B. Its symbol reader knew
+about the small kernel but its geometry helper had selected the big kernel's
+window layout. The test now sets `KERN_SMALL` before loading that helper.
+All six games opened, played and closed with the correct layout. The EGA
+runner also refused a stale emulator patch set before launch. We rebuilt
+the pinned 86Box interpreter and used its XT EGA profile.
+
+
+The [host](../parlor/shots/lexical-link-0.png) and
+[joiner](../parlor/shots/lexical-link-1.png) agreed on turns after
+retransmission. A deliberate wrong port assertion failed. The
+[Checkers save](../parlor/shots/checkers-vga-kings.png) reloaded with
+both kings and twelve undo positions. The small kernel played both
+redesigned games locally and declined the serial link as expected.

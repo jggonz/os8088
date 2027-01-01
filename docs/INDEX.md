@@ -376,7 +376,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | CHART | `apps/chart/chart.asm` | §82 | yes |
 | CWORD | `apps/cword/cword.asm` | §73.12 | yes |
 | CYCLONE 88 | `apps/cyclone/cyclone.asm` | §67 | yes |
-| Checkers | `apps/parlor/checkers.asm` |  | yes |
+| Checkers | `apps/parlor/checkers.asm` | §153.2 | yes |
 | DOS | `apps/dos/dos.asm` | §96 | no |
 | DOS | `apps/dos/dosload.asm` | §96 | no |
 | DOTDEL | `apps/dotdel/dotdel.asm` | §93 | yes |
