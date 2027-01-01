@@ -160,6 +160,7 @@ static void finish_move(int a, int b)
     if (history<MEMORY) ++history;
     if (home_count()==10) {
         winner=player;
+        waiting=0;
         cue(1400);
         return;
     }
@@ -317,8 +318,9 @@ static void hint_move(void)
 
 void game_tick(void)
 {
+    /* Keep the whole CPU round busy, including the search itself.
+     * finish_move publishes the next seat or ends the game. */
     while (waiting) {
-        waiting=0;
         choose_move(0);
         if (source) move_ball(source,destination);
         /* A forced pass is recorded as 0 -> 0 and undoes normally. */

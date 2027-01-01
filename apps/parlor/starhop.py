@@ -130,7 +130,7 @@ def cell(grain, x, kind, mono, icon=False):
         mark(d, x, y, kind)
     else:
         dark, light = TEAMS[kind - 1]
-        r = 7 if selected else 8
+        r = 6 if selected else 8
         oval(r, r, 0)
         oval(r-1, r-1, dark, dy=-1)
         oval(r-3, r-4, light, dx=-1, dy=-2)

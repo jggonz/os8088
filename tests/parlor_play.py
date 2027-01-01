@@ -246,8 +246,11 @@ class Game:
         assert src and dst and before[src] == 1 and before[dst] == 0
         assert self.pkg.read(self.sym["_legal"] + dst, 1) == b"\x02"
         self.shot("-hint")
+        replay = self.args.showcase and self.args.shots and self.adapter == "vga"
+        if replay:
+            self.frames.append(self.image())
         self.click(510, 236)  # Jump
-        self.wait("five replies", lambda: not self.word("waiting"))
+        self.wait("five replies", lambda: self.word("history") == 6 and not self.word("waiting"))
         assert self.lines()[:5] == [5, 0, 1, 6, 0], self.lines()
         after = self.marble_map()
         assert after[dst] == 1 and after[src] != 1
@@ -263,14 +266,28 @@ class Game:
         assert self.word("selected") and self.word("focus"), self.lines()
         if self.args.showcase:
             # All turns from the normal opening, ending with a hop over aqua.
+            self.ui.mo.to(16, 36)
+            self.ui.still()
             for _ in range(10):
+                assert self.word("selected") and self.word("focus"), self.lines()
+                if replay:
+                    self.frames.append(self.image())
                 self.ui.press("Enter").still()
                 if self.word("hops"):
                     self.ui.press("Enter").still()
-                self.wait("full round", lambda: not self.word("waiting"))
+                self.wait("full round", lambda: not self.word("turn") and not self.word("waiting"))
                 self.ui.press("KeyH").still()
             src, dst = self.word("selected"), self.word("focus")
-            print("Star Hop preview", src, dst, self.marble_map()[(src + dst) // 2])
+            assert self.marble_map()[(src + dst) // 2] == 6, self.lines()
+            if replay:
+                self.frames.append(self.image())
+                self.frames[0].save(
+                    self.args.shots / "starhop.gif",
+                    save_all=True,
+                    append_images=self.frames[1:],
+                    duration=[650] * (len(self.frames) - 1) + [2000],
+                    loop=0,
+                )
 
     def starhop_controls(self):
         self.ui.keys("F1", "F1").still()
