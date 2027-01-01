@@ -19,6 +19,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
+# (a deliberately broken package is tested from a folder of its own)
 BUILD = Path(os.environ.get('OS88_TEXT_BUILD', ROOT / 'build'))
 
 
@@ -437,13 +438,14 @@ def fuzz_all(faces):
 
 def play(machine, small=False):
     if small:
-        os.environ.update(OS88_BUILD=str(BUILD / 'smallk'), OS88_DEFINES='KERN_SMALL')
+        os.environ.update(OS88_BUILD=str(ROOT / 'build/smallk'), OS88_DEFINES='KERN_SMALL')
     import dispapps
+    import os88geom as geom
     import os88marty as M
     import os88ui
     sym = symbols()
     system = 'small360.img' if small else 'os8088-360.img'
-    with os88ui.boot(str(BUILD / system), apps=str(BUILD / 'text360.img'),
+    with os88ui.boot(str(ROOT / 'build' / system), apps=str(BUILD / 'text360.img'),
                      machine=machine, quick=True) as ui:
         m = ui.m
 
@@ -503,13 +505,20 @@ def play(machine, small=False):
         until('the file', lambda: val('t_len') == len(want))
         assert body() == want, 'the file came back different'
 
-        # closing an unsaved page asks; Ctrl-Z makes it the saved one again
+        # Ctrl-Z makes a changed page the saved one again; closing one that is
+        # not asks first
         ui.type('!')
         until('a change', lambda: val('u_pos') != val('u_save'))
         ctrl('KeyZ', 'the undo', lambda: val('u_pos') == val('u_save'))
-        ui.close('NEW.TXT')
+        ui.type('?')
+        until('a change', lambda: val('u_pos') != val('u_save'))
+        w = ui.window('NEW.TXT')
+        ui.mo.click(*geom.close_xy(w.x, w.y, w.w, m, ui.sym), settle=0)
+        until('the question', lambda: ui.titles().count('NEW.TXT') == 2)
         ui.still()
-        assert 'NEW.TXT' not in ui.titles()
+        ask = min((o for o in ui.windows() if o.title == 'NEW.TXT'), key=lambda o: o.w)
+        ui.mo.click(ask.x + ask.w // 2, ask.y + 70, settle=0)       # Discard
+        until('the close', lambda: 'NEW.TXT' not in ui.titles())
     print('PASS')
 
 

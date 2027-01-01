@@ -206,6 +206,8 @@ tx_abdown:
     dec dx
     call OSAPI_GFX_FILL
     call tx_body
+    mov bx, [t_win]
+    call OSAPI_WM_GROW              ; the fill took the resize corner too
 .gone:
     pop dx
     pop cx

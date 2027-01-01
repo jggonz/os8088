@@ -17,4 +17,6 @@ Ctrl-Home, Ctrl-End: The top and the end
 
 A double click takes a word. Drag the grey mark at the right edge to move through a long text, or turn the wheel.
 
+No mouse? Without one, Space and the arrows move the pointer and press its button. Turn Scroll Lock on to write.
+
 Files are plain text, so Note Pad and DOS read them too.
