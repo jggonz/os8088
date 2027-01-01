@@ -25538,6 +25538,29 @@ $(BUILD)/zepton360.img: ZEPTON_SIZE = 360
 $(ZEPTON_DISKS): $(BUILD)/zepton.o88 apps/zepton/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(ZEPTON_SIZE) -o $@ $(BUILD)/zepton.o88 apps/zepton/README.TXT $(APPDATAFOLDER)
 
+# teXT (§153). One package for every display; its faces are generated and
+# committed (tools/textfont.py), and a stale one fails the build.
+TEXT_DISKS := $(addprefix $(BUILD)/,text.img text360.img text720.img text120.img)
+.PHONY: text textdisk
+#> [Applications] text :: teXT, the writing program (TEXT.O88)
+text: $(BUILD)/text.o88
+#> [Applications] textdisk :: teXT's own disks, all four geometries
+textdisk: $(TEXT_DISKS)
+TEXT_SRC := apps/text/text.asm apps/text/txdraw.inc apps/text/txdoc.inc apps/text/txfont.inc \
+            apps/os88api.inc apps/os88ui.inc apps/os88dec.inc
+$(BUILD)/text.bin: $(TEXT_SRC) tools/textfont.py | $(BUILD)
+	python3 tools/textfont.py --check apps/text/txfont.inc
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/text/ -o $@ apps/text/text.asm
+	@echo "text:   $(call FILESIZE,$@) bytes"
+$(BUILD)/text.o88: $(BUILD)/text.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/text.bin -o $@
+$(BUILD)/text.img: TEXT_SIZE = 1440
+$(BUILD)/text120.img: TEXT_SIZE = 1200
+$(BUILD)/text720.img: TEXT_SIZE = 720
+$(BUILD)/text360.img: TEXT_SIZE = 360
+$(TEXT_DISKS): $(BUILD)/text.o88 apps/text/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(TEXT_SIZE) -o $@ $(BUILD)/text.o88 apps/text/README.TXT $(APPDATAFOLDER)
+
 # ==== VoxelCopter for kern_mega on 386+ (SPEC.md 146) ====
 # Self-contained 32-bit Voxel Space helicopter sim (pure 386 integer ISA, zero
 # x87 FPU, zero external assets). On-demand only: plain `make` and `make mega`

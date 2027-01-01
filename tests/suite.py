@@ -3938,6 +3938,20 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("textfuzz", "soak", py("tests/text.py", "--fuzz"), 35.0,
+        "teXT (§153) on the host, six displays: after each random edit, move and scroll the "
+        "text, counts and undo agree with a model and the glass equals a fresh paint",
+        needs=("nasm", "unicorn"), wants=("build/text.bin",)),
+    Row("textvga", "soak", py("tests/text.py", "--play", "os8088_xt_vga"), 12.0,
+        "teXT (§153) on an XT with VGA: type, wrap, cut, paste, undo, save, reopen, close",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textherc", "soak", py("tests/text.py", "--play", "os8088_5150_herc_gla"), 12.0,
+        "teXT (§153) on a 5150 with Hercules: the same walk in the one-bit face",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textsmall", "soak", py("tests/text.py", "--play", "os8088_5150_cga_gla", "--small"), 12.0,
+        "teXT (§153) on kern_small and CGA: no window timer, so every key is drawn at once",
+        needs=("marty", "nasm"),
+        wants=("build/text360.img", "build/small360.img", "build/smallk/kernel.bin")),
     Row("zeptonrules", "soak", py("tests/zepton.py", "--rules"), 8.0,
         "Zepton (§151) on the host: a scripted flight agrees with the PICO-8 cart to the "
         "unit, and foes' shots, hits and the share of scoring flights agree in number",

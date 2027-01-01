@@ -123,6 +123,8 @@ local      muswire     # SPEC.md 147.10. Music Wire: distributed via The Wire
                        # rather than pre-installed on the system floppies or
                        # the live payload - the owner's decision, 2026-12-19.
                        # `make muswiretest` builds its gate disks.
+local      text        # SPEC.md 153. teXT: on no shipped image until the owner
+                       # places it. `make text` / `make textdisk` build it.
 local      zepton      # SPEC.md 151. ZEPTON, after REZ's PICO-8 game: distributed
                        # via The Wire (`make zepton` -> ZEPTON.O88) rather than
                        # on a disk - the owner's decision, 2026-12-27.

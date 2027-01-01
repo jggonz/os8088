@@ -444,10 +444,10 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Video Player | `apps/video/video.asm` | §98 | yes |
 | Volt Rally | `apps/volt/volt.asm` | §145 | yes |
 | WEAVE | `apps/weave/weave.asm` | `docs/WEAVE-SPEC.md` | yes |
-| WIRE | `apps/wire/wire.asm` | §78 | no |
+| WIRE | `apps/wire/wire.asm` | §92 | no |
 | WIREBALL | `apps/wireball/wireball.asm` | §109 | yes |
-| WORD | `apps/word/wdload.asm` | §68 | no |
-| WORD | `apps/word/word.asm` | §68 | yes |
+| WORD | `apps/word/wdload.asm` | §95 | no |
+| WORD | `apps/word/word.asm` | §95 | yes |
 | Wallpaper | `apps/wallimp/wallimp.asm` | §136 | yes |
 | WaveRack | `apps/waverack/waverack.asm` | §123 | yes |
 | Wire Arena | `apps/wirearena/wirearena.asm` | §128 | no |
@@ -458,6 +458,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
 | Zepton | `apps/zepton/zepton.asm` | §151 | no |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
+| teXT | `apps/text/text.asm` | §153 | no |
 
 ## SPEC.md sections
 
@@ -611,6 +612,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 146 | VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`) |
 | 147 | MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`) |
 | 151 | ZEPTON — REZ's PICO-8 shooter, remade for every display (`apps/zepton/`, `ZEPTON.O88`) |
+| 153 | teXT — a quiet place to write (`apps/text/`, `TEXT.O88`) |
 
 ## docs/
 
