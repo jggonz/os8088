@@ -126,9 +126,9 @@ def leg(name, tmp, shots):
         if shots:
             bx.cmd("step 1000")
             bx.shot(os.path.join(shots, "inport-%s.png" % name))
-        # a drag down the front program's menu and off it: the tracker spins in the UI
+        # a drag down the chip menu and off it: the tracker spins in the UI
         # task, and only the interrupt moves the pointer under it
-        bx.to(60, 9)                    # Locator, or Control after a refusal
+        bx.to(12, 9)        # on every bar: a refusal boots to the panel's own
         bx.mouse(0, 0, 1)
         bx.cmd("step 1500")
         check(bx.byte("menu_dropd") != 0, "a press on the bar dropped a menu")
