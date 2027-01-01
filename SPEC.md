@@ -279005,13 +279005,15 @@ Eight scores and the mouse, invert and sound choices are in
 
 ### 152.1 Using the gallery
 
-Prism runs in a desktop window. Pick a collection and one of its six
+Prism runs in a desktop window. Pick one of five collections and one of its six
 studies with the mouse. Left and Right cycle through the whole catalogue,
 Up and Down change collection, and 1 through 6 select within it. Space
 holds or resumes the picture, the period advances a single frame or
 render band, and R restarts the current study. The first frame appears
 even when the viewer has paused. Rendered stills stay visible on
-completion. Switching studies abandons unfinished work.
+completion. Switching studies abandons unfinished work. T toggles a
+tour that moves on after a motion study has played or after a completed
+render has been on display for several seconds. Pause suspends the tour.
 
 ### 152.2 Composing a study
 
@@ -279030,8 +279032,8 @@ AX,BX to CX,DX inclusive, or `pr_span` with AX..CX inclusive on row BX.
 They preserve all general registers. Point and span clip signed coordinates,
 line endpoints must be on the canvas. The presenter owns pixel aspect,
 plane layout and monochrome rendering. Motion callbacks receive a clear
-surface. The ray callback adds a strip starting at byte `pr_row`, of
-height byte `pr_rows`. The caller supplies contiguous full-width bands
+surface. The ray and fractal callbacks each add a strip starting at byte `pr_row`, of
+height byte `pr_rows`. A strip replaces every pixel in those rows. The caller supplies contiguous full-width bands
 starting at row zero and ending at 144. Only complete work for the
 current selection can become visible.
 

@@ -6,6 +6,8 @@
 - [ ] **Solids** — explore six rotating 3D objects. Check distinct projections over time and visible edges or faces in mono.
 - [ ] **Rays** — watch six ray-traced pictures develop. Check highlights, occlusion, completion, cancellation and restart.
 - [ ] **Curves** — explore six animated mathematical constructions. Check distinct motion and bounds.
+- [ ] **Effects** — watch six moving scenes driven by particles, depth or colour. Check coverage and motion on the XT.
+- [ ] **Fractals** — develop six different patterns in strips. Check repeatability and detail across the CPU tiers.
 - [ ] **Viewer** — launch a native package, choose by mouse or keyboard, pause, step and restart. Restore a covered picture and close cleanly.
 - [ ] **Acceptance** — build all four floppy sizes. Inspect VGA, CGA, Hercules and EGA where available. Measure XT work and check faster machines, the regression rows and budgets. Record pictures, motion and limits in the PR.
 
