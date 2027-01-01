@@ -3,7 +3,8 @@
 
     domino.py --play MACHINE [--small | --ega] [--shots DIR]
         the title, a hand played by the keys to its end, the options kept on
-        the disk, the match gone on with after a restart, and a clean exit
+        the disk, the match gone on with by mouse after a restart,
+        the match's end, and a clean exit
 """
 import argparse
 import os
@@ -84,6 +85,44 @@ def play(machine, small, ega, shots):
 
         def key(name):
             M.keystroke(m, name, hold=0.08)
+        def hand(shots):
+            """Play to the hand's end: what is offered, sometimes another tile or end."""
+            turns = 0
+            while True:
+                until('my turn or the end', lambda: get('_my_turn') == 1 or get('_panel') == 1, 120)
+                if get('_panel') == 1:
+                    break
+                turns += 1
+                plays = match(PLAYS, 2)
+                if turns % 3 == 0:
+                    key('ArrowUp')
+                if shots and turns == 2:
+                    shot('choose')
+                if shots and turns == 6:
+                    shot('line')
+                # Right goes past tiles that do not fit: Enter there must not play
+                left = match(LEFT)
+                key('ArrowRight')
+                M.guest_sleep(m, 0.2)
+                for _ in range(HANDSZ):
+                    slot = m.readseg(seg, sym['_ord'] + get('_sel'), 1)[0]
+                    t = match(HAND + slot)
+                    ends = match(END), match(END + 1)
+                    pips = get('_tlo', t, 1), get('_thi', t, 1)
+                    fits = match(CHLO) > match(CHHI) or set(ends) & set(pips)
+                    key('Enter')
+                    if fits:
+                        until('the play', lambda: match(PLAYS, 2) > plays)
+                        break
+                    M.guest_sleep(m, 0.3)
+                    assert match(PLAYS, 2) == plays, 'a tile that does not fit was played'
+                    key('ArrowRight')
+                    M.guest_sleep(m, 0.2)
+                else:
+                    raise AssertionError('my turn, and nothing fits')
+                assert match(LEFT) == left - 1
+            return turns
+
         shot('window')
         key('Enter')
         until('the title', lambda: get('_screen') == 1 and get('_items') > 5, 60)
@@ -104,41 +143,7 @@ def play(machine, small, ega, shots):
         M.guest_sleep(m, 1)
         shot('table')
 
-        # Play the hand: whatever is offered, sometimes another tile or end.
-        turns = 0
-        while True:
-            until('my turn or the end', lambda: get('_my_turn') == 1 or get('_panel') == 1, 120)
-            if get('_panel') == 1:
-                break
-            turns += 1
-            plays = match(PLAYS, 2)
-            if turns % 3 == 0:
-                key('ArrowUp')
-            if turns == 2:
-                shot('choose')
-            if turns == 6:
-                shot('line')
-            # Right goes past tiles that do not fit: Enter there must not play
-            left = match(LEFT)
-            key('ArrowRight')
-            M.guest_sleep(m, 0.2)
-            for _ in range(HANDSZ):
-                slot = m.readseg(seg, sym['_ord'] + get('_sel'), 1)[0]
-                t = match(HAND + slot)
-                ends = match(END), match(END + 1)
-                pips = get('_tlo', t, 1), get('_thi', t, 1)
-                fits = match(CHLO) > match(CHHI) or set(ends) & set(pips)
-                key('Enter')
-                if fits:
-                    until('the play', lambda: match(PLAYS, 2) > plays)
-                    break
-                M.guest_sleep(m, 0.3)
-                assert match(PLAYS, 2) == plays, 'a tile that does not fit was played'
-                key('ArrowRight')
-                M.guest_sleep(m, 0.2)
-            else:
-                raise AssertionError('my turn, and nothing fits')
-            assert match(LEFT) == left - 1
+        turns = hand(True)
         assert turns > 1
         M.guest_sleep(m, 1.5)
         shot('hand-over')
@@ -208,6 +213,26 @@ def play(machine, small, ega, shots):
             until('the play by mouse', lambda: match(PLAYS, 2) > plays)
         if get('_panel') != 1:
             assert (match(SCORE, 2), match(SCORE + 2, 2)) == score
+
+        # the match's end: both sides one short, so the next hand that scores ends it
+        if get('_panel') == 1:
+            key('Enter')
+            until('a hand', lambda: get('_panel') == 0)
+        m.write(m.lin(int(seg), sym['_m'] + SCORE) if hasattr(m, 'lin') else (int(seg) << 4) + sym['_m'] + SCORE,
+                bytes([99, 0, 99, 0]))
+        while True:
+            hand(False)
+            if match(PHASE) == 3:
+                break
+            assert match(WINNER) == NONE, 'a side past the target and no end'
+            key('Enter')
+            until('a hand', lambda: get('_panel') == 0)
+        M.guest_sleep(m, 1)
+        shot('match-over')
+        assert match(SCORE + 2 * (match(WINNER) & 1), 2) >= 100
+        key('Enter')
+        until('the title, and nothing to go on with',
+              lambda: get('_screen') == 1 and get('_items') == 7 and match(PHASE) == 0, 60)
         key('KeyF')
         until('the desktop', closed)
     print('PASS')
