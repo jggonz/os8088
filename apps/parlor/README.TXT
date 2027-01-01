@@ -2,29 +2,42 @@ PARLOR                         Six games for os8088
 ===================================================
 
 Double-click a game on this disk. Close its window to quit.
-New or F2 starts again. The games do not need this disk after launch.
-Clicks on the bottom three buttons take effect on release.
+New or F2 starts again. Leave the Parlor disk in the drive when
+saving or loading a Checkers game. Buttons act on release.
 
-LEXIBAY    Take turns building crossing words on the chart.
-  Type SAIL and press Enter for an opening example. Player two can
-  click just above the A, press Tab to turn down, type BY and press
-  Enter. The cursor skips letters already on the board.
-  Click a starting square or use the arrows. Tab changes direction.
-  Type, or pick a rack tile and then its square. Enter plays the word.
-  Backspace recalls the last tile. Esc clears the tentative play.
-  The opening must cover the centre. Later plays must touch an old
-  letter and fill a single row or column without gaps. Agree on spelling
-  together, including any new words formed across the main play.
-  Each new word counts vowels for 1, J Q X Z for 4 and others for 2.
-  Add 5 per new compass and 12 for emptying a full rack in one turn.
-  F1 shows rules. F3 trades the rack. F4 passes. Two passes in a row
-  or running out of letters with the bag empty ends play. High score wins.
+LEXICAL    Two people play crossing words, locally or by null modem.
+  For a first play, type PIXEL across H8 and press Enter. Player two
+  can click L9, press Tab and type OGIC. Press Enter to score LOGIC
+  using the L at L8. F2 starts a fresh local deal.
+  Click a starting square or use the arrows. Tab turns the direction.
+  Type letters, or click a rack tile then its square. Enter plays.
+  Backspace recalls the last tile. Esc or F8 recalls all. F7 shuffles.
+  Cover the star with at least two letters. Later plays must touch an
+  old letter and fill one row or column without gaps. Use the printed
+  values and agree on spelling together, including all new crossings.
+  2L and 3L multiply a new letter. 2W, 3W and the double-word star
+  multiply the word. Each bonus applies only when first covered.
+  Playing seven tiles earns 50 extra. F3 swaps the whole rack and
+  uses a turn. F4 passes. Two passes end play, as does using up
+  your rack with an empty bag. High score wins. F1 shows help.
+
+  Cable game on two PCs with the standard kernel and SERIAL.DRV
+  Connect free serial ports with a null-modem cable. Start Lexical
+  on each PC. Leave F10 on Auto, or use F10 to choose the local
+  port before connecting. Press F5 Host on one machine and F6 Join
+  on the other. Wait for both port names. Host plays first.
+  Each PC shows its own rack. If the link pauses, check the cable
+  and leave both games open to resume. F9 returns to local play.
+  The small kernel supports local play only.
 
 CHECKERS   Red moves up. Play against the computer or press M
-  for a local partner. Select a man and then a marked landing. A jump
-  is compulsory. Keep jumping with the same piece if you can. Reach the
-  far row to crown a king and end the turn. Kings can go both ways.
-  Tab and Space choose a piece or landing. U takes back a turn.
+  for two players. Select a man and then a marked landing. A jump
+  is compulsory. Keep jumping with the same piece if you can. Reach
+  the far row to crown a king and end the turn. Kings go both ways.
+  Tab and Space choose a piece or landing. H suggests a move.
+  Enter plays the suggested move. U takes back a turn. F1 shows help.
+  F3 saves on this disk, replacing the last saved game. F4 loads
+  that game, including up to twelve previous turns for undo.
 
 STAR HOP   Race all ten marbles into the opposite point of the star.
   Move to an adjacent hole or jump over a neighbour. Continue jumping

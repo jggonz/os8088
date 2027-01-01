@@ -279053,8 +279053,8 @@ lifetime. Animation updates leave the controls alone.
 
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
-and all game state. No kernel additions, external assets, network or
-persistent state. The close box releases the instance. F2 starts a new
+and all game state. Art ships inside each package. Lexical can also use
+a serial connection. Checkers can save to its own disk. The close box releases the instance. F2 starts a new
 game. A refusal of a finite sound cue never affects play.
 
 | Package | Game contract |
@@ -279068,7 +279068,7 @@ game. A refusal of a finite sound cue never affects play.
 
 Lexical has a 600 by 304 logical desktop with labelled rows and columns,
 seven tiles per rack, recent plays, a bonus key and turn controls.
-The other five games use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
+The four games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.

@@ -84,7 +84,7 @@ class Game:
         assert self.word("mono") == (adapter in ("herc", "cga"))
         self.x, self.y, right, bottom = self.win.content
         self.scale = 2 if adapter == "cga" else 1
-        w, h = (600, 304) if name == "lexical" else (544, 256)
+        w, h = (600, 304) if name in ("lexical", "checkers") else (544, 256)
         assert (
             right - self.x + 1 >= w and bottom - self.y + 1 >= h // self.scale
         ), self.win.content
@@ -102,6 +102,8 @@ class Game:
                 self.word("captain"),
                 self.pkg.read(self.sym["_recent"], 23).split(b"\0")[0].decode("ascii"),
             ]
+        if self.name == "checkers":
+            return [self.word(k) for k in ("turn", "jumps", "picked", "dest", "saved")]
         raw = self.pkg.read(self.sym["_status"], 115)
         return [raw[i : i + 23].split(b"\0")[0].decode("ascii") for i in range(0, 115, 23)]
 
@@ -173,10 +175,19 @@ class Game:
             self.ui.keys("KeyE", "KeyI", "KeyR")
             assert self.word("phase") == 2
         if self.name == "checkers":
-            self.click(76, 80)
+            self.ui.press("F3").still()
+            self.click(96, 101)
             assert self.word("turn") == 2
             self.ui.press("KeyU")
             assert self.word("turn") == 1
+            self.ui.keys("F2", "F4").still()
+            assert self.word("saved") == 2 and self.word("jumps") == 1, self.lines()
+            self.ui.keys("KeyH", "Enter")
+            assert self.word("turn") == 2 and self.word("saved") == 3, self.lines()
+            self.ui.press("KeyU")
+            assert self.word("turn") == 1
+            self.ui.keys("F1", "F1")
+            assert not self.word("help_open")
         if self.name == "lexical":
             self.click(420, 196)
             self.click(36, 24)
@@ -228,13 +239,13 @@ class Game:
     def checkers(self):
         self.measure("Tab")
         self.ui.press("KeyM")
-        self.click(116, 176)
-        self.click(156, 144)
+        self.click(144, 203)
+        self.click(192, 169)
         assert self.word("turn") == 2, self.lines()
-        self.click(76, 80)
-        self.click(116, 112)
+        self.click(96, 101)
+        self.click(144, 135)
         assert self.word("jumps") == 1
-        self.click(156, 144)
+        self.click(192, 169)
         assert self.word("picked") != 0
 
     def wait(self, what, condition):

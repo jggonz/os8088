@@ -3938,6 +3938,11 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("lexicallink", "soak", py("tests/lexical_link.py"), 54.0,
+        "Lexical (§153.1) over a null modem. Pair COM2 and COM1, retry a lost "
+        "turn, reject a duplicate, trade, pass and release both UARTs.",
+        needs=("qemu", "nasm", "pil"),
+        wants=("build/parlor.img", "build/os8088.img")),
     Row("parlor", "soak", py("tests/parlor_play.py"), 99.5,
         "Parlor (§153), all six games on a VGA XT. Play, verify state, "
         "reject an illegal move, undo, reset and check instance teardown",
