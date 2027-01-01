@@ -715,7 +715,7 @@
   "sources": [
    "drivers/inport/inport.asm"
   ],
-  "stamped": "038f20240",
+  "stamped": "324f7906d",
   "strings": "075d3ddf5a3a826e",
   "why": "new: the InPort bus mouse driver (SPEC.md 9.18), checked against the panel on 86Box and SoftPC"
  },

@@ -274,12 +274,15 @@ ip_detach:
     push si
     push di
     push es
-    mov dx, IP_CTL
+    pushf                       ; ONE window to the unhook: the handler ends by
+    cli                         ; setting the chip running, so one taken after
+    mov dx, IP_CTL              ; the reset would leave it so with no driver
     mov al, 0x80
     out dx, al
     mov ah, 0
     call ip_mode
     call ip_unhook
+    popf
     xor cx, cx
     cmp [ip_btn], cl
     je .up
