@@ -33,52 +33,27 @@ void label(int x, int y, char *str, int fg, int bg)
 /* Fallback for non-planar color, unaligned clips and small kernels.
  * Expand a scanline at a time, so even the banner costs only 96 B scratch. */
 static unsigned char packed[176];
-static void unpack(struct picture *p, int x, int y)
-{
-    int i,j,k,b,stride,step;
-    unsigned char *s;
-    stride=p->width>>3;
-    step=p->plane;
-    s=p->bits;
-    for (j=0;j<p->height;++j) {
-        for (i=0;i<stride;++i) {
-            for (k=0;k<4;++k) {
-                b = 0;
-                if (mono) {
-                    b = (s[step*4] >> (6-2*k)) & 3;
-                    b = (b&1 ? 15 : 0) | (b&2 ? 240 : 0);
-                } else {
-                    int mask, plane;
-                    mask = 128 >> (k+k);
-                    for (plane=3;plane>=0;--plane) {
-                        b <<= 1;
-                        if (s[plane*step]&mask) b |= 16;
-                        if (s[plane*step]&(mask>>1)) b |= 1;
-                    }
-                }
-                packed[4*i+k]=b;
-            }
-            ++s;
-        }
-        if (!shift || !(j&1))
-            os88_gfx_blit4(packed, stride*4, x, y++, p->width, 1);
-    }
-}
-
-void sprite(int id, int x, int y)
+void parlor_row(unsigned char *bits, int step, int groups);
+void parlor_fallback(int id, int x, int y)
 {
     struct picture *p;
-    int w,h,step;
-    p=&pictures[id+1];             /* banner is the leading entry */
+    unsigned char *src;
+    int j,stride,step;
+    p=&pictures[id+1];
+    stride=p->width>>3;
+    step=p->plane;
+    src=p->bits;
     x+=origin.x;
     y=origin.y+(y>>shift);
-    w=p->width;
-    h=p->height>>shift;
-    step=p->plane;
     if (mono) {
-        if (!os88_gfx_blit1(p->bits+step*(4+shift),w>>3,x,y,w,h)) return;
-    } else if (!os88_gfx_blitp(p->bits,step|0x4000,w>>3,x,y,w,h)) return;
-    unpack(p,x,y);
+        src+=step*(4+shift);
+        step=0;
+    }
+    for (j=p->height>>shift; j; --j) {
+        parlor_row(src,step,stride);
+        os88_gfx_blit4(packed,stride*4,x,y++,p->width,1);
+        src+=stride;
+    }
 }
 
 void cue(int hz) { os88_snd_tone(hz,1,64); }
@@ -86,23 +61,14 @@ int later(int ticks) { return os88_wm_timer(window,ticks)==0; }
 int rnd(int n) { return (unsigned)os88_rand() % n; }
 
 /* Compare against the last visible text. Pad the previous tail on shrink. */
+static char span[23];
+int parlor_diff(char *old, char *s);
 void line(int row, char *s)
 {
-    int a,b,n;
-    char *old;
-    old=status[row];
-    a=0;
-    if (!redraw) {
-        while (a<22 && s[a] && s[a]==old[a]) ++a;
-        if (a==22 || (!s[a] && !old[a])) return;
-    }
-    n=a;
-    while (n<22 && s[n]) { old[n]=s[n]; ++n; }
-    b=n;
-    while (b<22 && old[b]) old[b++]=' ';
-    old[b]=0;
-    label(360+8*a,134+row*18+(shift?0:4),old+a,row?15:14,row?0:1);
-    old[n]=0;
+    int a;
+    a=parlor_diff(status[row],s);
+    if (a>=0 && span[0])
+        label(360+8*a,134+row*18+(shift?0:4),span,row?15:14,row?0:1);
 }
 
 static void control(int i)

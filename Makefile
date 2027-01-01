@@ -12646,7 +12646,7 @@ PARLOR := lexibay checkers starhop reefline hangman mahjong
 PARLORFILES := $(addprefix $(BUILD)/,$(addsuffix .o88,$(PARLOR)))
 define PARLOR_GAME
 $(BUILD)/$(1).raw.asm: apps/parlor/parlor.h apps/parlor/desktop.h
-$(BUILD)/$(1).bin: apps/parlor/package.inc $(BUILD)/$(1).art.inc
+$(BUILD)/$(1).bin: apps/parlor/package.inc apps/parlor/paint.inc $(BUILD)/$(1).art.inc
 $(BUILD)/$(1).art.inc: tools/parlor_art.py tools/os88font.py docs/parlor/scenes.png \
                          fonts/tallx.f8 $(wildcard apps/parlor/$(1).py) | $(BUILD)
 	python3 tools/parlor_art.py $(1) $(BUILD)
@@ -12665,8 +12665,8 @@ $(BUILD)/parlor.img: PARLOR_KB=1440
 $(BUILD)/parlor120.img: PARLOR_KB=1200
 $(BUILD)/parlor720.img: PARLOR_KB=720
 $(BUILD)/parlor360.img: PARLOR_KB=360
-$(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img: $(PARLORFILES) tools/os88disk.py
-	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES)
+$(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img: $(PARLORFILES) apps/parlor/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES) apps/parlor/README.TXT
 	@python3 tools/os88disk.py --verify $@
 
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------

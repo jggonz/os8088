@@ -19,7 +19,7 @@ void game_tick(void);
 #include <stdlib.h>
 #include <string.h>
 #define os88_strlen strlen
-static char *os88_utoa(unsigned n, char *s) { sprintf(s,"%u",n); return s; }
+static char *os88_utoa(unsigned n, char *s) { snprintf(s,6,"%u",n); return s; }
 static void os88_strcpy(char *d, const char *s, unsigned n)
 { if (n) snprintf(d,n,"%s",s); }
 static int rnd(int n) { assert(n>0); return rand()%n; }

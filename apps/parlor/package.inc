@@ -10,4 +10,5 @@ section .data
 _parlor_title: db CC_PKG_NAME,0
 %include PARLOR_ART
 section .text
+%include "parlor/paint.inc"
     CC_IMAGE_END

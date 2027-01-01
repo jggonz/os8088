@@ -24,3 +24,19 @@ and private graphics code travel in each package, so a single game can
 be copied away from the disk. The live payload lists them under PARLOR.
 The data disk has no boot sector of its own to exercise in the system
 canary or loader run tests.
+
+## First XT measurement
+
+The one early design measurement was a single S from the opening rack
+in LexiBay on MartyPC's 4.77 MHz VGA XT. Breakpoints at the shipping C
+keyboard callback and its near return measured 192,470 cycles (40.33 ms).
+That includes validation, the chart and tray updates, and the status lines.
+The old renderer walked the status strings in generated C and rebuilt
+several arguments for each sprite.
+
+We replaced that loop and the blitter dispatch with small 8086 routines.
+They skip unchanged prefixes, erase shortened tails and keep the packed
+fallback outside the normal path. Unaligned and non-planar output expands
+four pixels with a 16-entry table. Running the assembled routines in
+Unicorn against a reference verified 500 random scanlines and 1,058
+string transitions including empty and full-length strings.
