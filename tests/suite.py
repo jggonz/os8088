@@ -3938,6 +3938,11 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("parlor", "soak", py("tests/parlor_play.py"), 99.5,
+        "Parlor (§153), all six games on a VGA XT. Play, verify state, "
+        "reject an illegal move, undo, reset and check instance teardown",
+        needs=("marty", "nasm", "pil"),
+        wants=("build/parlor360.img", "build/os8088-360.img")),
     Row("prismhost", "soak", py("tests/prismhost.py"), 14.0,
         "Prism (§152) raster clipping, 30 distinct studies in colour and mono, "
         "progressive bands, CPU detail, page boundaries and knot closure",
