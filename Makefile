@@ -12635,6 +12635,40 @@ printworkshost: $(BUILD)/pwhost/t_printwrk
 
 .PHONY: printworks printworksdisk printworkshost
 
+# Parlor games (§152). The desktop and artwork ship inside each package.
+$(eval $(call CC_PACKAGE,lexibay,parlor))
+$(eval $(call CC_PACKAGE,checkers,parlor))
+$(eval $(call CC_PACKAGE,starhop,parlor))
+$(eval $(call CC_PACKAGE,reefline,parlor))
+$(eval $(call CC_PACKAGE,hangman,parlor))
+$(eval $(call CC_PACKAGE,mahjong,parlor))
+PARLOR := lexibay checkers starhop reefline hangman mahjong
+PARLORFILES := $(addprefix $(BUILD)/,$(addsuffix .o88,$(PARLOR)))
+define PARLOR_GAME
+$(BUILD)/$(1).raw.asm: apps/parlor/parlor.h apps/parlor/desktop.h
+$(BUILD)/$(1).bin: apps/parlor/package.inc $(BUILD)/$(1).art.inc
+$(BUILD)/$(1).art.inc: tools/parlor_art.py tools/os88font.py docs/parlor/scenes.png \
+                         fonts/tallx.f8 $(wildcard apps/parlor/$(1).py) | $(BUILD)
+	python3 tools/parlor_art.py $(1) $(BUILD)
+$(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $$@ $$<
+endef
+$(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
+
+.PHONY: parlordisk parlorhost parlor
+parlor: $(PARLORFILES)
+parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR)))
+	@set -e; for test in $^; do "$$test"; done
+#> [Applications] parlordisk :: Six board and word games in all four floppy geometries
+parlordisk: $(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img
+$(BUILD)/parlor.img: PARLOR_KB=1440
+$(BUILD)/parlor120.img: PARLOR_KB=1200
+$(BUILD)/parlor720.img: PARLOR_KB=720
+$(BUILD)/parlor360.img: PARLOR_KB=360
+$(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img: $(PARLORFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES)
+	@python3 tools/os88disk.py --verify $@
+
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------
 # One C package, BYTEOPLY.O88: the resident image, an eager embedded overlay
 # (73.14.2) and the art as a lazy part after it (131.10), Breadboard XT's
@@ -20876,7 +20910,7 @@ XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK
 # FLIPPER/ is Floppy Flipper and its three tables, side by side as its window
 # lists them (FLIPPER-SPEC 85.5); no floppy but its own carries it.
 FFLIVE := $(addprefix $(BUILD)/,EVENTHZN.FFT 640K.FFT ESCAPE.FFT)
-LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(PARLORFILES) $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(BUILD)/printwrk.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
@@ -20886,7 +20920,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/record
 # PiXEL's whole gallery rides the live volume in PICTURES/ (SPEC.md 106.7):
 # the everything sets carry the 360KB selection, which $(ALLAPPSARGS) does not
 # name, so the ten pictures are here once and not twice.
-LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
+LIVEPKGARGS := $(addprefix PARLOR:,$(PARLORFILES)) $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
                $(addprefix REGULUS:,$(BUILD)/regulus.o88) \
                $(addprefix FLIPPER:,$(BUILD)/flipper.o88 $(FFLIVE)) \

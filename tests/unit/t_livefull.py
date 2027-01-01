@@ -293,6 +293,10 @@ def main():
     for d in appdirs:
         if d in EXEMPT_DIRS:
             continue
+        if d == "parlor":     # §152 has six packages in this directory
+            for game in ("LEXIBAY", "CHECKERS", "STARHOP", "REEFLINE", "HANGMAN", "MAHJONG"):
+                check(game+".O88" in named, "live media missing "+game+".O88")
+            continue
         check(pkg_name(d) in named,
               "apps/%s/ builds a package and the live media does not carry "
               "it: %s is in no list that reaches $(LIVEARGS). Put it on the "

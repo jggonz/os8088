@@ -376,6 +376,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | CHART | `apps/chart/chart.asm` | §82 | yes |
 | CWORD | `apps/cword/cword.asm` | §73.12 | yes |
 | CYCLONE 88 | `apps/cyclone/cyclone.asm` | §67 | yes |
+| Checkers | `apps/parlor/checkers.asm` |  | no |
 | DOS | `apps/dos/dos.asm` | §96 | no |
 | DOS | `apps/dos/dosload.asm` | §96 | no |
 | DOTDEL | `apps/dotdel/dotdel.asm` | §93 | yes |
@@ -395,15 +396,18 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Flipper | `apps/flipper/flipper.asm` | `docs/FLIPPER-SPEC.md` | no |
 | GORILLAS | `apps/gorillas/gorillas.asm` | §99 | yes |
 | HELLO | `apps/hello/hello.asm` | §27 | no |
+| Hangman | `apps/parlor/hangman.asm` |  | no |
 | IMGTEST | `apps/imgtest/imgtest.asm` |  | no |
 | Input Check | `apps/inputchk/inputchk.asm` | §139 | no |
 | Install | `apps/install/install.asm` | §117 | no |
 | LEMMINGS | `apps/lemmings/lemmings.asm` | §116 | no |
 | LOOM | `apps/loom/loom.asm` | `docs/WEAVE-SPEC.md` | yes |
+| LexiBay | `apps/parlor/lexibay.asm` |  | no |
 | MIDIRack | `apps/midirack/midirack.asm` | §105 | yes |
 | MINES | `apps/mines/mines.asm` | §23 | yes |
 | MISSILE | `apps/missile/missile.asm` | §48 | yes |
 | MODPLUG | `apps/modplug/modplug.asm` | §56 | **retired** |
+| Mahjong | `apps/parlor/mahjong.asm` |  | no |
 | Mixer | `apps/mixer/mixer.asm` | §34.15 | yes |
 | Music Wire | `apps/muswire/muswire.asm` | §147 | no |
 | NOTEPAD | `apps/notepad/notepad.asm` | §27 | yes |
@@ -421,6 +425,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | REDLINE | `apps/redline/redline.asm` | §103 | yes |
 | RLAPPLY | `apps/rlapply/rlapply.asm` | §103.6.5 | yes |
 | RUNCPM | `apps/runcpm/runcpm.asm` | §74 | yes |
+| Reef Line | `apps/parlor/reefline.asm` |  | no |
 | Regulus Run | `apps/regulus/regulus.asm` | `docs/REGULUS-SPEC.md` | no |
 | RobotChess | `apps/roboches/roboches.asm` | §142 | yes |
 | SCRIBE | `apps/scribe/scload.asm` | §95 | no |
@@ -430,6 +435,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | SKIES | `apps/skies/skies.asm` | §88 | yes |
 | SOLITAIRE | `apps/solitaire/solitaire.asm` | §43 | yes |
 | Sound Debug | `apps/snddiag/snddiag.asm` | §127.2 | no |
+| Star Hop | `apps/parlor/starhop.asm` |  | no |
 | Sticky Note | `apps/stiknote/stiknote.asm` | §110.13 | yes |
 | System Check | `apps/syscheck/syscheck.asm` | §118 | yes |
 | TAMEGRAM | `apps/tamegram/tamegram.asm` | §49 | yes |
