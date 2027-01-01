@@ -12658,14 +12658,14 @@ printworkshost: $(BUILD)/pwhost/t_printwrk
 .PHONY: printworks printworksdisk printworkshost
 
 # Parlor games (§153). The desktop and artwork ship inside each package.
-$(eval $(call CC_PACKAGE,lexibay,parlor))
+$(eval $(call CC_PACKAGE,lexical,parlor))
 $(eval $(call CC_PACKAGE,checkers,parlor))
 $(eval $(call CC_PACKAGE,starhop,parlor))
 $(eval $(call CC_PACKAGE,reefline,parlor))
 $(eval $(call CC_PACKAGE,hangman,parlor))
 $(eval $(call CC_PACKAGE,mahjong,parlor))
-PARLOR := lexibay checkers starhop reefline hangman mahjong
-PARLORFILES := $(BUILD)/lexibay.o88 $(BUILD)/checkers.o88 $(BUILD)/starhop.o88 \
+PARLOR := lexical checkers starhop reefline hangman mahjong
+PARLORFILES := $(BUILD)/lexical.o88 $(BUILD)/checkers.o88 $(BUILD)/starhop.o88 \
                $(BUILD)/reefline.o88 $(BUILD)/hangman.o88 $(BUILD)/mahjong.o88
 define PARLOR_GAME
 $(BUILD)/$(1).raw.asm: apps/parlor/parlor.h apps/parlor/desktop.h
@@ -12677,6 +12677,11 @@ $(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h 
 	$(CC) -DPARLOR_HOST -o $$@ $$<
 endef
 $(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
+
+$(BUILD)/lexical.raw.asm: apps/parlor/lexrules.h apps/parlor/lexui.h apps/parlor/lexlink.h
+$(BUILD)/lexical.host: apps/parlor/lexrules.h
+$(BUILD)/lexical.bin: apps/parlor/lexlink.inc apps/os88cable.inc
+$(BUILD)/lexical.art.inc: docs/parlor/lexical-reference.png
 
 .PHONY: parlordisk parlorhost parlor
 parlor: $(PARLORFILES)

@@ -84,7 +84,10 @@ class Game:
         assert self.word("mono") == (adapter in ("herc", "cga"))
         self.x, self.y, right, bottom = self.win.content
         self.scale = 2 if adapter == "cga" else 1
-        assert right - self.x + 1 >= 544 and bottom - self.y + 1 >= 256 // self.scale
+        w, h = (600, 304) if name == "lexical" else (544, 256)
+        assert (
+            right - self.x + 1 >= w and bottom - self.y + 1 >= h // self.scale
+        ), self.win.content
         self.ui.mo.to(16, 36)
         ui.still()
 
@@ -92,6 +95,13 @@ class Game:
         return self.pkg.word(self.sym["_" + var])
 
     def lines(self):
+        if self.name == "lexical":
+            return [
+                self.word("score"),
+                self.pkg.word(self.sym["_score"] + 2),
+                self.word("captain"),
+                self.pkg.read(self.sym["_recent"], 23).split(b"\0")[0].decode("ascii"),
+            ]
         raw = self.pkg.read(self.sym["_status"], 115)
         return [raw[i : i + 23].split(b"\0")[0].decode("ascii") for i in range(0, 115, 23)]
 
@@ -167,34 +177,44 @@ class Game:
             assert self.word("turn") == 2
             self.ui.press("KeyU")
             assert self.word("turn") == 1
-        if self.name == "lexibay":
-            self.click(80, 238)
-            self.click(16, 10)
-            self.click(448, 240)
-            assert self.lines()[3] == "Touch an old letter", self.lines()
+        if self.name == "lexical":
+            self.click(420, 196)
+            self.click(36, 24)
+            self.click(496, 224)
+            assert self.word("count") == 1 and self.lines()[:3] == [28, 16, 0]
+            self.click(544, 250)
+            assert self.word("count") == 0
+            self.ui.keys("F1", "F1")
+            assert not self.word("instructions")
+            if self.args.small:
+                self.ui.press("F5")
+                assert not self.word("net_mode"), "small kernel has no timer lease"
         self.ui.press("F2").still()
         self.ui.close(self.win)
         self.wait("instance released", lambda: self.m.read(self.owner + G.I_STATE, 1)[0] == 0)
         assert self.win.title not in self.ui.titles()
 
-    def lexibay(self):
-        self.measure("KeyS")
+    def lexical(self):
+        self.measure("KeyP")
         if self.args.bench:
             self.shot("-design")
         if self.args.bench:
             self.m.pause()
-            self.m.key("KeyA")
+            self.m.key("KeyI")
             r = self.m.flicker(frames=45)
             self.m.run()
             self.ui.still()
             print("letter flicker", r["settled"], r["moved_frames"], r["worst_transient"])
             assert r["settled"]
         else:
-            self.ui.press("KeyA")
-        self.ui.keys("KeyI", "KeyL", "Enter")
-        self.click(208, 90)
-        self.ui.keys("Tab", "KeyB", "KeyY", "Enter")
-        assert self.lines()[0].split() == ["Tide", "11", "Surf", "5"], self.lines()
+            self.ui.press("KeyI")
+        self.ui.keys("KeyX", "KeyE", "KeyL", "Enter")
+        assert self.lines()[:3] == [28, 0, 1], self.lines()
+        self.click(300, 169)
+        self.ui.keys("Tab", "KeyO", "KeyG", "KeyI", "KeyC")
+        self.click(496, 224)
+        assert self.lines()[:3] == [28, 16, 0], self.lines()
+        assert "LOGIC" in self.lines()[3]
 
     def starhop(self):
         self.measure("Tab")
@@ -294,7 +314,7 @@ def main():
     parser.add_argument(
         "games",
         nargs="*",
-        default=["lexibay", "starhop", "mahjong", "reefline", "checkers", "hangman"],
+        default=["lexical", "starhop", "mahjong", "reefline", "checkers", "hangman"],
     )
     args = parser.parse_args()
     if args.small:

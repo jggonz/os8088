@@ -279059,16 +279059,28 @@ game. A refusal of a finite sound cue never affects play.
 
 | Package | Game contract |
 |---|---|
-| LEXIBAY | Original crossing word game for two local players on an 11 by 11 sea chart. Place letters from a rack, connect plays, score words and compass bonuses. Players judge spelling. |
+| LEXICAL | Two people play crossing words locally or across a null modem. The 15 by 15 board has letter and word multipliers. Players judge spelling. |
 | CHECKERS | English draughts on 8 by 8, compulsory jumps, multiple captures, crowning and loss when blocked. |
 | STARHOP | Chinese checkers on a 121-hole star. Move one space or chain hops to race into the opposite camp. |
 | REEFLINE | Original reef game. Drop shells or pearls into seven columns. Four in a straight line wins. A filled field without a line draws. |
 | HANGMAN | Guess letters from the keyboard or the on-screen alphabet. Repeated guesses are free. Reveal the answer on a loss. |
 | MAHJONG | Mahjong solitaire. Remove matching uncovered tiles free on at least one horizontal side. Support hints and recovery from blocked positions. |
 
-Use game-local logical coordinates, with 352 by 256 for play, plus
-a 192-wide illustrated control strip. A 200-line desktop halves vertical
+Lexical has a 600 by 304 logical desktop with labelled rows and columns,
+seven tiles per rack, recent plays, a bonus key and turn controls.
+The other five games use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
 See the [plan](docs/plans/PARLOR-PLAN.md).
+
+### 153.1 Lexical cable play
+
+The local game starts without a serial lease. Host plays first, Join plays
+second. Use the desktop lease (§115) and `apps/os88cable.inc` at 2400 baud.
+A shared seed deals both hands. Each display shows only its player's rack.
+The only turn messages are a play, a pass or an exchange of the whole rack.
+The 15-byte action holds a tile count and up to seven pairs of zero-based
+row-major cell number and uppercase letter. Local rack order, cursor and
+tentative tiles are private. A repeated turn cannot score twice. Reject
+an illegal turn. Close and Local release the port and stop polling.

@@ -6,8 +6,8 @@ import sys
 from PIL import Image, ImageDraw, ImageOps
 import os88font
 
-GAMES = ('lexibay', 'checkers', 'starhop', 'reefline', 'hangman', 'mahjong')
-TITLES = ('LEXIBAY', 'CHECKERS', 'STAR HOP', 'REEF LINE', 'HANGMAN', 'MAHJONG')
+GAMES = ('lexical', 'checkers', 'starhop', 'reefline', 'hangman', 'mahjong')
+TITLES = ('LEXICAL', 'CHECKERS', 'STAR HOP', 'REEF LINE', 'HANGMAN', 'MAHJONG')
 EGA = [(0,0,0), (0,0,170), (0,170,0), (0,170,170), (170,0,0), (170,0,170),
        (170,85,0), (170,170,170), (85,85,85), (85,85,255), (85,255,85),
        (85,255,255), (255,85,85), (255,85,255), (255,255,85), (255,255,255)]
@@ -59,10 +59,14 @@ def pack(c, m):
 
 def build(key, out):
     i = GAMES.index(key)
-    pictures = [banner(i)]
+    # Lexical fills the window with the board and controls. Reserve the
+    # banner's table slot so all six games can share the same sprite call.
+    pictures = [] if key == 'lexical' else [banner(i)]
     mod = Path('apps/parlor',key+'.py')
     pictures.extend(runpy.run_path(str(mod))['sprites']())
     table = ['_pictures:']
+    if key == 'lexical':
+        table.append('    times 4 dw 0')
     data = bytearray()
     for color, mono in pictures:
         w,h = color.size

@@ -371,7 +371,8 @@ multi-instance:
 - **Games** — Minesweeper, Solitaire, Arkanoid, Missile Command, Dot Delirium,
   [Gorillas](apps/gorillas/README.md) (solo or two-player banana artillery, windowed
   or fullscreen; four-color CGA in fullscreen),
-  Cyclone 88,
+  [Parlor](docs/HOW-PARLOR-WAS-BUILT.md) (Lexical, Checkers, Star Hop,
+  Reef Line, Hangman and Mahjong), Cyclone 88,
   Clear Skies, Tank Attack (a first-person wireframe tank duel that takes the
   whole machine, in 320x200 colour on CGA, Mode X on VGA and 640x200 mono in
   the middle of a Hercules), TameGram and Pixelstein 3D (a raycast
@@ -1008,6 +1009,7 @@ cleanly and runs wrong when C meets this machine.
 | `build/mega*.img`      | 1.44MB / 1.2MB           | **kern_mega**, the protected-mode system for a 286 or later with 1MB or more (`make mega`, released in `286-PLUS/`): `mega.img`/`mega120.img` boot it, `megaapps*.img` is its software disk - the programs built for it, Word and the video player among them - and `megaxtmp3*.img` and `megawin16*.img` carry one program each |
 | `build/zork*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Frotz story floppies (`make zdisk`). The 1.2MB one is the only list here that is a cut rather than a fill — the 1.44MB story set alone overruns it, so `ADVENT5.Z5` and `905.Z5` come off and nine of the eleven stay |
 | `build/word*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Microsoft Word floppies (`make worddisk`) |
+| `build/parlor*.img` | 1.44MB / 720KB / 1.2MB / 360KB | Run `make parlordisk`, then open a game on B. The [play guide](apps/parlor/README.TXT) is also on the disk. |
 | `build/prism*.img` | 1.44MB / 720KB / 1.2MB / 360KB | [Prism](docs/HOW-PRISM-WAS-BUILT.md), 30 graphics studies for XT and later. Run `make prismdisk` and open `PRISM.O88` on B: |
 | `build/scribe*.img`    | 1.44MB / 720KB / 1.2MB / 360KB | Scribe, the fork of Word: one parted package + its welcome documents (`make scribedisk`) |
 | `build/cword*.img`     | 1.44MB / 720KB / 1.2MB / 360KB | Word in C: one package, its overlay a part of it, and `WELCOME.RTF` (`make cworddisk`) |
@@ -1058,7 +1060,7 @@ this geometry too, and so is the everything disk.
 Its clusters are 512 bytes like the 1.44MB disk's rather than 1,024 like the
 two DD disks', so it has 2,371 of them — 1,185KB against 1,423KB — and that
 ratio, not the raw one, is what each disk is measured against. Word,
-Scribe, cword, PaccMan, the C64, the Apple II+, Weave, LOOM and Prism
+Scribe, cword, PaccMan, the C64, the Apple II+, Weave, LOOM, Parlor and Prism
 are small enough that every geometry carries the identical payload. Three are not, and each answers it in its own
 way: the **story disk** is a straight cut, because the 1.44MB story list alone
 is 2,519 clusters and two titles have to come off; the **RunCPM disk** drops

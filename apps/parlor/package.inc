@@ -11,4 +11,7 @@ _parlor_title: db CC_PKG_NAME,0
 %include PARLOR_ART
 section .text
 %include "parlor/paint.inc"
+%ifdef PARLOR_LINK
+%include "parlor/lexlink.inc"
+%endif
     CC_IMAGE_END

@@ -402,7 +402,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Install | `apps/install/install.asm` | §117 | no |
 | LEMMINGS | `apps/lemmings/lemmings.asm` | §116 | no |
 | LOOM | `apps/loom/loom.asm` | `docs/WEAVE-SPEC.md` | yes |
-| LexiBay | `apps/parlor/lexibay.asm` |  | yes |
+| Lexical | `apps/parlor/lexical.asm` | §153.1 | yes |
 | MIDIRack | `apps/midirack/midirack.asm` | §105 | yes |
 | MINES | `apps/mines/mines.asm` | §23 | yes |
 | MISSILE | `apps/missile/missile.asm` | §48 | yes |
