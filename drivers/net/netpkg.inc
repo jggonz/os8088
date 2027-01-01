@@ -356,7 +356,8 @@ NETV_RAWRX   equ 17
 
 NETV_UDP     equ 18             ; UDP FOR A PACKAGE (SPEC.md 72.24): AL = 1
                                 ; bind CX = a port, 0 release. CF=1 AX =
-                                ; NETE_BUSY (one package port at a time)
+                                ; NETE_BUSY (one port a machine: another
+                                ; instance has it, or a raw claim is held)
 NETV_UDPTX   equ 19             ; SI = the payload, CX = its length (<= 512),
                                 ; DI = 6 bytes: the IP address, then the port
                                 ; (a little-endian word). CF=1 AX =

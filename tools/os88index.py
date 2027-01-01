@@ -385,13 +385,22 @@ INCLUDES = [
      "Wire Arena carries os88cable.inc's bodies on it "
      "(docs/plans/completed/WIREARENA-LINK-PLAN.md 12)."),
     ("os88udp.inc", "72.24",
-     "A GAME'S DATAGRAMS ON ETHER.DRV's UDP VERBS: `ud_open` attaches the "
-     "driver if need be, asks our IP address (NETE_NOLINK until DHCP has "
-     "bound: ask again) and binds your `UD_PORT`; `ud_send` to six bytes - an "
+     "A GAME'S DATAGRAMS ON ETHER.DRV's UDP VERBS: `ud_open` binds your "
+     "`UD_PORT`, attaching the driver if nobody answers, and asks our IP "
+     "address (NETE_NOLINK until DHCP has bound, NETE_BUSY while another "
+     "program has the port: ask again); `ud_close` can fail; `ud_send` to six bytes - an "
      "IP address and a port - or everyone (255.255.255.255); `ud_poll` "
      "drains datagrams to your `ud_take` with their source. os88raw.inc's "
      "twin, for a network with an address: a host on UDP is found by a "
      "broadcast and by its address at once (docs/plans/completed/WIREARENA-NET-PLAN.md)."),
+    ("os88match.inc", "155.8",
+     "A WIREGAMES ROOM MATCH FOR A GAME, over os88udp.inc: `mt_arg` reads the "
+     "lobby's ticket in the entry proc (OSAPI_ARG_TEXT), `mt_tick` opens the "
+     "port from the window's timer, `mt_send`/`mt_poll` carry the game's own "
+     "frames to and from the peer, `mt_ident` is an identity that puts seat 0 "
+     "first, `mt_close` gives the port back and can fail, `mt_open` "
+     "(MT_REOPEN) asks for it again. `MT_TICKETONLY` is the ticket and the "
+     "identity alone."),
     ("os88inflate.inc", "106.18",
      "INFLATE for a raw DEFLATE stream held WHOLE: `inflate` takes DS:SI, "
      "writes exactly CX bytes at ES:DI and sets carry on a bad stream. zlib's "

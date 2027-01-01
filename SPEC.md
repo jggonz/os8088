@@ -279338,6 +279338,10 @@ answered through the same ring. There is one code path for both. A datagram from
 the card whose source IP is 0.0.0.0 is dropped, so nothing outside can claim to be
 the local player.
 
+**One port, two halves.** What comes off the card goes to one half only: a datagram of 4 bytes or more that starts `B7h` and
+has a type (+3) below 16 to the server half, everything else to the client half. Giving each both would have
+each count the other's traffic as bad.
+
 **A server machine may play**, and its server stops while it does: there is one
 UDP port a machine, and a fullscreen bracket freezes every other package (§53.2).
 Its own room has started by then. If other rooms are open or playing on it, Start asks first:
@@ -279596,8 +279600,9 @@ name in 13 bytes, its folder's cluster, its volume. The kernel then opens the li
 double-click: **486 of task 0's 512 bytes free at `lnk_open`, measured the same by both routes**, and at most 328 used at the deepest of the
 five games (Byteopoly). Opened straight from the lobby's `ONWAKE` the link stands 52 bytes deeper (62 on `kern_mega`): 434 free there, so it does
 open, but Byteopoly then uses 378. The starter keeps those bytes, as `lnk_open` does nothing, and says nothing, with under 320 left
-(§26.10.3). The image arm's answer is `LD_EABORT` when the starter ran. Anything else is a failure the lobby shows. It does not say that
-the link was posted or opened.
+(§26.10.3). The image arm's answer is CF=1, `AL` = 4 (`LD_EABORT`, which `os88api.inc` does not name) when the starter ran. Anything else is a failure the lobby shows. It does not say that
+the link was posted or opened: the lobby checks for itself, before it starts the starter, that the link's folder cluster is not FFFFh, which
+the document arm refuses and the starter cannot report.
 The game reads the ticket with `OSAPI_ARG_TEXT` in its entry proc.
 
 **The ticket is 20 characters**, and a path may use the other 23:

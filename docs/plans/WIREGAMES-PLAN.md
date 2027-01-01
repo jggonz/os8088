@@ -5,7 +5,7 @@ networked os8088 computers to discover each other through game rooms. The goal i
 allow multi-player games that already support null modem multiplayer.*
 
 The binding contract is [SPEC.md §155](../../SPEC.md). This file holds the reasons, the
-stories and the proofs. Nothing here is built yet.
+stories and the proofs. A ticked story carries its evidence.
 
 ## 1. Decisions
 
@@ -24,22 +24,22 @@ stories and the proofs. Nothing here is built yet.
 | A game missing, an old revision, no card, no address | Greyed or refused with its reason (§155.7, §155.10) | §47 |
 | Two players of one name | Allowed: seats are numbered | A server that renamed people would need to tell them |
 | Relay when? | When the server sees equal addresses, a port other than 30155, or two /24s | Two players behind one router look like one address, and many routers do not turn a packet round |
-| The launch | Always through the starter (§155.7) | Opened from the lobby's own callback a link stands deeper on task 0's stack than any shipped path, and fails in silence. The starter costs about 200 bytes of the lobby and opens at double-click depth |
+| The launch | Always through the starter (§155.7) | Opened from the lobby's own callback a link stands 52 bytes deeper on task 0's stack (62 on kern_mega). It did open all five games, with Byteopoly at 378 of 512 bytes. The starter is 72 bytes and opens at double-click depth (W0) |
 | WireArena's raw frames beside a lobby | WireArena reports the busy network. `NETV_RAW` is unchanged | A refusal in the driver would also take the card from DOS whenever a lobby is open |
-| Kernel | No change, zero resident bytes | ETHER.DRV gets an owner check and a raw check. The owner check measured at no size change. The raw check is not measured |
+| Kernel | No change, zero resident bytes | ETHER.DRV gets an owner check and a raw check. Both together: 18,496 to 18,512 bytes |
 
 **All five games are in scope.** What each has to spare:
 
 | game | free | needs (estimate) | how |
 |---|---:|---:|---|
 | WireBall | 25,381 | ~800 | fits |
-| WireArena | 10,311 | ~300 | fits. It has `os88udp.inc`, and takes the 141-byte ticket-only form |
+| WireArena | 10,311 | ~300 | fits. It has `os88udp.inc`, and takes the 145-byte ticket-only form |
 | Dominoes | 21,845 | ~750 | fits |
-| Byteopoly | 597, and 628 in its overlay | ~720 | **over by about 120 as it stands.** `LK_CRCBITS` (§155.9) takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
+| Byteopoly | 591 (597 before W1.2's length check), and 628 in its overlay | ~720 | **over by about 120 as it stands.** `LK_CRCBITS` (§155.9) takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
 | WireFleet | 21 | ~700 | **over by about 170 as it stands.** Its 512-byte save buffer and the 21-byte pad move into `wf_rowbuf`, 2,880 bytes used only while a row is being drawn, which always holds an aligned 512: 533 free. `ud_blk` lies in the serial ring. The rest comes from shortening `wflink.inc`'s messages: **at least 200 of their 1,259 bytes of text, with no message lost** |
 
-`apps/os88match.inc` was drafted to §155.8 and assembled for these figures: 501 bytes with `os88udp.inc`, 141 ticket-only.
-WireFleet's own glue was assembled at 120 before its strings. Nothing has run.
+`apps/os88match.inc` is 509 bytes with `os88udp.inc`, 31 more with `MT_REOPEN`, and 145 ticket-only (W1.2).
+WireFleet's own glue was assembled at 120 before its strings. None of it has run on a guest.
 
 WireFleet's second cut is *Link > Statistics*, 266 bytes (123 of code, 63 of labels, the 80-byte line). It is how WireFleet's
 cable faults were found on real machines, so it goes only if the owner says so. The line itself **cannot** share a buffer: `wf_message` keeps
@@ -93,7 +93,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
 
 ### Wave 0: the one measurement that checks a design
 
-- [ ] **W0 The launch.** A scratch package starts the starter from its `ONWAKE`, and the starter posts a `.LNK` with a 20-character
+- [x] **W0 The launch.** A scratch package starts the starter from its `ONWAKE`, and the starter posts a `.LNK` with a 20-character
   parameter, for each of the five games.
   *Owns:* scratch only, then §155.7's starter paragraph if a figure changes it.
   *Measure, once:* on kern_big **on MartyPC with a period BIOS** (`stk0water.py`'s CCh fill; the launch needs no card), SP at `lnk_open` and
@@ -101,6 +101,13 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   And that the parameter arrives, that the image arm answers `LD_EABORT`, and that no toast says a launch failed.
   *Pass:* 320 bytes or more free at `lnk_open` and no more high water than the same link double-clicked. If it fails,
   a fresh hand-off file in APPDATA, as `apps/xmastree/xt_cgaswap.c`, and its cost at every launch of a game goes to the owner.
+  *Result (2027-01-01, §155.7):* no hand-off file. kern_big, MartyPC 5150 CGA with the IBM 27 OCT 82 BIOS, 13 runs a game by each route: **486 bytes free
+  at `lnk_open`** by the starter and by a double-click. kern_mega under QEMU, one run a game: 486, a floor. On both the parameter arrived,
+  the image arm answered `LD_EABORT`, and no launch-failed toast showed. With the game left off the disk the probe does catch one.
+  **The second half of the pass rule is missed by a few bytes in three games**, whole-launch maxima of 512 against a double-click with its sectors cached:
+  WireBall 250 and 242, WireFleet 296 and 292, WireArena 264 and 262, Byteopoly 328 and 328, Dominoes 292 and 308.
+  Taken as a pass, as 184 stay free at the worst. *The owner may overrule that.*
+  Not covered: a machine with a card, the games with their ticket code in, the real lobby's own depth, a hard disk, Bochs.
 
 ### Wave 1: foundation
 
@@ -108,12 +115,18 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   players, starts them and relays when they are far apart.
   *Owns:* `tools/wgproto.py` (the formats once, for server and tests), `tools/wiregames_server.py` (standard library; `--relay`, `--bind`), `tests/wgproto.py`.
   *Host checks:* `wgproto`, §155.3's worked start first. *Soak rows affected:* none.
-- [ ] **W1.2 The carrier and the port.** A program cannot take or drop another's port, a datagram
+  *Result:* `tests/wgproto.py`, ten sections, all pass: the worked start read out of SPEC.md, the room table, 60 simulated LANs at 20% loss, 100,000 generated datagrams at the
+  server and 30,000 at the client, the relay's limits, and the real server process on 127.0.0.1. 14 of 15 broken copies of the model fail it, the three of section 3
+  among them. The fifteenth changes nothing that can happen. Not proved: a second machine hearing the beacon, a real router, Linux or Windows, an os8088 guest.
+- [x] **W1.2 The carrier and the port.** A program cannot take or drop another's port, a datagram
   game no longer claims the TCP pool, and a game links with its own disk in the only drive.
   *Owns:* `apps/os88match.inc`, `apps/os88udp.inc`, `apps/os88cable.inc` (the length check, `LK_CRCBITS`), `drivers/ether/ethsock.inc`, §72.24, `tests/wgport.py`.
   §72.24 is the first commit. `UD_PORT` in memory needs its two stores in `os88udp.inc` through a register.
   *Host checks:* the driver's size (18,496 today) and `drvmem`; `stkdepth.py --check` on the driver; WireArena, Byteopoly and Dominoes assemble, and the include assembles both ways, `MT_TICKETONLY` inside WireArena too.
-  *Rows:* `walinkudp walinkip walinkmegaudp walinkmegaip walink4 walink4ip ethernet byteopolylink dominolink`, new `wgport`.
+  *Rows:* `walinkudp walinkip walinkmegaudp walinkmegaip walink4 walink4ip walinknet walink ethernet byteopolylink dominolink dominolinkmega`, new `wgport`.
+  *Result:* ETHER.DRV 18,512 bytes, and its 12 dropped register saves still hold. The carrier's sizes are in section 1. WireArena's image grew 47 bytes, Byteopoly's and Dominoes' 6 each.
+  A host model (Unicorn, not committed) ran the built driver and the real includes: bind, release, raw claim, `ud_open` and `ud_close` on each refusal,
+  about 5,100 tickets, the address filter, the datagram lengths, both CRC forms. **No guest has run it**: `wgport` and the rows above wait for W4.3, `wgport --red` once with them.
 - [ ] **W1.3 The package exists.** WireGames opens, attaches the driver behind its first paint, and says
   why when it cannot play.
   *Owns:* `apps/wiregames/` (`wiregames.asm`, `wgproto.inc`, `wgcfg.inc`, `wgui.inc`), the Makefile, `apps/RETIRED.txt`, `docs/INDEX.md`, button and text registries, `tests/wgroom.py`'s

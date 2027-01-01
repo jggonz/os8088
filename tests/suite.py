@@ -12818,6 +12818,22 @@ SOAK = [
         "and with the lobby's quiet-peer drop off.",
         needs=("qemu", "nasm"),
         wants=("build/wirerena.img", "build/os8088.img"), timeout=420),
+    Row("wgproto", "soak", py("tests/wgproto.py"), 17.0,
+        "WIREGAMES' PROTOCOL (§155.3-155.7), host only: §155.3's worked start "
+        "read out of SPEC.md, every format and room transition, simulated "
+        "LANs of 2-4 machines that lose datagrams, 100,000 damaged ones at "
+        "the server, the relay's limits, and tools/wiregames_server.py "
+        "itself on 127.0.0.1. Red with LIST's record at 27 bytes, with the "
+        "relay taking an unrecorded sender, or not counting as hearing."),
+    Row("wgport", "soak", py("tests/wgport.py"), 60.0,  # secs NOT MEASURED: no
+        # run yet (WIREGAMES-PLAN W1.2). Put the figure of the first one here
+        "ONE UDP PORT, TWO PROGRAMS (§72.24, 155.9): two packages on "
+        "apps/os88udp.inc and one QEMU NE2000. The second is told BUSY and "
+        "its release does nothing, a release on a busy card fails and is "
+        "asked again, a port held with no address is let go, a bind under a "
+        "raw claim is BUSY. `--red` takes the owner check out of it.",
+        needs=("qemu", "nasm"),
+        wants=("build/os8088.img", "build/ether.bin"), timeout=240),
     Row("walink4ip", "soak", py("tests/walink4.py", "--ip"), 31.0,
         "WIREARENA, THREE JOINED BY ADDRESS (WIREARENA-NET-PLAN 6.1): "
         "walink4's relay dropping every broadcast to WireArena's port; B "
