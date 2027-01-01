@@ -59,13 +59,17 @@ def pack(c, m):
 
 def build(key, out):
     i = GAMES.index(key)
-    # Lexical fills the window with the board and controls. Reserve the
-    # banner's table slot so all six games can share the same sprite call.
-    pictures = [] if key in ('lexical', 'checkers') else [banner(i)]
+    # Wide boards reserve the unused banner slot in the sprite table.
+    wide = key in ('lexical', 'checkers', 'starhop')
+    pictures = [] if wide else [banner(i)]
     mod = Path('apps/parlor',key+'.py')
     pictures.extend(runpy.run_path(str(mod))['sprites']())
-    table = ['_pictures:']
-    if key in ('lexical', 'checkers'):
+    table = []
+    if key == 'starhop':
+        table.append(f'_sh_buttons: dw {len(pictures)}')
+        pictures.extend(runpy.run_path('apps/parlor/shbuttons.py')['actions']())
+    table.append('_pictures:')
+    if wide:
         table.append('    times 4 dw 0')
     data = bytearray()
     for color, mono in pictures:

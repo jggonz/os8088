@@ -17,4 +17,7 @@ section .text
 %ifdef PARLOR_CHECKERS
 %include "parlor/ckfile.inc"
 %endif
+%ifdef PARLOR_STAR
+%include "parlor/shfile.inc"
+%endif
     CC_IMAGE_END

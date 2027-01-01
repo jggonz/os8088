@@ -84,7 +84,7 @@ class Game:
         assert self.word("mono") == (adapter in ("herc", "cga"))
         self.x, self.y, right, bottom = self.win.content
         self.scale = 2 if adapter == "cga" else 1
-        w, h = (600, 304) if name in ("lexical", "checkers") else (544, 256)
+        w, h = (600, 304) if name in ("lexical", "checkers", "starhop") else (544, 256)
         assert (
             right - self.x + 1 >= w and bottom - self.y + 1 >= h // self.scale
         ), self.win.content
@@ -104,6 +104,9 @@ class Game:
             ]
         if self.name == "checkers":
             return [self.word(k) for k in ("turn", "jumps", "picked", "dest", "saved")]
+        if self.name == "starhop":
+            return [self.word(k) for k in ("mode", "turn", "player", "history",
+                                           "waiting", "selected", "focus", "hops")]
         raw = self.pkg.read(self.sym["_status"], 115)
         return [raw[i : i + 23].split(b"\0")[0].decode("ascii") for i in range(0, 115, 23)]
 
@@ -174,6 +177,8 @@ class Game:
         if self.name == "hangman":
             self.ui.keys("KeyE", "KeyI", "KeyR")
             assert self.word("phase") == 2
+        if self.name == "starhop":
+            self.starhop_controls()
         if self.name == "checkers":
             self.ui.press("F3").still()
             self.click(96, 101)
@@ -227,14 +232,58 @@ class Game:
         assert self.lines()[:3] == [28, 16, 0], self.lines()
         assert "LOGIC" in self.lines()[3]
 
+    def marble_map(self):
+        return self.pkg.read(self.sym["_board"], 21 * 32)
+
     def starhop(self):
+        assert self.lines()[:5] == [5, 0, 1, 0, 0], self.lines()
+        before = self.marble_map()
         self.measure("Tab")
-        self.ui.press("KeyM")
-        self.click(164, 198)
-        self.click(152, 184)
+        assert self.word("focus") and not self.word("selected")
+        self.ui.press("Escape")
+        self.click(552, 266)  # Hint
+        src, dst = self.word("selected"), self.word("focus")
+        assert src and dst and before[src] == 1 and before[dst] == 0
+        assert self.pkg.read(self.sym["_legal"] + dst, 1) == b"\x02"
+        self.shot("-hint")
+        self.click(510, 236)  # Jump
+        self.wait("five replies", lambda: not self.word("waiting"))
+        assert self.lines()[:5] == [5, 0, 1, 6, 0], self.lines()
+        after = self.marble_map()
+        assert after[dst] == 1 and after[src] != 1
+        for team in range(1, 7):
+            assert after.count(team) == 10
+            assert any(n == team and after[i] != n for i, n in enumerate(before))
+        self.ui.press("F3").still()
+        self.click(464, 266)  # Undo an entire six-move round.
+        assert not self.word("history") and self.marble_map() == before
+        self.ui.press("F4").still()
+        assert self.word("history") == 6 and self.marble_map() == after
+        self.ui.press("KeyH").still()
+        assert self.word("selected") and self.word("focus"), self.lines()
+        if self.args.showcase:
+            # All turns from the normal opening, ending with a hop over aqua.
+            for _ in range(10):
+                self.ui.press("Enter").still()
+                if self.word("hops"):
+                    self.ui.press("Enter").still()
+                self.wait("full round", lambda: not self.word("waiting"))
+                self.ui.press("KeyH").still()
+            src, dst = self.word("selected"), self.word("focus")
+            print("Star Hop preview", src, dst, self.marble_map()[(src + dst) // 2])
+
+    def starhop_controls(self):
+        self.ui.keys("F1", "F1").still()
+        assert not self.word("help_open")
+        self.ui.keys("KeyM", "KeyM").still()
+        assert self.lines()[:5] == [1, 0, 1, 0, 0], self.lines()
+        self.click(194, 224)
+        self.click(180, 208)
         assert self.word("player") == 2, self.lines()
-        self.ui.keys("KeyM", "KeyM", "KeyM", "Tab", "Enter")
-        assert self.word("selected") != 0
+        self.ui.keys("KeyM", "KeyM", "KeyM", "Tab", "Enter").still()
+        assert self.word("mode") == 4 and self.word("selected") != 0
+        self.click(450, 294)
+        assert self.word("mode") == 5 and self.word("selected") == 0
 
     def checkers(self):
         self.measure("Tab")
@@ -316,6 +365,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", choices=MACHINES, default="vga")
     parser.add_argument("--shots", type=Path)
+    parser.add_argument("--showcase", action="store_true",
+                        help="play eleven rounds before the Star Hop capture")
     parser.add_argument(
         "--bench", action="store_true", help="MartyPC callback cycles and frame sampling"
     )

@@ -12678,9 +12678,14 @@ $(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h 
 endef
 $(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
 
-$(BUILD)/checkers.raw.asm: apps/parlor/ckfile.h apps/parlor/ckdesk.h
+$(BUILD)/checkers.raw.asm: apps/parlor/ckfile.h apps/parlor/boarddesk.h
 $(BUILD)/checkers.bin: apps/parlor/ckfile.inc apps/os88data.inc
 $(BUILD)/checkers.art.inc: docs/parlor/checkers-reference.png
+$(BUILD)/starhop.raw.asm: apps/parlor/boarddesk.h apps/parlor/shfile.h apps/parlor/shui.h apps/parlor/shboard.h
+$(BUILD)/starhop.bin: apps/parlor/shfile.inc apps/os88data.inc
+$(BUILD)/starhop.art.inc: docs/parlor/starhop-reference.png apps/parlor/shbuttons.py
+$(BUILD)/shfile.host: tests/parlor/shfile.c apps/parlor/starhop.c apps/parlor/shfile.h apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $@ $<
 $(BUILD)/lexical.raw.asm: apps/parlor/lexrules.h apps/parlor/lexui.h apps/parlor/lexlink.h
 $(BUILD)/lexical.host: apps/parlor/lexrules.h
 $(BUILD)/lexical.bin: apps/parlor/lexlink.inc apps/os88cable.inc
@@ -12688,7 +12693,7 @@ $(BUILD)/lexical.art.inc: docs/parlor/lexical-reference.png
 
 .PHONY: parlordisk parlorhost parlor
 parlor: $(PARLORFILES)
-parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR)))
+parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR) shfile))
 	@set -e; for test in $^; do "$$test"; done
 #> [Applications] parlordisk :: Six board and word games in all four floppy geometries
 parlordisk: $(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img

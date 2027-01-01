@@ -13,7 +13,7 @@ void game_key(int ascii, int scan);
 void game_button(int index);
 void game_tick(void);
 
-#ifdef CHECKERS
+#if defined(CHECKERS) || defined(STARHOP) || defined(LEXICAL)
 #define PLAY_W 600
 #define PLAY_H 304
 #else
@@ -51,8 +51,8 @@ void cue(int hz);
 int later(int ticks);
 int rnd(int n);
 #include "desktop.h"
-#ifdef CHECKERS
-#include "ckdesk.h"
+#if defined(CHECKERS) || defined(STARHOP)
+#include "boarddesk.h"
 #endif
 #endif
 #endif

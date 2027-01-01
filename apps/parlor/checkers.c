@@ -2,9 +2,9 @@
 #include "parlor.h"
 
 void ck_file(int save);
-int ck_hit(int x,int y);
+int board_hit(int x,int y);
 #ifdef PARLOR_HOST
-static int shift, mono, pressed, redraw, ck_redraw;
+static int shift, mono, pressed, redraw, board_redraw;
 static char span[23];
 int parlor_diff(char *old,char *s);
 #endif
@@ -310,7 +310,7 @@ static int proposal(void)
     return n;
 }
 
-int ck_hit(int x,int y)
+int board_hit(int x,int y)
 {
     if (help_open) return 9;
     if (y>=288) {
@@ -326,7 +326,7 @@ int ck_hit(int x,int y)
 void game_click(int x,int y)
 {
     int b;
-    b=ck_hit(x,y);
+    b=board_hit(x,y);
     if (b==1) game_key(13,0);
     else if (b==2) game_key('U',0);
     else if (b==3) game_key('H',0);
@@ -344,12 +344,12 @@ void game_key(int ascii,int scan)
     int d,i,p;
     if (scan==59 || ascii=='?' || help_open) {
         help_open=!help_open;
-        ck_redraw=1;
+        board_redraw=1;
         return;
     }
     if (scan==60) {
         game_new();
-        ck_redraw=1;
+        board_redraw=1;
     } else if (scan==61 || scan==62) ck_file(scan==61);
     else if (ascii=='U') game_button(1);
     else if (ascii=='M') game_button(2);

@@ -3,7 +3,7 @@ PARLOR                         Six games for os8088
 
 Double-click a game on this disk. Close its window to quit.
 New or F2 starts again. Leave the Parlor disk in the drive when
-saving or loading a Checkers game. Buttons act on release.
+saving or loading Checkers or Star Hop. Buttons act on release.
 
 LEXICAL    Two people play crossing words, locally or by null modem.
   For a first play, type PIXEL across H8 and press Enter. Player two
@@ -40,10 +40,16 @@ CHECKERS   Red moves up. Play against the computer or press M
   that game, including up to twelve previous turns for undo.
 
 STAR HOP   Race all ten marbles into the opposite point of the star.
-  Move to an adjacent hole or jump over a neighbour. Continue jumping
-  or click your moving marble to finish. Tab and Enter choose a marble
-  or landing. U takes back a turn. M restarts with the next seating,
-  cycling through solo, two, three, four and six players.
+  You start as Red against five computer opponents. M starts a new
+  game with the next seating. Cycle through one computer, two, three,
+  four or six local players and back to five computers.
+  Click a marble and a marked hole. Step to a neighbour or hop over
+  any marble. Keep hopping or click your moving marble to finish.
+  Tab or arrows browse marbles and destinations. H suggests a move.
+  Enter plays the selected action. Esc cancels a selection or chain.
+  U undoes a turn, including all computer replies. F1 opens help.
+  F2 restarts. F3 saves on this disk and F4 loads the last game.
+  Finish or cancel a chain and wait for your turn before saving.
 
 REEF LINE  Click a column or press 1 to 7 to drop a shell or pearl.
   Align four in a row, column or diagonal. M starts a fresh game with

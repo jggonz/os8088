@@ -96,6 +96,6 @@ void ck_file(int save)
     generate();
     if (!nmoves && !won) won=3-turn;
     note="Game loaded";
-    ck_redraw=1;
+    board_redraw=1;
     reply();
 }

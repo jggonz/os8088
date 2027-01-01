@@ -170,7 +170,7 @@ static void panel_moves(void)
     game_click(340,294);
     assert(file_action==1);
     game_key(0,59);
-    assert(help_open && ck_redraw);
+    assert(help_open && board_redraw);
     game_draw(1);
     game_click(22,34);
     assert(!help_open);
