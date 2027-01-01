@@ -1,4 +1,4 @@
-; Cuban Dominoes (SPEC.md 152): the shim around domino.c.
+; Cuban Dominoes (SPEC.md 153): the shim around domino.c.
 %define CC_PKG_NAME 'Cuban Dominoes'
 %define CC_ICON "domino/icon.inc"
 %define CC_STACK_CLASS OS88_HIGH | OS88_HIGHMEM

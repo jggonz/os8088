@@ -1,4 +1,4 @@
-/* dm_win.c - the window on the desktop (SPEC.md 152.4, 152.5): it opens the
+/* dm_win.c - the window on the desktop (SPEC.md 153.4, 153.5): it opens the
  * game, and it holds the serial port, which may only be opened from here. */
 
 unsigned dm_load(void *buf, unsigned cap);      /* dm_file.inc */
@@ -27,7 +27,7 @@ static const char *cable_items[] = { "Automatic", "COM1", "COM2", "Disconnect" }
 static struct os88_menuset menus = { "Dominoes", 0, 2,
     { { "Game", game_items, 1 }, { "Cable", cable_items, 4 } } };
 
-/* ---- the layout (152.7). Everything is from the content's corner ------------- */
+/* ---- the layout (153.7). Everything is from the content's corner ------------- */
 #define TXT_X  176
 #define TXT_N  33
 #define ROWS   7                        /* six lines of steps, then the note */

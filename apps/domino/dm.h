@@ -1,4 +1,4 @@
-/* dm.h - Cuban Dominoes (SPEC.md 152): what its files share. */
+/* dm.h - Cuban Dominoes (SPEC.md 153): what its files share. */
 #ifndef DM_H
 #define DM_H
 
@@ -65,7 +65,7 @@ int  pips_left(int seat);
 word match_check(void);
 int  match_ok(void);                    /* a saved match makes sense */
 
-/* ---- the art part's directory, in words (SPEC.md 152.3) ---------------- */
+/* ---- the art part's directory, in words (SPEC.md 153.3) ---------------- */
 #define DL_MAGIC 0
 #define DL_W     1              /* the screen, in bytes across and rows */
 #define DL_H     2

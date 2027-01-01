@@ -1,4 +1,4 @@
-/* Two machines on a bad cable (SPEC.md 152.4): each plays whole matches over
+/* Two machines on a bad cable (SPEC.md 153.4): each plays whole matches over
  * frames that are lost, doubled and held up, and a cable that is pulled. The
  * tables must agree at every shared count.     make dominohost */
 #include <stdio.h>

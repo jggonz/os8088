@@ -1,6 +1,6 @@
 # How Cuban Dominoes was built
 
-The contract is SPEC.md §152, the stories are in
+The contract is SPEC.md §153, the stories are in
 [the plan](plans/CUBAN-DOMINOES-PLAN.md), the code is `apps/domino/`.
 
 ## The brief

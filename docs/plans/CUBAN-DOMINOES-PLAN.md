@@ -12,7 +12,7 @@ The binding contract is SPEC.md §152. The diary is
   EGA, Hercules and CGA, each with a layout made for it.
   *Evidence:* `dominovga`, `dominoega`, `dominoherc`, `dominocga`, `dominosmall`.
 - [x] **Play:** I play a whole match with a computer partner against two computer
-  rivals, by keyboard or mouse, and it scores as §152.1 says.
+  rivals, by keyboard or mouse, and it scores as §153.1 says.
   *Evidence:* `dominohost`; the walk in each row above, mouse included.
 - [x] **Two computers:** we join over a null modem as partners or as rivals. A pulled
   cable pauses the match and it goes on afterwards.

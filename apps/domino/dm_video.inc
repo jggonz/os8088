@@ -1,4 +1,4 @@
-; dm_video.inc - Cuban Dominoes' drawing (SPEC.md 152.2), for the inside of
+; dm_video.inc - Cuban Dominoes' drawing (SPEC.md 153.2), for the inside of
 ; its bracket. Near cdecl (SPEC.md 73.3): BP, DS, ES, DF kept, the rest not.
 ; x is a BYTE column everywhere but in dv_rect and the pointer, and every
 ; picture is opaque. Two families of card: four planes (VGA 12h, EGA 10h, and
@@ -16,7 +16,7 @@ dv_lit: db 0, 0, 0FFh, 0, 0FFh, 0FFh, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     out dx, ax
 %endmacro
 
-; void dv_modeset10(void): the EGA's 640 x 350 after fsx_mode 0Dh (152.2)
+; void dv_modeset10(void): the EGA's 640 x 350 after fsx_mode 0Dh (153.2)
 _dv_modeset10:
     push bp
     push es

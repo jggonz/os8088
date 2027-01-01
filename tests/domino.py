@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuban Dominoes (SPEC.md 152) in the guest.
+"""Cuban Dominoes (SPEC.md 153) in the guest.
 
     domino.py --play MACHINE [--small | --ega] [--shots DIR]
         the title, a hand played by the keys to its end, the options kept on

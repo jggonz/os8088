@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuban Dominoes' pictures (SPEC.md 152.3).
+"""Cuban Dominoes' pictures (SPEC.md 153.3).
 
   python3 tools/os88domino.py build OUTDIR    the package's parts (make does this)
   python3 tools/os88domino.py convert         apps/domino/art/*.png -> art/native/

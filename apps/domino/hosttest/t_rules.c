@@ -1,4 +1,4 @@
-/* The rules and the computer seats by themselves (SPEC.md 152.1): a few
+/* The rules and the computer seats by themselves (SPEC.md 153.1): a few
  * thousand hands, every play checked against a second reading of the rules,
  * and a second copy of the match run beside the first, as a cable does it.
  *     make dominohost */

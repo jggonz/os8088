@@ -1,5 +1,5 @@
 /* dm_ui.c - the table, the title and the loop inside the bracket (SPEC.md
- * 152.2). Nothing here calls a desktop drawing slot: the screen is ours, and
+ * 153.2). Nothing here calls a desktop drawing slot: the screen is ours, and
  * dm_video.inc draws on it. Seats are absolute; a VIEW seat is counted from
  * the person at this machine: 0 me, 1 right, 2 partner, 3 left. */
 
@@ -45,7 +45,7 @@ struct save {
 static struct save opt = { 'D', 1, L_FRIENDLY, 100, 0, 1, 0, PARTNERS };
 
 static int me;                          /* the seat at this machine */
-static int crowd;                       /* the seats people share it from, or 0 (152.6) */
+static int crowd;                       /* the seats people share it from, or 0 (153.6) */
 static int cover;                       /* 0 my tiles are up, 1 down, 2 down and asking */
 static int screen;                      /* PL_TITLE or PL_TABLE */
 static int quit;
@@ -139,7 +139,7 @@ static void upright(int t, int xb, int y)
     pic(L[DO_HAND] + (unsigned)((10 + thi[t]) * s), xb, y + h, 4, h);
 }
 
-/* ---- the track (152.2) -------------------------------------------------------- */
+/* ---- the track (153.2) -------------------------------------------------------- */
 static unsigned char cell[CHMAX], len[CHMAX];   /* a tile's first cell, cells */
 static int cx, cy;                              /* where() answers */
 static int cells;                               /* cells on the track */
@@ -812,7 +812,7 @@ static void menu_show(void)
 
 /* The picture comes off the disk a pass of its rows at a time and is not kept.
  * The menu is there first and works: step() asks for one pass between two
- * looks at the keyboard, so the picture fades in behind it (152.2). */
+ * looks at the keyboard, so the picture fades in behind it (153.2). */
 static int title_at, title_n, title_part;       /* the next pass, passes, the first's part */
 static const char *notice;                      /* a line over the menu */
 

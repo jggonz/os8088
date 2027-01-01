@@ -279001,15 +279001,63 @@ Eight scores and the mouse, invert and sound choices are in
 `tests/zepton_cart.json`, numbers recorded from the cart. `zeptonplay`,
 `zeptonvga` and `zeptonherc` play it through on MartyPC.
 
-## 152. CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`)
+## 152. Prism — a gallery of moving geometry and ray tracing (`apps/prism/`, `PRISM.O88`)
+
+### 152.1 Using the gallery
+
+Prism runs in a desktop window. Pick one of five collections and one of its six
+studies with the mouse. Left and Right cycle through the whole catalogue,
+Up and Down change collection, and 1 through 6 select within it. Space
+holds or resumes the picture, the period advances a single frame or
+render band, and R restarts the current study. The first frame appears
+even when the viewer has paused. Rendered stills stay visible on
+completion. Space reruns a finished still and period restarts it paused.
+Switching studies abandons unfinished work. T toggles a tour that moves
+on after a motion study has played or after a completed render has been
+on display for several seconds. Pausing suspends the tour. Resuming
+starts a fresh viewing interval.
+
+### 152.2 Composing a study
+
+These are source plug-ins linked into one movable package. The worker
+calls one near routine per collection, with DS = ES = package data,
+DF clear. A routine can spend AX through DI and BP and returns with
+segments, stack and DF intact. No OS calls or pointers kept across calls.
+The byte `pr_item` selects 0..5, `pr_phase` is the angle byte (256 per
+turn), `pr_tick` the frame number word starting at zero, `pr_cpu` the
+§41 tier byte and `pr_mono` a byte flag. The signed byte table `pr_sin`
+has 256 samples at amplitude 127 from `apps/wire/wiresin.inc`.
+
+The logical black canvas is 256 × 144. Write a standard 0..15 colour
+to byte `pr_ink`. Call `pr_dot` with AX = x and BX = y, `pr_line` with
+AX,BX to CX,DX inclusive, or `pr_span` with AX..CX inclusive on row BX.
+They preserve all general registers. Point and span clip signed coordinates,
+line endpoints must be on the canvas. The presenter owns pixel aspect,
+plane layout and monochrome rendering. Motion callbacks receive a clear
+surface. The ray and fractal callbacks each add a strip starting at byte `pr_row`, of
+height byte `pr_rows`. A strip replaces every pixel in those rows. The caller supplies contiguous full-width bands
+starting at row zero and ending at 144. Only complete work for the
+current selection can become visible.
+
+### 152.3 Cost and compatibility
+
+Use only 8086 integer operations on XT, AT and later machines. No
+coprocessor, private video mode, kernel extension or external scene file
+is required. Keep both the published picture and the one being drawn
+inside the package's §20.1.1 limit. A repaint restores the published
+picture without running a study again. The graphics lock protects
+publication and display, and the window manager owns clipping and
+lifetime. Animation updates leave the controls alone.
+
+## 153. CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`)
 
 Four-handed partnership dominoes with a double-nine set, played full screen.
 You sit at the near side of the table, your partner opposite, a rival on each
 side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two to four people can share
-one computer (§152.6), or two people on two computers a null modem (§115). `make domino` builds it and
+one computer (§153.6), or two people on two computers a null modem (§115). `make domino` builds it and
 `make dominodisk` its disks.
 
-### 152.1 Rules
+### 153.1 Rules
 
 - 55 tiles. Each seat is dealt 10 and **15 sleep**: nobody draws.
 - Play runs counter-clockwise. The seats are numbered that way from 0. Seats 0
@@ -279027,7 +279075,7 @@ one computer (§152.6), or two people on two computers a null modem (§115). `ma
 
 These follow pagat.com's *Cuban Dominoes*. It allows, rather than requires, that last redeal.
 
-### 152.2 The table
+### 153.2 The table
 
 The line of play lies on a fixed **track** of 24-pixel-wide cells folded in four
 rows, three cell heights apart, joined at alternate ends by two cells. A tile
@@ -279064,10 +279112,10 @@ again, centred. At most 37 tiles can be played (74 cells) and the track holds 10
 - The 13-row letters are WIN16's Terminal (`apps/win16/fonts/trm12.txt`, LGPL) with a plain
   zero. CGA uses the system's 8 x 8.
 
-### 152.3 Parts
+### 153.3 Parts
 
 The package's image holds the program. Its lazy, compressed parts are one art
-part for each adapter, the title picture's passes (152.2), and the window's pictures in
+part for each adapter, the title picture's passes (153.2), and the window's pictures in
 colour (three, 136 x 64, four planes) and in black and white (136 x 64 and 136 x 32). An art part
 starts with a directory of words (`DL_*`, `apps/domino/dm.h`) that holds the
 adapter's whole layout, so the program has no per-adapter constant.
@@ -279077,7 +279125,7 @@ native pictures in `apps/domino/art/native/` from the generated sources beside t
 Tiles, pips, arrows and racks are vector shapes that `build` rasterises for each
 adapter's pixel shape.
 
-### 152.4 Two computers
+### 153.4 Two computers
 
 The framer and port search are `apps/os88cable.inc`'s through Byteopoly's bridge
 (`apps/byteopoly/bp_cable.inc`), 2400 baud. The lease is opened from the launcher window,
@@ -279101,13 +279149,13 @@ run the same rules from one seed, so the computer seats think alike on both and
 - Five seconds of silence shows CABLE LOST and play waits. It resumes by itself.
   A peer with a new nonce has restarted, which ends the match.
 
-### 152.5 State
+### 153.5 State
 
 `SYSTEM/APPDATA/DOMINO.DAT` keeps the options and a solo match, written when the
 bracket ends. A cable match is not saved. A file is believed only if `match_ok`
 finds every index inside its table and every tile in one place.
 
-### 152.6 Several people at one computer
+### 153.6 Several people at one computer
 
 - `opt.who` holds the chairs people sit in (bits 0-3) and the window's card (bits 4-5: 0 one
   player, 1 friends here, 2 two computers). With card 1, no peer and two or more chairs
@@ -279122,7 +279170,7 @@ finds every index inside its table and every tile in one place.
 - A person who cannot play passes without being asked.
 - A shared match is not played over the cable.
 
-### 152.7 The window
+### 153.7 The window
 
 Three picture cards choose how to play: **Just me**, **Friends here**, **Two computers**. The
 panel under them belongs to the chosen card: a diagram at the left, numbered steps, and the

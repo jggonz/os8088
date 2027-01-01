@@ -1,4 +1,4 @@
-/* dm_rules.c - the rules and the computer seats (SPEC.md 152.1). No OS call
+/* dm_rules.c - the rules and the computer seats (SPEC.md 153.1). No OS call
  * and no picture: hosttest/ runs this file as it is. On a cable both machines
  * run it from one seed, so nothing here may look at anything but `m`. */
 

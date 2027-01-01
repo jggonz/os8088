@@ -1,4 +1,4 @@
-/* dm_link.c - the cable (SPEC.md 152.4). Frames and port search are
+/* dm_link.c - the cable (SPEC.md 153.4). Frames and port search are
  * apps/os88cable.inc's, through Byteopoly's bridge bp_ck_*. hosttest/t_link.c
  * runs two of these against each other over a bad wire, so every word of
  * state is in this file and time comes from os88_ticks(). */

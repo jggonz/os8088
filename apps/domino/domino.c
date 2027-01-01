@@ -1,4 +1,4 @@
-/* Cuban Dominoes for os8088 (SPEC.md 152). One translation unit (73.1): the
+/* Cuban Dominoes for os8088 (SPEC.md 153). One translation unit (73.1): the
  * rules and the cable know nothing of the system and are what hosttest/ runs. */
 #include "os88.h"
 #include "dm.h"

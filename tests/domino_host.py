@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuban Dominoes' host tests (SPEC.md 152): apps/domino/hosttest/t_*.c over the
+"""Cuban Dominoes' host tests (SPEC.md 153): apps/domino/hosttest/t_*.c over the
 shipped rules and cable C, in a private directory. `make dominohost` is the same."""
 from pathlib import Path
 import subprocess

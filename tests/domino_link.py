@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuban Dominoes over a null modem (SPEC.md 152.4): two QEMU guests, each on
+"""Cuban Dominoes over a null modem (SPEC.md 153.4): two QEMU guests, each on
 the other's serial port through tests/wireball.py's byte bridge, which here
 also damages bytes and is unplugged once. The port search, the deal, a hand
 as rivals with the two tables alike at every count, and a peer that starts
