@@ -3685,6 +3685,8 @@ DRIVERS += $(BUILD)/usbmouse.drv
 # It shares DRVC_POINT with USBMOUSE.DRV, so the two rows are alternatives;
 # attach's class fence refuses a second publisher. It is optional and unticked.
 DRIVERS += $(BUILD)/pc1mouse.drv $(BUILD)/lightpen.drv
+# ...and SPEC.md 9.18's INPORT.DRV, a drv_tab row on kern_big and kern_mega
+DRIVERS += $(BUILD)/inport.drv
 # ...and SPEC.md 137's JOYSTICK.DRV, the game port: a drv_tab row with
 # SYSTEM.CFG bit 13, not wanted by default (the boot's sniff ticks it as the
 # machine's default when a stick answers, SPEC.md 137.2). kern_big and
@@ -3792,7 +3794,7 @@ endif
 # ...LESS JOYSTICK.DRV (SPEC.md 137.1) and ZIP.DRV (SPEC.md 138.1): kern_emu
 # has no row for either - the owner's decisions; no VM it targets emulates a
 # game port or a parallel-port Zip
-EMUDRIVERS = $(filter-out $(BUILD)/joystick.drv $(BUILD)/zip.drv,$(DRIVERS)) $(BUILD)/vmmouse.drv
+EMUDRIVERS = $(filter-out $(BUILD)/joystick.drv $(BUILD)/zip.drv $(BUILD)/inport.drv,$(DRIVERS)) $(BUILD)/vmmouse.drv
 
 # ...and where that build goes. UP HERE WITH $(EMUDRIVERS) rather than down
 # with `make emu`, where $(SMALLDIR) sits beside `make small`, because the
@@ -5163,6 +5165,14 @@ $(BUILD)/lightpen.bin: drivers/lightpen/lightpen.asm drivers/os88drv.inc apps/os
 $(BUILD)/lightpen.drv: $(BUILD)/lightpen.bin tools/os88drv.py $(PKGZSTAMP)
 	$(OS88DRV) $< -o $@
 
+# INPORT.DRV - the Microsoft InPort bus mouse (SPEC.md 9.18)
+$(BUILD)/inport.bin: drivers/inport/inport.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I drivers/ -I apps/ -o $@ $<
+	@echo "inport: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/inport.drv: $(BUILD)/inport.bin tools/os88drv.py $(PKGZSTAMP)
+	$(OS88DRV) $< -o $@
+
 # PC1MOUSE.DRV - the Olivetti PC1's Yamaha V6335D mouse (SPEC.md 9.15)
 $(BUILD)/pc1mouse.bin: drivers/pc1mouse/pc1mouse.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I drivers/ -I apps/ -o $@ $<
@@ -6331,6 +6341,24 @@ $(BUILD)/pc1mouse720-ref.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSA
 pc1mousetest: $(BUILD)/pc1mouse720-ref.img
 	@echo "pc1mousetest: build/pc1mouse720-ref.img - the PC1 field disk (SYSTEM.CFG bit 12)."
 	@echo "              Carries the shipped PC1MOUSE.DRV: the DOS reference axis mapping."
+
+# INPORTTEST - a 1.44MB disk for a machine with an InPort bus mouse, SoftPC on
+# a Macintosh among them (SPEC.md 9.18.4): the shipped system disk with a
+# SYSTEM.CFG that wants INPORT.DRV (bit 5), so the mouse works from boot.
+$(BUILD)/inportcfg/system.cfg: kernel/driver.inc | $(BUILD)
+	@mkdir -p $(BUILD)/inportcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1 << 5).to_bytes(2,'little') + b'\0\0')" > $@
+
+$(BUILD)/inportmouse.img: $(BUILD)/os8088.img $(BUILD)/inportcfg/system.cfg tools/os88fat.py
+	cp $(BUILD)/os8088.img $@
+	python3 tools/os88fat.py add $@ $(BUILD)/inportcfg/system.cfg SYSTEM.CFG
+
+#> [Gate disks] inporttest :: the system disk with the InPort bus mouse on from boot
+.PHONY: inporttest
+inporttest: $(BUILD)/inportmouse.img
+	@echo "inporttest: build/inportmouse.img - INPORT.DRV wanted (SYSTEM.CFG bit 5)."
 
 # AMSMOUSETEST - the Amstrad PC1512/PC1640 field disk (SPEC.md 9.15.1): the
 # shipped 360KB system disk - both machines' own drive - with the PC1 field

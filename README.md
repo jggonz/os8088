@@ -270,6 +270,10 @@ A **CGA light pen** can click and drag on a CGA CRT used as the primary
 display. Enable **CGA Light Pen** under **Control Panel → Drivers** and press
 the pen switch against a bright area. [Light pen guide](tools/guide/manuals/LIGHTPEN_DRV.md)
 
+A **Microsoft InPort bus mouse** works through its own card, and so does the
+mouse **SoftPC** gives a PC on a Macintosh: load **InPort Bus Mouse** on the
+Drivers page. It finds its interrupt line itself. [InPort guide](tools/guide/manuals/INPORT_DRV.md)
+
 An **EMS board** -- a Lo-tech 2MB board, or a PicoMEM's EMS -- gives programs
 up to 4MB of expanded memory, even on an XT: tick **EMS** on the Drivers page.
 It looks for the board at its usual places (ports 260h-26Ch, frame E000h,

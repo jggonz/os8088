@@ -711,6 +711,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "INPORT_DRV": {
+  "sources": [
+   "drivers/inport/inport.asm"
+  ],
+  "stamped": "038f20240",
+  "strings": "075d3ddf5a3a826e",
+  "why": "new: the InPort bus mouse driver (SPEC.md 9.18), checked against the panel on 86Box and SoftPC"
+ },
  "INPUTCHK_O88": {
   "sources": [
    "apps/inputchk"
