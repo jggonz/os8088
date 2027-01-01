@@ -617,6 +617,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 152 | Prism — a gallery of moving geometry and ray tracing (`apps/prism/`, `PRISM.O88`) |
 | 153 | CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`) |
 | 154 | teXT — a quiet place to write (`apps/text/`, `TEXT.O88`) |
+| 155 | WireGames — game rooms for networked machines (`apps/wiregames/`, `WIREGAME.O88`) |
 
 ## docs/
 

@@ -279277,3 +279277,421 @@ on six displays, the text, its counts and the undo log must agree with a Python
 model, and the picture must equal a fresh paint to the pixel. `textvga`,
 `textherc` and `textsmall` type, wrap, cut, paste, undo, save, reopen and close
 on MartyPC.
+
+## 155. WireGames — game rooms for networked machines (`apps/wiregames/`, `WIREGAME.O88`)
+
+Machines on a network find each other through **rooms**. A player makes a room
+for a game, others join it, everyone says Ready, the room's maker presses Start,
+and the game opens on every machine already linked to the others. The games are
+the ones that already play over a null modem: WireBall (§109), WireFleet (§114),
+WireArena (§128), Byteopoly (§131) and Cuban Dominoes (§153). Their cable play is
+unchanged.
+
+**There is no encryption and no authentication.** Names, rooms and moves travel in
+the clear, and anyone who can send a datagram to a machine can pretend to be a
+player or a server. The checks below stop a datagram from damaging a machine or
+breaking into a match by accident. They do not stop a person on the same network
+who means to. The window's About card says so.
+
+There is no kernel change and no resident byte. `kern_small` has no driver layer
+(§51), so WireGames is not on its disks. The plan is
+[WIREGAMES-PLAN.md](docs/plans/WIREGAMES-PLAN.md).
+
+### 155.1 Roles
+
+- **The client** is the window: it lists rooms, makes, joins and starts them.
+- **The server** keeps the rooms. It is part of the same package, and it is also
+  `tools/wiregames_server.py` for a PC that is always on. Both speak 155.3.
+- **A room of one's own.** With no standing server about, *Create* makes the room
+  on the player's own machine, which then serves that one room. Nothing is typed.
+- **A standing server** accepts rooms from others: *Server > Serve Rooms* in the
+  package (at most `WG_ROOMS` 8 rooms), or the Python server (at most 16).
+  *Create* puts the room there when one is known: the typed one first, then the
+  first one heard. If a server that was only **heard** does not answer, or answers 5 or 6, the
+  room is made on the player's own machine instead. A typed server's failure is said.
+
+**The server's own player joins in memory.** An os8088 machine cannot send itself
+a datagram (§72.24 has no loopback). The client half hands its datagram to the
+server half through a four-slot ring, with source address 0.0.0.0:0, and is
+answered through the same ring. There is one code path for both. A datagram from
+the card whose source IP is 0.0.0.0 is dropped, so nothing outside can claim to be
+the local player.
+
+**A server machine may play**, and its server stops while it does: there is one
+UDP port a machine, and a fullscreen bracket freezes every other package (§53.2).
+Its own room has started by then. If other rooms are open or playing on it, Start asks first:
+*Playing closes N other rooms.* A server that must outlast a match belongs on a
+machine nobody plays on, or on a PC.
+
+### 155.2 Peer to peer, or relayed
+
+**Games talk directly to each other.** The server gives each machine one address to
+link to, and is not in the match. That is the shortest path, and it lets the
+serving machine play.
+
+**The address is the server's choice**, so a server may name itself and forward.
+Only the Python server does, and only for two-player rooms. A game cannot tell.
+
+**Two members are near** when their recorded IP addresses differ, the first three bytes of
+them are equal, and both recorded ports are 30155. Equal addresses or another port mean a
+router is translating, and the two may not be able to reach each other at the address the server sees.
+The server's local player is near to everyone.
+
+| room | near, every pair | not near |
+|---|---|---|
+| two players, Python `--relay auto` (the default) | direct | relayed |
+| ... `--relay always` | relayed | relayed |
+| ... `--relay never` | direct | direct |
+| two players, an os8088 server | direct | START refused, 15 |
+| three or four (WireArena), any server | direct | START refused, 15 |
+
+**In a relayed room** the server passes each datagram of 3 to 64 bytes that does not start with `B7h`,
+unchanged, from one player's recorded address to the other's, at most 40 a second each way. It drops
+the rest. Each one passed counts as hearing from its sender. If the source IP is a member's and the port is not,
+and **exactly one** member of all its PLAYING rooms has that IP, the new port is recorded: a router may
+renumber a mapping that was idle while the game loaded.
+
+**The lobby, the server and every game in a room use one port, `WG_PORT` 30155**, at
+both ends. A router's mapping made by the lobby can then still serve the game, and the relay can tell lobby
+from game by the first byte. No game frame starts with `B7h`.
+
+### 155.3 Datagrams
+
+UDP, at most 64 bytes (§72.24's queue slot). Words are little-endian. An address is six
+bytes: an IP address in dotted order, then a port as a little-endian word. Text is padded with spaces.
+Reserved bytes are sent as zero and ignored. A datagram's length must be **exactly** its type's.
+(b) is a byte, (w) a word, and a bare number in brackets a count of bytes.
+
+Header, 8 bytes:
+
+| at | size | |
+|---:|---:|---|
+| 0 | 1 | `B7h` |
+| 1 | 1 | `47h` (`G`) |
+| 2 | 1 | version, 1 |
+| 3 | 1 | type |
+| 4 | 2 | the server's **sid**: random, not 0, drawn when the server starts. SEEK sends 0 and its sid is not checked. Every other type carries the server's |
+| 6 | 2 | by type |
+
+Client to server:
+
+| type | bytes | +6 | body |
+|---|---:|---|---|
+| 1 SEEK | 64 | page (b): 0 HERE, 1.. a LIST page. flags (b): bit 0 answer by unicast | zero |
+| 2 MAKE | 64 | game (b), link revision (b) | +8 key (4), +12 nick (8), +20 room name (12), +32 seats wanted (b), 31 reserved |
+| 3 JOIN | 64 | rid | +8 key (4), +12 nick (8), +20 game (b), +21 link revision (b), 42 reserved |
+| 4 STAY | 16 | rid | +8 key (4), +12 flags (b): bit 0 ready; +13 gen (b), 2 reserved |
+| 5 START | 16 | rid | +8 key (4), +12 gen (b), 3 reserved |
+| 6 LEAVE | 16 | rid | +8 key (4), 4 reserved |
+| 7 GOT | 16 | rid | +8 key (4), +12 result (b): 0 ready to launch, else a reason; +13 reserved, +14 tag (w) |
+
+Server to client:
+
+| type | bytes | +6 | body |
+|---|---:|---|---|
+| 16 HERE | 32 | live mask | +8 server name (12), +20 rooms (b), +21 most rooms (b), +22 flags (b): bit 0 takes MAKE, bit 1 may relay; +23 LIST pages (b), 8 reserved |
+| 17 LIST | 64 | live mask | two records of 28: +0 rid (w, 0 none), +2 game, +3 link revision, +4 seats taken, +5 seats, +6 state, +7 reserved, +8 room name (12), +20 maker's nick (8) |
+| 18 SEAT | 64 | rid | +8 state, +9 game, +10 seats, +11 your seat, +12 room name (12), +24 four of: nick (8), member state (b); +60 gen (b), +61 reason (b), +62 the key's first two bytes |
+| 19 NO | 16 | rid, or the +6 word of what it answers | +8 key (4), +12 reason (b), +13 the type refused, 0 = you are out of the room; 2 reserved |
+| 20 GO | 28 | rid | +8 key (4), +12 tag (w), +14 seat (b), +15 players (b), +16 game (b), +17 flags (b): bit 0 listen, bit 1 relayed; +18 address (6), +24 gen (b), 3 reserved |
+| 21 RUN | 16 | rid | +8 key (4), +12 tag (w), 2 reserved |
+
+- **rid** is the room's slot in bits 0-3 and random in bits 4-15, which are never all 0. **live mask** has bit
+  *slot* set for each room there is, in all but a CLOSING one.
+- **LIST page** *p*, from 1, holds the live rooms numbered 2*p*-1 and 2*p* in slot order. The page count is
+  half the live rooms, rounded up. A page past the last is answered with HERE.
+- **key** is four random bytes the client draws **for each MAKE or JOIN the player asks for**, and keeps
+  over its repeats. A member is its key **and** its source address. A datagram that matches only one is not that member.
+- **state**: 0 open, 1 starting, 2 playing. **Member state**: 0 empty, 1 here,
+  2 ready, 3 playing. In a PLAYING room, 1 is a member who has come back.
+- **seats** is 2 to the game's most. The maker is seat 0. Seats left are filled lowest first. *Your seat* is 0-3, as the seats stand.
+- **gen** is 1 in a new room and steps, mod 256, each time the room becomes STARTING or goes back to OPEN. PLAYING keeps the
+  gen of its start. One gen is **newer** than another when the difference, as a signed byte, is above 0.
+- **GO's seat** is the player's place among the seats taken, from 0, so the numbers have no hole. *Players* is how many are taken.
+- **GO's address.** In a direct room, seat 0 of two gets the other's recorded address, every other seat gets the recorded address of
+  GO's seat 0, and seat 0 of three or more gets zeros with bit 0 (*listen*). In a relayed room both get zeros with bit 1.
+  **Zeros without *listen* mean the address this datagram came from.** The local player's recorded address
+  is zeros, so an os8088 server names itself by the same rule.
+- **tag** is random and not 0, and is new for each start.
+
+**Games**, by id. The link revision is 1 for all and steps when a game's own
+protocol stops understanding the older one.
+
+| id | package | players |
+|---:|---|---|
+| 1 | `WIREBALL` WireBall | 2 |
+| 2 | `WIREFLET` WireFleet | 2 |
+| 3 | `WIRERENA` WireArena | 2-4 |
+| 4 | `BYTEOPLY` Byteopoly | 2 machines |
+| 5 | `DOMINO` Cuban Dominoes | 2 |
+
+**Reasons**: 1 no such room, 2 full, 3 already started, 4 another revision of the
+game, 5 no room for another room, 6 this server takes no rooms, 7 the maker left,
+8 too few players, 9 someone is not ready, 10 a machine could not write its start
+file, 11 a machine did not answer, 12 you were silent too long, 13 the server restarted,
+14 the server stopped, 15 players too far apart for this game, 16 only the maker starts,
+17 the game is not on that machine.
+
+**One start, byte for byte.** Server sid `BEEFh`, room `5A30h` in slot 0, maker JORGE, ANA at key
+`11 22 33 44`, tag `C0DEh`, the maker at 10.7.0.20. These are `wgproto`'s first vectors. `..` is zeros to the type's length.
+
+```
+HERE  B7 47 01 10 EF BE 01 00 44 45 4E 20 50 43 20 20 20 20 20 20 01 08 01 01 ..
+JOIN  B7 47 01 03 EF BE 30 5A 11 22 33 44 41 4E 41 20 20 20 20 20 02 01 ..
+SEAT  B7 47 01 12 EF BE 30 5A 00 02 02 01 46 4C 45 45 54 20 20 20 20 20 20 20
+      4A 4F 52 47 45 20 20 20 01 41 4E 41 20 20 20 20 20 01 (18 of 00) 01 00 11 22
+STAY  B7 47 01 04 EF BE 30 5A 11 22 33 44 01 01 00 00
+GO    B7 47 01 14 EF BE 30 5A 11 22 33 44 DE C0 01 02 02 00 0A 07 00 14 CB 75 02 00 00 00
+GOT   B7 47 01 07 EF BE 30 5A 11 22 33 44 00 00 DE C0
+RUN   B7 47 01 15 EF BE 30 5A 11 22 33 44 DE C0 00 00
+ANA's ticket (155.7)   G112DEC00A070014CB75
+```
+
+### 155.4 The server
+
+A tick is 1/18.2 second, on a PC too. The server polls its port each tick, at most four datagrams, and answers what it is sent.
+**Apart from the beacon it never speaks first to a stranger, and its answer to one is never
+longer than what he sent** (why MAKE and JOIN are padded to 64). A member gets at most one SEAT in 9 ticks.
+So a forged source address gains little.
+
+- It is **on** while it is a standing server or has a room. Otherwise it sends and answers nothing.
+- **Beacon**: one broadcast to 255.255.255.255 each `WG_BEAT` (18 ticks): HERE, then each LIST page in turn.
+  (A subnet broadcast is dropped by ETHER.DRV.) The Python server's `--bind ADDRESS` picks the interface
+  on a PC with several, and it prints the address it serves on.
+- **SEEK** with bit 0 is answered by unicast with the one page asked for. Without it the next beacon
+  goes out at once, at most once in 4 ticks.
+- **A wrong sid**, in any type but SEEK and LEAVE, is answered NO 13 with the sid, +6 word and key **it came with** and +13 = 0.
+- **Answers are owed, not sent at once.** The card's ARP table has four
+  entries and the first send to a new address fails (§72.24). Each member is owed at most one of each of SEAT, NO, GO and RUN, and
+  all non-members together one answer: another that falls due while it waits is dropped. At most two are sent a
+  tick, to members in turn. One that fails is tried again **on each of the next two ticks, and then the turn
+  passes on** and comes back to it. Without the two, its ARP answer is pushed out before its turn. Without the
+  passing on, two machines switched off would take every send.
+- **MAKE and JOIN are idempotent**: the same member asking again gets the SEAT it has. From an address that
+  holds a seat under **another key**, that seat first leaves, as by LEAVE: its LEAVE was lost.
+- **Not a member** (or a room that is gone): STAY, START and GOT are answered NO with +13 = 0 and reason 12 if the room
+  is there, else 1. LEAVE is not answered.
+- **Closing a room** takes its bit out of the live mask at once. Its slot is kept CLOSING for 54 ticks: each
+  member is owed NO with the reason and +13 = 0, and again for each STAY, START or GOT.
+
+| room state | on | does |
+|---|---|---|
+| none | MAKE | refused 6 unless a standing server or the local player, 4 for a game it does not know, 5 with no free slot. Else OPEN, SEAT |
+| OPEN | JOIN | refused 1, 2 or 4 (the room's game **and** revision), else seated, here, SEAT |
+| any but OPEN | JOIN | refused 3 |
+| OPEN | STAY | heard. Ready taken only if its gen is the room's. SEAT |
+| OPEN | LEAVE, or a member silent `WG_GONE` 273 ticks | seat emptied |
+| any | the maker's LEAVE, or the maker silent 273 ticks in OPEN | closed, reason 7 |
+| OPEN | START of the room's gen | refused with +13 = 5: not seat 0 (16), under two taken (8), another not ready (9), not near (15). The maker is always ready. A tag is drawn: STARTING |
+| STARTING | at once, and each 9 ticks | GO to **every** member, those who have answered too: it is how they know the server is there |
+| STARTING | GOT 0 with the tag, from all | PLAYING, all playing. RUN to each, 6 times at 3 ticks. On an os8088 server the local player launches after the last |
+| STARTING | GOT not 0 with the tag, LEAVE, or `WG_GOMAX` 364 ticks | OPEN, nobody ready, SEAT with the GOT's reason, or 8, or 11 |
+| PLAYING | GOT with the tag | RUN again |
+| PLAYING | STAY of the room's gen | that member is back: here. SEAT. OPEN once every member is back or has left |
+| PLAYING | START of the room's gen from a maker who is back | OPEN, the seats of those not back emptied |
+| PLAYING | LEAVE | seat emptied |
+| PLAYING | nobody heard for `WG_LONG` 240 minutes | room gone. Counted in minutes: a tick difference is good to 32,767 |
+| PLAYING | a MAKE that finds no free slot | the PLAYING room longest unheard goes, if that is 30 minutes or more |
+
+A START or a GOT whose gen or tag is not the room's is ignored, and a STAY whose gen is not only says *I am here*.
+In PLAYING that one does not bring the member back. Silence is not absence while PLAYING: a bracket stops the lobby. A server whose
+own machine played stamps every member as heard when it takes its port back.
+
+**A server that stops** (Serve Rooms off, its window closed, or its machine going to play) sends NO 14 with +13 = 0 to every
+member of every room but the one starting, three times, before it lets the port go.
+
+### 155.5 The client
+
+| state | sends | leaves |
+|---|---|---|
+| BROWSE | SEEK by broadcast on opening, on Refresh, and each 91 ticks while nothing is heard. To a typed address, SEEK with bit 0 each 18 ticks: HERE, then each page HERE counted, in turn | MAKE, JOIN |
+| ASKING | the MAKE or JOIN each 18 ticks, 5 times | SEAT with its key's first two bytes: ROOM. NO: BROWSE with the reason. Neither, 18 ticks after the fifth: *No answer.* (for MAKE, 155.1's other way first) |
+| ROOM | STAY each 18 ticks, and at once when Ready changes. START each 18 ticks from the press until a GO, a NO for it or a newer gen | GO of a newer gen: ARMED. NO with +13 = 0, or `WG_GONE` without an answer: BROWSE |
+| ARMED | writes the start file once, then GOT each 9 ticks | RUN with the tag: AWAY. SEAT, open, of a newer gen: ROOM with its reason. NO with +13 = 0, or `WG_ARMED` 1,092 ticks without a GO: BROWSE. *Leave* is live throughout |
+| AWAY | nothing; the port is released | *Back to the Room* binds it again: ROOM |
+
+- **LEAVE** is sent on three successive ticks with the room's rid and key, while the window is already in BROWSE. On closing, three times in a row.
+- **The peer's own frame is a RUN.** In ARMED, after its GOT 0, a datagram of 3 to 64 bytes that does **not** start with `B7h`, from the address
+  GO resolved to, counts as RUN: the other machine is already in the game. An os8088 server sends its RUNs in one second and
+  then has no port to answer a GOT from, and its game may take many seconds to load off a floppy (why `WG_ARMED` is a minute). (Not with *listen*, which has no address.)
+- **gen** in STAY and START is the newest this client has taken from a SEAT or GO **in this room**. A SEAT older than it is dropped. A SEAT
+  that is open and newer clears the player's Ready.
+- **Lists.** At most 16 rooms from 4 servers. A server not heard for 273 ticks goes, with its rows. A row goes when a live
+  mask from its server has its bit clear, and is **refreshed by any that has it set**, so one lost page drops nothing. A LIST
+  record replaces a row of that server with the same slot and another rid. What does not fit is
+  counted and dropped, and nothing heard is ever pushed out by something new.
+- SEAT, NO, GO and RUN count only from the address the client is asking, with its sid, rid and (SEAT: two bytes of) key. In ASKING after MAKE the rid is not known yet: it is taken from the SEAT, and not checked in a NO.
+  HERE and LIST are taken from anyone. A HERE from that address with **another sid** is reason 13.
+- After a match the server machine may still be playing. A client back from AWAY waits for it without limit,
+  says so, and *Leave* is live. A maker who is back sees *Reopen Room* where *Start* was, which sends START.
+
+### 155.6 Untrusted input
+
+Every datagram is hostile until checked, on both sides, in this order: length at
+least 8 and at most 64; `B7h 47h`; version; a type this side takes; the exact length; sid; then
+each field against its bound **before** it indexes anything: slot < 8 (16 in the
+Python server and the lists), seats 2-4 and no more than the game's, seats taken <= seats, seat < seats, players 2-4, state <= 2, member state <= 3.
+A game outside 1-5 is NO 4 to a MAKE, a greyed row in a LIST, and a dropped datagram elsewhere. A text byte outside 20h-7Eh is stored as `?`.
+A failure drops the datagram and steps a counter. Nothing is allocated, opened or
+written to disk because of a datagram, except the start file, and that only in
+ROOM, for the room's own game, from the room's own server. **No name from the wire ever
+becomes a file name**: the path comes from the client's own table.
+
+Another version is not parsed. The status line says *A newer WireGames is on this network.*
+
+### 155.7 Starting a game
+
+Each machine looks for the game **when its player creates or joins**, once: the
+remembered place, then on each fixed and then each removable volume the lobby's
+folder, the root, `GAMES\`, and the package's own folder name. A game not found says *Cuban Dominoes is not on
+your disks.* and offers *Locate...*. The row is marked from then on.
+
+**The start file** is `WIREGAME.LNK`, a 50-byte link (§26.10.1) to the
+game with the **ticket** as its parameter (§26.10.7), in `SYSTEM\APPDATA` on the lobby's volume, or beside
+`WIREGAME.O88` where that folder does not exist (`os88data.inc` never makes one). It is
+first written **when the player creates or joins**, with no parameter, so a disk that cannot hold it
+greys *Ready* with the reason then and not in the middle of everyone's start. GO writes it again with the ticket.
+It is deleted on *Back to the Room* and when the window closes, so a stale ticket is not left to be opened.
+
+On RUN the client calls `ud_close` **on each tick until it succeeds** (155.9), and only then opens the link,
+from its `ONWAKE` with the gfx lock free.
+
+**The link is opened by a starter**, a package image of about 200 bytes held in the lobby and started
+by `OSAPI_PKG_START`'s image arm. Its entry proc calls the document arm with an empty name and the link as the document,
+which **posts** it (§21.5.4), and returns CF = 1. The kernel then opens the link from the UI task's own loop, at the depth of a
+double-click. Opened straight from the lobby's `ONWAKE` the link would stand deeper on task 0's 512 bytes, and `lnk_open` does nothing, and says
+nothing, with under 320 of them left (§26.10.3). The image arm's answer is `LD_EABORT` when all went well. Anything else is a failure the lobby shows.
+The game reads the ticket with `OSAPI_ARG_TEXT` in its entry proc.
+
+**The ticket is 20 characters**, and a path may use the other 23:
+
+```
+G 1 s n TTTT AAAAAAAAAAAA       s seat 0-3, n players 2-4, s < n
+                                TTTT the tag, A the address to link to, both as their
+                                bytes lie in GO, upper-case hex. An address of zeros: listen
+```
+
+The client writes the address **resolved**: where GO's is zeros without *listen*, GO's own source. A path over 23 characters is refused when the game is looked for: *Move the game to a shorter folder.*
+
+**Nothing says whether a link started its program** (§21.5.3.1). The kernel's toast does.
+The lobby says *Started* and offers *Back to the Room* either way.
+
+**The lobby stays open** while the game runs, with no port and its timer off. When the
+game closes the player presses *Back to the Room*, and plays again or leaves. It is a button and not a
+guess because nothing tells one package that another has closed. If the game still
+holds the port the bind answers `NETE_BUSY` (155.9): *The game is still using the network.*
+
+### 155.8 The games' carrier (`apps/os88match.inc`)
+
+One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `ud_blk` (`UD_SIZE`
+88 bytes), `mt_blk` (`MT_SIZE` 12) and `mt_take`. It defines `UD_PORT` and `ud_take` itself. With `MT_TICKETONLY` defined it is
+`mt_arg`, `mt_ident` and the `MT_*` offsets alone: WireArena has its own `UD_PORT`, `ud_take` and carrier.
+
+`mt_blk`: `MT_ON` 0 (b), `MT_SEAT` 1 (b), `MT_N` 2 (b), `MT_WAIT` 3 (b), `MT_TAG` 4 (w), `MT_PEER` 6 (6).
+**`MT_ON`**: 0 no room match, 1 wanted, 2 the port is up, 3 down (refused for good, or closed by the game).
+
+| | |
+|---|---|
+| `mt_arg` | entry proc only. CF=0 a ticket, checked whole, `MT_ON` 1. CF=1 none, or not a good one: an ordinary launch |
+| `mt_tick` | each window tick, **never inside a bracket** (it may attach a driver, §53.7). With `MT_ON` 1, `ud_open` every ninth: up is 2, `NETE_NOLINK` and `NETE_BUSY` are tried again, anything else is 3 |
+| `mt_send` | `SI`, `CL` a frame: to the peer. CF=1 not sent |
+| `mt_poll` | `CX` at most this many: `mt_take` gets `SI`, `CL`, `BX` as `ud_take` does |
+| `mt_ident` | `DX:AX` an identity: the tag in `DX`; in `AX` the seat in bits 14-15 and 14 random bits |
+| `mt_close` | the port released, `MT_ON` 3. CF=1 the card was busy: call it again. To reopen, set 1. To leave the room for the cable, close and then set 0 |
+
+- **A datagram is one frame of the game's own, with no header**, its CRC or XOR included, and without
+  the cable's 7Eh framing and escapes: WireBall's 30 bytes, WireFleet's 64, and for the three that use
+  `os88cable.inc` the body and its CRC as `lk_seal` leaves them. `mt_take` requires the exact length **before** it reads a byte past the first.
+- **Filter.** A datagram starting `B7h` is dropped, and one under 3 bytes. In a match of two (`MT_N` = 2), so is one from any address but the peer's.
+  With three or four (WireArena) **no seat filters by address**, since guests bind each other directly, and every seat checks the tag.
+- **Seat 0 goes first.** The games that elect by the lower identity (WireBall, WireFleet,
+  WireArena) use `mt_ident`, stored `AX` then `DX`, whose high word is equal for the whole room, so the
+  maker is first. Dominoes elects the **higher** 16-bit nonce: seat 0 sets bit 15 and seat 1
+  clears it. Byteopoly: seat 0 hosts, seat 1 joins.
+- **Nothing before the first timer tick.** The entry proc keeps the ticket; the port is opened from `ONTIMER`.
+- **The port is bound before a bracket is entered** (§53.7), and no game enters one with `MT_ON` = 1: *Full Screen* is greyed until the port is up or refused. Inside one the
+  game polls at most once a tick, never from a rate hook (§53.2.2).
+- **`ud_blk` may lie in the game's serial ring**, which a room match does not lease. `mt_blk` may **not**: a cable match writes received bytes there.
+  Every `mt_*` call looks at `MT_ON` first, so with 0 none touches `ud_blk`. Such a game calls no `ud_*` itself, and leases a port only with `MT_ON` = 0.
+- A game with a ticket does not search the COM ports, and says *Room match* where it
+  would name one. Its Link menu's own commands leave the room match and use the cable, and its waiting line says so.
+
+Assembled as a draft, not run: 501 bytes, of which `os88udp.inc` is 242 and `mt_arg` 118. `MT_TICKETONLY` is 141.
+
+| game | where it joins |
+|---|---|
+| WireBall | `wb_scheduleone` and a poll at the top of `wb_main`'s loop, port record 0 as the peer. UARTs untouched. Its window gains `ONTIMER`, which opens the port and then the bracket. In a room match INPUT's command is applied only when its counter is **ahead** of the last (signed byte): a network can reorder |
+| WireFleet | `wf_lease`, `wf_disconnect`, `wf_poll`'s read loop, `wf_encode`; `mt_tick` from `wf_tick` alone, as `wf_poll` also runs in the bracket. `wf_wantport` stays 0-2, as the save file demands |
+| WireArena | its UDP carrier, on `WG_PORT`: the peer as its typed address, or listening without broadcasting. A HELLO or a PEERS entry whose identity's high word is not the tag is ignored. It is Ready by itself, and starts when *players* - 1 are bound, or when its maker presses Ready with fewer |
+| Byteopoly, Dominoes | `bp_cable.inc`: `bp_ck_match()` answers 0 or the seat + 1, `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |
+
+### 155.9 What changes under it
+
+**ETHER.DRV** (§72.24 is rewritten with the code, by the story that changes it):
+
+- **`NETV_UDP` is checked for its owner.** Binding while another instance holds **any** port answers
+  `NETE_BUSY`, the same number included, where the same number stole it. A release by an instance that does not hold it does nothing, CF=0.
+- **Binding while a raw claim is held answers `NETE_BUSY`**: the pump is stopped, and the port would hear nothing.
+  `NETV_RAW` itself is unchanged, as DOS claims the card that way for a whole session (§72.22).
+- A success leaves `AX` as it came. The bind spent `AL` on the slot number, and slot 2 read as `NETE_BUSY`.
+
+**`apps/os88udp.inc`**:
+
+- **`ud_open` binds first**, by `OSAPI_DRV_CALL`, and attaches the driver (`OSAPI_DRV_USE`) only when the door answers
+  `NETE_NODRV`. `DRVU_UP` reads CTRL.DRV from the system disk even when the driver is up, which a one-floppy machine with the game's disk in cannot do.
+  Binding first also means a datagram package no longer claims the 6-16.5 KB TCP pool.
+- **Then it pumps the card once (`NETV_STATE`) and asks for the address.** `NETV_ADDR` does not pump, so a caller that
+  asked only that never saw a late DHCP answer.
+- **`UD_HELD`** (offset 7) is *the port is ours*, and `UD_ON` *and we have an address*. A refused address leaves the port held for the next try.
+- A `DRVE_*` refusal comes back with `AH` = 1, since `DRVE` 1 and 2 are `NETE_NOLINK` and `NETE_BUSY`.
+- **`ud_close` releases whatever is held, and can fail**: CF=1, nothing cleared, when another task is inside the driver. Who hands
+  the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
+- `ud_poll` drops a datagram under 3 bytes. `UD_PORT` may be a memory operand.
+
+**`apps/os88cable.inc`**: `lk_frame` refuses a length under 3. A type with no body has length 0 in `lk_lens`, so an empty datagram after
+such a byte passed the length check and had its CRC taken over 65,534 bytes. `LK_CRCBITS` defined takes the CRC bit by bit, with no 512-byte
+`lk_crct`. Without it the include assembles as before but for the check.
+
+**WireArena's own network play** does not fall back to raw frames on `NETE_BUSY`, which would silence a lobby or a server on the same machine. It asks again, and then says
+*Another program is using the network.* Before it does go raw, for want of an address, it calls `ud_close`.
+
+### 155.10 The window
+
+384 pixels wide. Three faces, one at a time: **Browse** (rooms, one line on the one selected, *Join*,
+*Create...*), **Create** (game, room name, seats for WireArena), **Room** (four seats and what each is doing, *Ready*, or
+*Start* for the maker, *Leave*). Six rows of rooms on CGA, ten elsewhere. Menus: *Room*; *Server*
+(*Connect to Address...*, *Local Network*, *Serve Rooms*); *Your Name...*.
+
+A control that cannot act is greyed and the status line gives the reason (§47):
+
+| the machine | the line |
+|---|---|
+| no driver layer (`kern_small`) | This edition of os8088 has no network. |
+| no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable carries no datagrams. |
+| no system disk | Put the system disk in and press Refresh. |
+| no address | No network address. See Control Panel, Ethernet. |
+| the start file cannot be written | This disk cannot be written. Copy WireGames to one that can. *Ready* is greyed |
+| another program has the port | Another program is using the network. |
+| the room is full, playing, of another revision, or of an unknown game | its own line, on the row selected |
+
+The driver is attached after the first paint, behind *Starting the network...*: that can take 6 seconds.
+
+`SYSTEM\APPDATA\WIREGAME.CFG`, lines of `key value`, at most 512 bytes: `nick`, `room`, `game`,
+`server` (an address), `sname`, `serve` (1: a standing server from the start, so a link in `\AUTOSTRT` makes a
+server of a machine), and `g1`..`g5` (volume and folder). A disk that cannot be written keeps them in memory.
+
+### 155.11 Cost
+
+On a 4.77 MHz 8088 (**estimates** from PERFORMANCE.md's prices until the plan's measurements replace them):
+
+| | |
+|---|---|
+| the window idle, polling once a tick | 1.64 ms a verb (§72.18.1): 3% |
+| a beacon that changes nothing | no drawing: a row is compared before it is drawn |
+| a room's row changed | one 46-cell row, 42 ms |
+| the selection moved | two rows and the detail line, 125 ms |
+| a whole list, 10 rows / 6 on CGA | 420 ms / 250 ms |
+| someone is ready | one 30-cell row, 27 ms |
+| serving 8 rooms of 2 | 16 STAY and 16 SEAT a second, about 15% |
+
+The lobby's image and bss are budgeted at 24 KB and its file at 14 KB.
