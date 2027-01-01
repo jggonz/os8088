@@ -279190,7 +279190,8 @@ buttons. Content is 456 x 252, or 456 x 136 on a 200-row screen.
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
 and all game state. Art ships inside each package. Lexical can also use
-a serial connection. Checkers can save to its own disk. The close box releases the instance. F2 starts a new
+a serial connection. Checkers and Star Hop can save to their own disk.
+The close box releases the instance. F2 starts a new
 game. A refusal of a finite sound cue never affects play.
 
 | Package | Game contract |
@@ -279204,7 +279205,7 @@ game. A refusal of a finite sound cue never affects play.
 
 Lexical has a 600 by 304 logical desktop with labelled rows and columns,
 seven tiles per rack, recent plays, a bonus key and turn controls.
-The four games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
+The three games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
@@ -279240,3 +279241,30 @@ quiet half-moves and 32 dark squares in row order. Each piece is 0 empty,
 from the top and file from the left, both one-based. At offset 510 store
 a little-endian 16-bit check word, starting at 1 and multiplying by 31
 then adding the next byte for each of the first 510 bytes.
+
+### 154.3 Star Hop board
+
+The 600 by 304 client has a wooden six-pointed star, a player roster,
+a move preview and controls. The 121 holes occupy 17 rows. Coordinates
+are logical pixels. A cell at signed half-column x in row y has centre
+(208 + 14x, 16 + 16y). Red starts at the south point. Clockwise the
+remaining colours are aqua, gold, blue, green and violet. Give each team
+a different monochrome mark. Repaint only changed holes and controls.
+
+Start with one human and five computer opponents. M cycles through one
+computer opponent, two, three, four and six local players and back to
+five computers. A computer can follow multiple jumps. One undo restores
+the entire round in a computer game. F1 toggles help. H suggests a
+legal step or jump and Enter plays the indicated action. A jump can be
+extended or ended on its current marble. F2 restarts the current mode.
+
+F3 and F4 write and read a single aligned 512-byte STARHOP.SAV on the
+package volume in SYSTEM/APPDATA (§19.9). Save on a human turn or after
+a win. A jump in progress must first finish or be undone. Reject invalid
+records before changing play. Store SH, version 1, mode, turn index,
+winner, history length and a reserved zero as the first eight bytes.
+Bytes 8 through 128 hold the 121 pieces in row order. Starting at 129
+store up to 32 undo entries, oldest first, as source and destination
+indices (1 through 121, both zero for a pass). Pad with zeroes to
+offset 510 and use the check word from §154.2. Do not mix histories
+between different modes.

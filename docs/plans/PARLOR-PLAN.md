@@ -54,3 +54,15 @@ row passed after a comment documenting the GIF sample interval. Both
 tiers skipped the optional PageDesk row. All four kernel budgets passed.
 See the [integration checks](../HOW-PARLOR-WAS-BUILT.md#integration-checks)
 for commands and conditions.
+
+## Star Hop redesign • §154.3
+
+[Supplied design](../parlor/starhop-reference.png)
+
+- [ ] Fit the wooden star and all 121 holes on each display. Inspect the
+      highlights and six distinct teams on color and monochrome screens.
+- [ ] Show all five computer opponents. Verify chaining, hints, the
+      round undo and every local seating option.
+- [ ] Save and restore a game. Reject a damaged record before changing play.
+- [ ] Exercise the action button, help and keyboard strip. Check XT repaint
+      cost, 128 KB local play and the four disk sizes. Update the PR gallery.
