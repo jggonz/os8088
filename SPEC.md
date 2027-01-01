@@ -279001,6 +279001,54 @@ Eight scores and the mouse, invert and sound choices are in
 `tests/zepton_cart.json`, numbers recorded from the cart. `zeptonplay`,
 `zeptonvga` and `zeptonherc` play it through on MartyPC.
 
+## 152. Prism — a gallery of moving geometry and ray tracing (`apps/prism/`, `PRISM.O88`)
+
+### 152.1 Using the gallery
+
+Prism runs in a desktop window. Pick one of five collections and one of its six
+studies with the mouse. Left and Right cycle through the whole catalogue,
+Up and Down change collection, and 1 through 6 select within it. Space
+holds or resumes the picture, the period advances a single frame or
+render band, and R restarts the current study. The first frame appears
+even when the viewer has paused. Rendered stills stay visible on
+completion. Space reruns a finished still and period restarts it paused.
+Switching studies abandons unfinished work. T toggles a tour that moves
+on after a motion study has played or after a completed render has been
+on display for several seconds. Pausing suspends the tour. Resuming
+starts a fresh viewing interval.
+
+### 152.2 Composing a study
+
+These are source plug-ins linked into one movable package. The worker
+calls one near routine per collection, with DS = ES = package data,
+DF clear. A routine can spend AX through DI and BP and returns with
+segments, stack and DF intact. No OS calls or pointers kept across calls.
+The byte `pr_item` selects 0..5, `pr_phase` is the angle byte (256 per
+turn), `pr_tick` the frame number word starting at zero, `pr_cpu` the
+§41 tier byte and `pr_mono` a byte flag. The signed byte table `pr_sin`
+has 256 samples at amplitude 127 from `apps/wire/wiresin.inc`.
+
+The logical black canvas is 256 × 144. Write a standard 0..15 colour
+to byte `pr_ink`. Call `pr_dot` with AX = x and BX = y, `pr_line` with
+AX,BX to CX,DX inclusive, or `pr_span` with AX..CX inclusive on row BX.
+They preserve all general registers. Point and span clip signed coordinates,
+line endpoints must be on the canvas. The presenter owns pixel aspect,
+plane layout and monochrome rendering. Motion callbacks receive a clear
+surface. The ray and fractal callbacks each add a strip starting at byte `pr_row`, of
+height byte `pr_rows`. A strip replaces every pixel in those rows. The caller supplies contiguous full-width bands
+starting at row zero and ending at 144. Only complete work for the
+current selection can become visible.
+
+### 152.3 Cost and compatibility
+
+Use only 8086 integer operations on XT, AT and later machines. No
+coprocessor, private video mode, kernel extension or external scene file
+is required. Keep both the published picture and the one being drawn
+inside the package's §20.1.1 limit. A repaint restores the published
+picture without running a study again. The graphics lock protects
+publication and display, and the window manager owns clipping and
+lifetime. Animation updates leave the controls alone.
+
 ## 153. teXT — a quiet place to write (`apps/text/`, `TEXT.O88`)
 
 One column of proportional type in a typeface of its own, a word count at the

@@ -3952,6 +3952,14 @@ SOAK = [
         "teXT (§153) on kern_small and CGA: no window timer, so every key is drawn at once",
         needs=("marty", "nasm"),
         wants=("build/text360.img", "build/small360.img", "build/smallk/kernel.bin")),
+    Row("prismhost", "soak", py("tests/prismhost.py"), 14.0,
+        "Prism (§152) raster clipping, 30 distinct studies in colour and mono, "
+        "progressive bands, CPU detail, page boundaries and knot closure",
+        needs=("nasm", "unicorn"), wants=("build/prism.bin",)),
+    Row("prism", "soak", py("tests/prism.py"), 30.0,
+        "Prism (§152) on a 5150 with CGA. Rotate and step, switch during ray tracing, "
+        "tour, complete a still, restart it paused and release the worker",
+        needs=("marty", "nasm"), wants=("build/prism360.img", "build/os8088-360.img")),
     Row("zeptonrules", "soak", py("tests/zepton.py", "--rules"), 8.0,
         "Zepton (§151) on the host: a scripted flight agrees with the PICO-8 cart to the "
         "unit, and foes' shots, hits and the share of scoring flights agree in number",

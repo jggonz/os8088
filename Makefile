@@ -8466,6 +8466,28 @@ VCOLDPART = $(if $(VPDIAG),,$(BUILD)/vcold.bin)
 $(BUILD)/video.o88: $(BUILD)/video.bin $(BUILD)/vblk.bin $(VCOLDPART) tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS) $(if $(VPDIAG),,--part $(BUILD)/vcold.bin)
 
+# Prism (§152). One file on every geometry and in APPS on the complete
+# and live sets. A source scene shares the viewer's two private pages.
+.PHONY: prism prismdisk
+#> [Build] prism :: build Prism, the XT graphics gallery
+prism: $(BUILD)/prism.o88
+PRISM_DISKS := $(addprefix $(BUILD)/,prism.img prism120.img prism720.img prism360.img)
+#> [Build] prismdisk :: Prism data floppies for all four drive sizes
+prismdisk: $(PRISM_DISKS)
+$(BUILD)/prism.bin: apps/prism/prism.asm apps/prism/gallery.inc apps/prism/raster.inc \
+                     apps/prism/solids.inc apps/prism/rays.inc apps/prism/curves.inc \
+                     apps/prism/effects.inc apps/prism/fractals.inc \
+                     apps/os88api.inc apps/os88gfx.inc apps/wire/wiresin.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/prism/ -o $@ $<
+$(BUILD)/prism.o88: $(BUILD)/prism.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/prism.img: PRISM_SIZE = 1440
+$(BUILD)/prism120.img: PRISM_SIZE = 1200
+$(BUILD)/prism720.img: PRISM_SIZE = 720
+$(BUILD)/prism360.img: PRISM_SIZE = 360
+$(PRISM_DISKS): $(BUILD)/prism.o88 apps/prism/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(PRISM_SIZE) -o $@ $(BUILD)/prism.o88 apps/prism/README.TXT
+
 # WIREFRAME (SPEC.md 78): a rotating solid drawn with nothing but
 # OSAPI_GFX_LINE, and a frame-rate readout, so 5.6.4.1's walk can be SEEN
 # rather than only measured. wiresin.inc is a generated constant table and is
@@ -20427,7 +20449,7 @@ N1942LIVE := $(BUILD)/1942.o88
 # §145. Include every display edition on the complete media.
 VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
 VOLT_COURSES := $(BUILD)/ferry.vrc $(BUILD)/night.vrc $(BUILD)/washout.vrc
-ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
+ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20453,7 +20475,7 @@ ALLAPPS := $(ALLAPPSFILES) $(PX_SAMPLES_360) $(BUILD)/runcpm-src.stamp tools/get
 ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix BREADXT:,$(BUILD)/breadxt.o88 $(BREADXTFILES)) \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
-                                 $(BUILD)/frotz.o88 \
+                                 $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
                                  $(BUILD)/MIDIRACK.BNK) \
                $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(VOLT_COURSES) $(RDG_SHIP) $(N1942LIVE) \
                                   $(WA_SHIP)) \
