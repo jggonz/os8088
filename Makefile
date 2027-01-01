@@ -25560,7 +25560,7 @@ $(BUILD)/zepton360.img: ZEPTON_SIZE = 360
 $(ZEPTON_DISKS): $(BUILD)/zepton.o88 apps/zepton/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(ZEPTON_SIZE) -o $@ $(BUILD)/zepton.o88 apps/zepton/README.TXT $(APPDATAFOLDER)
 
-# teXT (§153). One package for every display; its faces are generated and
+# teXT (§154). One package for every display; its faces are generated and
 # committed (tools/textfont.py), and a stale one fails the build.
 TEXT_DISKS := $(addprefix $(BUILD)/,text.img text360.img text720.img text120.img)
 .PHONY: text textdisk
@@ -25582,6 +25582,39 @@ $(BUILD)/text720.img: TEXT_SIZE = 720
 $(BUILD)/text360.img: TEXT_SIZE = 360
 $(TEXT_DISKS): $(BUILD)/text.o88 apps/text/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(TEXT_SIZE) -o $@ $(BUILD)/text.o88 apps/text/README.TXT $(APPDATAFOLDER)
+
+# CUBAN DOMINOES (§153). One C package for every display; every picture is a
+# lazy part, one set a card, in the shim's table order.
+DOMINO_PARTS := $(addprefix $(BUILD)/domino/,DMVGA.BIN DMEGA.BIN DMHERC.BIN DMCGA.BIN \
+                $(foreach n,0 1 2 3 4 5 6 7,DTVGA$(n).BIN) $(foreach n,0 1 2 3 4 5 6 7,DTEGA$(n).BIN) \
+                $(foreach n,0 1 2 3,DTHERC$(n).BIN) DTCGA0.BIN DTCGA1.BIN DWCOL.BIN DWBW.BIN)
+$(BUILD)/domino/DMVGA.BIN: tools/os88domino.py $(wildcard apps/domino/art/native/*.png) | $(BUILD)
+	python3 tools/os88domino.py build $(BUILD)/domino
+$(filter-out %/DMVGA.BIN,$(DOMINO_PARTS)): $(BUILD)/domino/DMVGA.BIN    # (one run writes them all)
+	@test -f $@ || python3 tools/os88domino.py build $(BUILD)/domino
+	@touch $@
+$(eval $(call CC_PACKAGE,domino,domino,,$(DOMINO_PARTS)))
+$(BUILD)/domino.raw.asm: $(wildcard apps/domino/*.c) apps/domino/dm.h
+$(BUILD)/domino.bin: $(wildcard apps/domino/*.inc) apps/byteopoly/bp_cable.inc apps/os88cable.inc \
+                     apps/os88data.inc apps/os88ui.inc
+DOMINO_DISKS := $(addprefix $(BUILD)/,domino.img domino360.img domino720.img domino120.img)
+.PHONY: domino dominodisk dominohost
+#> [Applications] domino :: Cuban Dominoes, double nine for one or two players (SPEC.md 153)
+domino: $(BUILD)/domino.o88
+#> [Applications] dominodisk :: Cuban Dominoes' own disk in all four floppy geometries
+dominodisk: $(DOMINO_DISKS)
+$(BUILD)/domino.img: DOMINO_SIZE = 1440
+$(BUILD)/domino120.img: DOMINO_SIZE = 1200
+$(BUILD)/domino720.img: DOMINO_SIZE = 720
+$(BUILD)/domino360.img: DOMINO_SIZE = 360
+$(DOMINO_DISKS): $(BUILD)/domino.o88 apps/domino/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(DOMINO_SIZE) -o $@ $(BUILD)/domino.o88 apps/domino/README.TXT $(APPDATAFOLDER)
+#> [Test] dominohost :: Cuban Dominoes' rules and its cable protocol, on the host
+dominohost: | $(BUILD)
+	@set -e; for t in rules link; do \
+		$(CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+			-o $(BUILD)/domino_$$t apps/domino/hosttest/t_$$t.c; \
+		echo "== $$t"; $(BUILD)/domino_$$t; done
 
 # ==== VoxelCopter for kern_mega on 386+ (SPEC.md 146) ====
 # Self-contained 32-bit Voxel Space helicopter sim (pure 386 integer ISA, zero

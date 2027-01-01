@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/text/txdoc.inc - teXT's document (SPEC.md 153.5)
+; os8088 - apps/text/txdoc.inc - teXT's document (SPEC.md 154.5)
 ;
 ; A GAP BUFFER in one claim: the text is [0, t_gs) and [t_ge, t_cap), and the
 ; hole between them sits where the last edit was, so a run of typing moves no

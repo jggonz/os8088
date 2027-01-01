@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""teXT, the writing program (SPEC.md 153).
+"""teXT, the writing program (SPEC.md 154).
 
     text.py --fuzz [FACE...]   the package's own 8086 code on the host, a few
                                hundred random edits and moves a display. After

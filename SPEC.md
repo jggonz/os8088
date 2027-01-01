@@ -279049,14 +279049,150 @@ picture without running a study again. The graphics lock protects
 publication and display, and the window manager owns clipping and
 lifetime. Animation updates leave the controls alone.
 
-## 153. teXT — a quiet place to write (`apps/text/`, `TEXT.O88`)
+## 153. CUBAN DOMINOES — double-nine dominoes on a Havana corner (`apps/domino/`, `DOMINO.O88`)
+
+Four-handed partnership dominoes with a double-nine set, played full screen.
+You sit at the near side of the table, your partner opposite, a rival on each
+side. One C package (§73) serves VGA, EGA, Hercules and CGA. Two to four people can share
+one computer (§153.6), or two people on two computers a null modem (§115). `make domino` builds it and
+`make dominodisk` its disks.
+
+### 153.1 Rules
+
+- 55 tiles. Each seat is dealt 10 and **15 sleep**: nobody draws.
+- Play runs counter-clockwise. The seats are numbered that way from 0. Seats 0
+  and 2 are partners, 1 and 3 are partners.
+- The first hand's opener is random. Afterwards the seat that won the hand opens the next,
+  with any tile. A double has no branches.
+- A seat that can play must. One that cannot passes, and the program passes for it.
+- A hand ends when a seat plays its last tile, or at once when no tile held fits
+  either end (`tranque`). A blocked hand goes to the seat holding the fewest
+  pips. If the fewest is shared by both teams nobody scores and the seat after
+  the last opener opens.
+- The winners score the pips left in their **opponents'** hands only. The first team
+  to the target (100, 150 or 200) wins the match.
+- A deal that gives any seat five or more doubles is dealt again.
+
+These follow pagat.com's *Cuban Dominoes*. It allows, rather than requires, that last redeal.
+
+### 153.2 The table
+
+The line of play lies on a fixed **track** of 24-pixel-wide cells folded in four
+rows, three cell heights apart, joined at alternate ends by two cells. A tile
+takes two consecutive cells, so it turns a corner by itself. A double takes one
+and lies across the line, except at a corner, where it takes two in line.
+The opener goes near the middle. When an end would run off the track the whole line is laid
+again, centred. At most 37 tiles can be played (74 cells) and the track holds 102 or more.
+
+| | VGA | EGA | Hercules | CGA |
+|---|---|---|---|---|
+| Mode | 640 x 480 x 16 (12h) | 640 x 350 x 16 (10h) | 720 x 348 x 2 | 640 x 200 x 2 |
+| Cell | 24 x 24 | 24 x 18 | 24 x 16 | 24 x 11 |
+| Street picture, rows | 104 | 66 | 92 | 30 |
+
+- VGA sets sixteen colours of its own in the DAC, EGA sixteen of its 64 in the
+  palette registers. There is no `FSXM_*` for mode 10h: on an EGA the bracket
+  takes `FSXM_VGA0D`, which hands over the card and its display (§53.4), and
+  then sets mode 10h through the BIOS. The bracket's exit sets the desktop's mode, and with
+  it the default palette. Nothing reads an EGA register.
+- With no memory for a colour art part (64 KB on VGA, 44 KB on EGA) a card that can set mode 6
+  gets CGA's table. kern_small draws that one on a VGA too.
+- CGA and Hercules have their own layout and **their own black-and-white
+  pictures**, never a dithered copy of the colour ones.
+- Every picture is byte-aligned in x and opaque, so nothing is drawn twice.
+- Esc at the table opens the title's menu in a box over it. The title picture comes off
+  the disk (7 s on a 4.77 MHz VGA XT), so it is drawn only on entry and after a match.
+- **The title's menu is drawn first and works at once.** The picture is filed as interlaced
+  passes (VGA and EGA 8, Hercules 4, CGA 2), pass `k` holding every n-th row, in
+  bit-reversed order. The loop fetches and draws one pass between two looks at the
+  keyboard, so the picture fades in from black behind the menu. Leaving the title drops the rest.
+  No pass starts within 55 ticks (3 s) of the mouse moving, because a press during a read is not seen.
+  The menu's ground (columns 16 to W - 16 from its first row down) is plain felt in
+  every picture and no pass writes there.
+- The 13-row letters are WIN16's Terminal (`apps/win16/fonts/trm12.txt`, LGPL) with a plain
+  zero. CGA uses the system's 8 x 8.
+
+### 153.3 Parts
+
+The package's image holds the program. Its lazy, compressed parts are one art
+part for each adapter, the title picture's passes (153.2), and the window's pictures in
+colour (three, 136 x 64, four planes) and in black and white (136 x 64 and 136 x 32). An art part
+starts with a directory of words (`DL_*`, `apps/domino/dm.h`) that holds the
+adapter's whole layout, so the program has no per-adapter constant.
+`tools/os88domino.py` writes them: `build` needs only the Python standard library,
+and `convert`, which needs Pillow and is never run by `make`, remakes the
+native pictures in `apps/domino/art/native/` from the generated sources beside them.
+Tiles, pips, arrows and racks are vector shapes that `build` rasterises for each
+adapter's pixel shape.
+
+### 153.4 Two computers
+
+The framer and port search are `apps/os88cable.inc`'s through Byteopoly's bridge
+(`apps/byteopoly/bp_cable.inc`), 2400 baud. The lease is opened from the launcher window,
+because §53.7 forbids it in a bracket. Both machines hold the whole match and
+run the same rules from one seed, so the computer seats think alike on both and
+**only the two people's moves cross the cable**.
+
+| Type | Body (little-endian, CRC not shown) |
+|---|---|
+| 1 HELLO | version, nonce (2), place: 0 desktop, 1 title or menu, 2 table; 0 |
+| 2 START | match id (2), seed (2, 2), seating, target, level |
+| 3 SYNC | match id (2), plays (2), last own play's index (2), its tile, its end, check (2), place in bits 0-1 and hands dealt in 2-7 |
+
+- The higher nonce hosts, sits at seat 0, and chooses seating and options. The other sits at seat 2
+  (partners) or 1 (rivals).
+- SYNC repeats every 5 ticks and carries the sender's latest play until the other
+  side's count passes it, so a lost frame costs a fraction of a second. A
+  person may not play again until their previous play is acknowledged that way.
+- `plays` counts plays and passes across the whole match. When both counts and the hands dealt agree the checks
+  must too, or the match ends and says so.
+- Five seconds of silence shows CABLE LOST and play waits. It resumes by itself.
+  A peer with a new nonce has restarted, which ends the match.
+
+### 153.5 State
+
+`SYSTEM/APPDATA/DOMINO.DAT` keeps the options and a solo match, written when the
+bracket ends. A cable match is not saved. A file is believed only if `match_ok`
+finds every index inside its table and every tile in one place.
+
+### 153.6 Several people at one computer
+
+- `opt.who` holds the chairs people sit in (bits 0-3) and the window's card (bits 4-5: 0 one
+  player, 1 friends here, 2 two computers). With card 1, no peer and two or more chairs
+  taken, the match is **shared**; otherwise the person is seat 0. Any two, three or four chairs
+  may be taken, and a match may be gone on with after people have joined or left.
+- Chair n is seat n - 1, and its person is PLAYER n. Chairs 1 and 3 are partners, TEAM A;
+  2 and 4 are TEAM B. Scores show under those names, not US and THEM.
+- **Nobody's tiles are seen by another.** When a person has played, their tiles are
+  turned face down. At the next person's turn the table turns to that seat with
+  the tiles still down, names the player, and waits for ENTER, a click on the tiles, or the space
+  bar. The line and the racks stay in view. Only the names, racks and hand are redrawn.
+- A person who cannot play passes without being asked.
+- A shared match is not played over the cable.
+
+### 153.7 The window
+
+Three picture cards choose how to play: **Just me**, **Friends here**, **Two computers**. The
+panel under them belongs to the chosen card: a diagram at the left, numbered steps, and the
+buttons. Content is 456 x 252, or 456 x 136 on a 200-row screen.
+
+- The diagram of the first two is the table with its four chairs. With Friends here, a click on a
+  chair, or its number key, seats a person or the computer. Fewer than two people is refused.
+- Two computers shows the two machines, the cable drawn whole only while the peer is heard, and
+  marks the step the person is at. Connect opens the port, which Port names (Automatic, COM1, COM2).
+  Play waits for the peer. While a peer is there the other cards are refused: disconnect first.
+- The Cable menu does the same things. Left and Right choose a card, ENTER plays.
+- Colour pictures go down as planes (`OSAPI_GFX_BLITP`), or as packed pixels where that refuses.
+  With no memory for them the window draws three dominoes instead. They are let go if the game needs the room.
+
+## 154. teXT — a quiet place to write (`apps/text/`, `TEXT.O88`)
 
 One column of proportional type in a typeface of its own, a word count at the
 foot, a thumb at the right edge when the text is longer than the page, and
 nothing else. Files are plain text, CR LF on the disk and one 13 a line in
 memory. It makes no kernel, driver or SDK change.
 
-### 153.1 The page
+### 154.1 The page
 
 - The column is at most 520 px, about 70 characters, however large the window.
   Its left edge is on the byte grid.
@@ -279066,7 +279202,7 @@ memory. It makes no kernel, driver or SDK change.
   typed can always be saved. A longer file is refused and the page in hand
   stays.
 
-### 153.2 The typeface
+### 154.2 The typeface
 
 `tools/textfont.py` generates `apps/text/txfont.inc`, and the build fails when
 the two disagree. Five faces cover CP850's printable codes:
@@ -279083,7 +279219,7 @@ Four levels are paper, light grey, dark grey and ink: colours 15, 7, 8 and 0 of
 the fixed palette, so no DAC or attribute register is touched. In planes that
 is two bits a pixel. Planes 0, 1 and 2 are always equal.
 
-### 153.3 A line
+### 154.3 A line
 
 A line is composed in RAM, from the first character that changed, and put up
 with one blit that carries its own paper. `OSAPI_GFX_BLITP` takes the four
@@ -279091,7 +279227,7 @@ planes, `OSAPI_GFX_BLIT1` the one, and `OSAPI_GFX_BLIT4` packed pixels where
 BLITP refuses or the display is VESA. Nothing is erased first, so nothing
 flashes.
 
-### 153.4 The layout
+### 154.4 The layout
 
 `m_st`/`m_en` say what each visible row should show and `g_*` what the glass
 does show. An edit tells `g_*` what it did to the glass (`tx_adjust`). A
@@ -279109,7 +279245,7 @@ Keys that arrive while one is being handled are stored and drawn together,
 eight at most. `kern_small` has no window timer, so it draws each key, its
 caret does not blink, and the count is redrawn at once.
 
-### 153.5 The text
+### 154.5 The text
 
 A gap buffer in one movable claim, 2 KB at launch. The undo log is a second
 claim, made at the first edit, that grows to 48 KB and then forgets its oldest
@@ -279119,7 +279255,7 @@ where the file was written, so undoing back to the saved text clears the mark.
 
 A file is read into a claim of its own and swapped in only once it is whole.
 
-### 153.6 Speed
+### 154.6 Speed
 
 Handler time on a 4.77 MHz 8088, MartyPC, from `tx_onkey`'s entry to its
 return, in `README.TXT`:
@@ -279133,7 +279269,7 @@ return, in `README.TXT`:
 | Down | 14 ms | 12 ms | 14 ms |
 | Page Down | 580 ms | 209 ms | 267 ms |
 
-### 153.7 Tests
+### 154.7 Tests
 
 `textfuzz` runs the package's code under Unicorn with the OS's drawing calls
 modelled. After each of a few hundred random edits, moves, clicks and scrolls

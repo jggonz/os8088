@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/text/txdraw.inc - teXT's drawing (SPEC.md 153.3, 153.4)
+; os8088 - apps/text/txdraw.inc - teXT's drawing (SPEC.md 154.3, 154.4)
 ;
 ; The band is four planes of TX_BSTR x TX_BROWS bytes, in FINAL screen polarity
 ; (a set bit is paper). A four-level pixel is two bits:
