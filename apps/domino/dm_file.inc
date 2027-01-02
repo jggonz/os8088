@@ -52,6 +52,13 @@ _dm_save:
     pop bp
     ret
 
+; int dm_ck_room(void): the room's port (os88match.inc's MT_ON): 0 no room, 1
+; wanted, 2 up, 3 refused or closed
+_dm_ck_room:
+    mov al, [mt_blk+MT_ON]
+    xor ah, ah
+    ret
+
 ; void dm_ck_flush(void): bytes waiting for the cable, into the lease's ring.
 ; Read and Write are the two serial calls the bracket allows
 _dm_ck_flush:

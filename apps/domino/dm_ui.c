@@ -1137,7 +1137,7 @@ static void step(void)
     if (m.phase != P_PLAY) { if (m.phase != P_IDLE) hand_over(); return; }
     if (link_match && link_state != LS_UP) {
         cur_off();
-        say("CABLE LOST: waiting");
+        say(link_room ? "LINK LOST: waiting" : "CABLE LOST: waiting");
         return;
     }
     s = m.turn;
@@ -1157,7 +1157,7 @@ static void step(void)
     }
     if (!v) {
         if (my_turn) { prompt(); return; }
-        if (link_match && !link_clear()) { cur_off(); say("Waiting for the cable"); return; }
+        if (link_match && !link_clear()) { cur_off(); say(link_room ? "Waiting for the network" : "Waiting for the cable"); return; }
         my_turn = 1;
         cur_off();
         for (i = 0; i < HANDSZ; i++) if (fits(i)) break;

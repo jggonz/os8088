@@ -1,6 +1,8 @@
 /* Two machines on a bad cable (SPEC.md 153.4): each plays whole matches over
  * frames that are lost, doubled and held up, and a cable that is pulled. The
- * tables must agree at every shared count.     make dominohost */
+ * tables must agree at every shared count. Then the same in a WireGames room
+ * (155.8), where frames also pass each other and seat 0 must always deal.
+ *                                              make dominohost */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,11 +14,12 @@ static unsigned os88_ticks(void) { return clock_ & 0xffff; }
 
 #define Q 64
 static struct { unsigned char b[Q][32]; int n[Q], due[Q], head, tail; } wire[2];
-static int who, pulled, loss = 20, seated[2];
+static int who, pulled, loss = 20, seated[2], in_room, late;
 static void die(const char *s) { printf("FAIL: %s (tick %u)\n", s, clock_); exit(1); }
 
 unsigned bp_ck_rand(void) { return rand() & 0xffff; }
 int bp_ck_open(int p) { (void)p; return 0; }
+int bp_ck_match(void) { return in_room ? who + 1 : 0; }
 void bp_ck_close(void) {}
 void bp_ck_tick(void) {}
 void dm_ck_flush(void) {}
@@ -35,7 +38,17 @@ int bp_ck_send(const unsigned char *b, unsigned n)
 }
 int bp_ck_recv(unsigned char *b)
 {
-    int i = wire[who].head % Q;
+    int i = wire[who].head % Q, k, j;
+    if (in_room)                        /* whichever is due: a network keeps no order */
+        for (k = wire[who].head; k < wire[who].tail; k++) {
+            j = k % Q;
+            if (wire[who].due[j] >= wire[who].due[i]) continue;
+            late++;
+            { unsigned char t[32]; int n = wire[who].n[i], d = wire[who].due[i];
+              memcpy(t, wire[who].b[i], 32); memcpy(wire[who].b[i], wire[who].b[j], 32); memcpy(wire[who].b[j], t, 32);
+              wire[who].n[i] = wire[who].n[j]; wire[who].n[j] = n;
+              wire[who].due[i] = wire[who].due[j]; wire[who].due[j] = d; }
+        }
     if (wire[who].head == wire[who].tail || wire[who].due[i] > (int)clock_) return 0;
     memcpy(b, wire[who].b[i], wire[who].n[i]); wire[who].head++;
     return wire[who].n[i];
@@ -45,7 +58,7 @@ int bp_ck_recv(unsigned char *b)
 #define ALL(X) X(m) X(link_state) X(link_host) X(link_place) X(link_peer) X(link_match) X(link_bad) \
     X(link_seating) X(link_target) X(link_level) X(link_begin) X(link_tile) X(link_end) X(link_sa) X(link_sb) \
     X(me_id) X(peer_id) X(match_id) X(peer_match) X(peer_plays) X(peer_index) X(peer_tile) X(peer_end) \
-    X(my_index) X(my_tile) X(my_end) X(heard_at) X(sent_at) X(beat) X(ver_bad)
+    X(my_index) X(my_tile) X(my_end) X(heard_at) X(sent_at) X(beat) X(ver_bad) X(link_room) X(polled)
 static struct {
 #define X(v) __typeof__(v) v##_;
     ALL(X)
@@ -103,17 +116,20 @@ static void machine(int *wait)
     note();
 }
 
-int main(void)
+static void sixty(int port)
 {
     int w, g, wait[2] = {0, 0}, lost = 0, n = 0;
     srand(5);
-    rules_init();
-    for (w = 0; w < 2; w++) { who = w; clock_ = 100; link_open(0); link_place = PL_TITLE; leave(); }
+    memset(wire, 0, sizeof wire);
+    memset(box, 0, sizeof box);
+    in_room = port == PORT_ROOM;
+    for (w = 0; w < 2; w++) { enter(w); m.chlo = 1; clock_ = 100; link_open(port); link_place = PL_TITLE; leave(); }
     for (g = 0; g < 60; g++) {
         int host, done, i; unsigned began = clock_;
         loss = g % 3 * 20;
         for (i = 0; i < 400; i++) { clock_++; for (w = 0; w < 2; w++) { enter(w); link_poll(); leave(); } }
         enter(0); host = link_host ? 0 : 1; if (link_state != LS_UP) die("never linked"); leave();
+        if (in_room && host) die("seat 0 is not the host");
         enter(1 - host); if (link_host) die("two hosts"); leave();
         enter(host);
         link_seating = g & 1; link_target = 100; link_level = g >> 1 & 1;
@@ -136,6 +152,31 @@ int main(void)
         if (memcmp(&box[0].m_, &box[1].m_, sizeof m)) die("the matches ended differently");
     }
     if (!lost) die("the pulled cable was never noticed");
-    printf("60 matches, %d plays alike on both machines, %d ticks without a cable\n", n, lost);
+    if (in_room && !late) die("no frame passed another");
+    printf("%s: 60 matches, %d plays alike on both machines, %d ticks without a peer\n", in_room ? "room" : "cable", n, lost);
+}
+
+/* the nonce's top bit is the seat's, whatever is drawn, a tie's redraw too */
+static void seats(void)
+{
+    int i, w;
+    in_room = 1;
+    for (i = 0; i < 20000; i++)
+        for (w = 0; w < 2; w++) {
+            who = w;
+            link_open(PORT_ROOM);
+            if (!me_id || me_id >> 15 != !w) die("a nonce without its seat's bit");
+            fr[0] = F_HELLO; fr[1] = LINK_VER; put2(2, me_id); fr[4] = 0;
+            take();
+            if (!me_id || me_id >> 15 != !w) die("a second nonce without its seat's bit");
+        }
+}
+
+int main(void)
+{
+    rules_init();
+    sixty(0);
+    seats();
+    sixty(PORT_ROOM);
     return 0;
 }

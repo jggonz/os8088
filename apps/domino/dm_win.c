@@ -3,6 +3,8 @@
 
 unsigned dm_load(void *buf, unsigned cap);      /* dm_file.inc */
 int dm_save(const void *buf, unsigned n);
+int dm_ck_room(void);
+const char *bp_ck_msg(void);
 
 #define CON_W  456                      /* the content: 252 rows, or 136 on a CGA */
 #define WIN_W  (CON_W + 2)
@@ -13,17 +15,19 @@ int dm_save(const void *buf, unsigned n);
 #define P_BW   27
 
 static void *win;
-static int starting, no_timer, port;            /* port 0 Automatic, 1, 2 */
+static int starting, no_timer, port;            /* port 0 Automatic, 1, 2, PORT_ROOM */
+static int room;                        /* opened from a WireGames room (153.8) */
+static unsigned char kept;              /* opt.who as the file had it */
 static unsigned char sbuf[512];
 static struct os88_pt org;
 static int prefer[6] = { WIN_W, WIN_H, WIN_W, WIN_H, WIN_W, WIN_HS };
 
 static const char *const about[] = {
     "Cuban Dominoes", "", "Double nine, four seats, two pairs.",
-    "One to four players at one computer,", "or two on a null modem.", 0 };
+    "One to four players at one computer,", "or two on a cable or in a WireGames", "room.", 0 };
 
 static const char *game_items[] = { "Play" };
-static const char *cable_items[] = { "Automatic", "COM1", "COM2", "Disconnect" };
+static const char *cable_items[] = { "Automatic", "COM1", "COM2", "Disconnect", "Room Match" };
 static struct os88_menuset menus = { "Dominoes", 0, 2,
     { { "Game", game_items, 1 }, { "Cable", cable_items, 4 } } };
 
@@ -176,7 +180,7 @@ static void computer(int x, int y, int on, const char *s)
     rect(x - 2, y + h + 2, x + 47, y + h + (big ? 10 : 7));
     text(x + ((46 - slen(s) * 8) >> 1), y + h + (big ? 15 : 10), s, OS88_BLACK, OS88_WHITE);
 }
-static const char *const port_name[3] = { "Auto", "COM1", "COM2" };
+static const char *const port_name[4] = { "Auto", "COM1", "COM2", "Room" };
 static void draw_cable(void)            /* the two machines and what is between */
 {
     int y, x, up;
@@ -207,18 +211,25 @@ static void draw_diagram(void)
 }
 
 /* ---- ...its steps ----------------------------------------------------------------- */
-static const char *const steps[3][6] = {
+static const char *const steps[4][6] = {
     { "You take chair 1. LOLA, opposite,", "is your partner. CHUCHO and PEPE", "are the other pair.",
       "Match a tile to either end of the", "line. F1 in the game explains all", "the rules and the keys." },
     { "1 Click a chair or press 1 to 4:", "  a person or the computer.", "2 Chairs 1 and 3 are TEAM A,",
       "  chairs 2 and 4 are TEAM B.", "3 Press Play. At your turn press", "  ENTER to turn your tiles up." },
     { "1 Join the two serial ports with", "  a null modem cable.", "2 Open Dominoes on both, and",
-      "  press Connect on both.", 0, 0 } };
+      "  press Connect on both.", 0, 0 },
+    { "1 Room match: over the network,", "  with no cable.", "2 Both connect by themselves. If",
+      "  not, press Connect on both.", 0, 0 } };
+static int in_room(void) { return card() == W_CABLE && port == PORT_ROOM; }
 static const char *step_line(int i)
 {
     const char *s;
-    s = steps[card()][i];
+    s = steps[in_room() ? 3 : card()][i];
     if (s) return s;
+    if (i == 4 && in_room()) {
+        if (link_state == LS_SEEK) return dm_ck_room() == 2 ? "3 Calling the other computer..." : "3 Waiting for the network...";
+        if (link_state == LS_LOST) return "3 It went quiet: waiting for it.";
+    }
     if (i == 4) {
         if (link_state == LS_SEEK) return "3 Looking for the other computer";
         if (link_state == LS_UP) return "3 They have found each other.";
@@ -256,24 +267,29 @@ static void draw_row(int i)
 }
 
 /* ---- ...and its buttons --------------------------------------------------------------- */
-static void button(int i, const char *s)
+static void button(int i, const char *s, int off)
 {
     int x;
     x = TXT_X + i * 92;
     os88_set_color(OS88_BLACK);
+    if (off) os88_gfx_pen(1);
     rect(x, btn_y, x + 83, btn_y + btn_h - 1);
     if (!i) rect(x + 1, btn_y + 1, x + 82, btn_y + btn_h - 2);      /* ENTER's */
     t0(); tpad((10 - slen(s)) >> 1); ts(s); tpad(10);
-    text(x + 2, btn_y + ((btn_h - 8) >> 1), tb, OS88_BLACK, OS88_WHITE);
+    text(x + 2, btn_y + ((btn_h - 8) >> 1), tb, off ? OS88_DGRAY : OS88_BLACK, OS88_WHITE);
+    if (off) os88_gfx_pen(0);
 }
+/* a room's Play waits for its port, which no bracket may open, and for the peer */
+static int play_off(void) { return in_room() && link_state < LS_UP; }
 static void draw_buttons(void)
 {
-    button(0, "Play");
+    button(0, "Play", play_off());
+    game_items[0] = play_off() ? "\1Play" : "Play";
     if (card() != W_CABLE) return;
-    button(1, link_state == LS_OFF ? "Connect" : "Disconnect");
+    button(1, link_state == LS_OFF ? "Connect" : "Disconnect", 0);
     t0(); ts("Port: "); ts(port_name[port]);
     os88_memcpy(sbuf, tb, 12);
-    button(2, (const char *)sbuf);
+    button(2, (const char *)sbuf, 0);
 }
 
 void os88_paint(void *w)
@@ -335,18 +351,27 @@ static void sit(int s)                  /* a person, or the computer */
 }
 
 /* ---- the cable ------------------------------------------------------------------------- */
+static int port_held(void)              /* the room's port, still ours */
+{
+    int r;
+    r = dm_ck_room();
+    return r == 1 || r == 2;
+}
+static int shown;                       /* what the window shows of the link */
+static int link_look(void) { return dm_ck_room() * 16 + link_state * 2 + link_match; }
 static void connect(int p)
 {
     link_close();
     port = p;
     note = 0;
     link_open(port);
-    if (link_state == LS_OFF) note = bp_ck_msg();
+    if (link_state == LS_OFF) note = port_held() ? "The network is busy. Try again." : bp_ck_msg();
     else {
         /* without a timer a search cannot move on, and a named port is
          * still good: the game itself talks (kern_small) */
         no_timer = os88_wm_timer(win, 2) != 0;
-        if (no_timer && !port) { link_close(); note = "Choose the port: COM1 or COM2."; }
+        if (room && !link_room) { note = "The room match is left for now."; shown = link_look(); }
+        if (no_timer && (!port || link_room)) { link_close(); note = "Choose the port: COM1 or COM2."; }
         else if (no_timer) note = "Now press Play on both.";
     }
     show_cable();
@@ -377,6 +402,8 @@ static int save_write(void)
 {
     os88_memcpy(sbuf, &opt, sizeof(struct save));
     os88_memcpy(sbuf + sizeof(struct save), &m, sizeof(struct match));
+    /* (a room chose its card, not the player) */
+    if (room && card() == W_CABLE) ((struct save *)sbuf)->who = kept;
     /* a cable match cannot be gone on with alone */
     if (link_match || m.phase == P_MATCH) sbuf[sizeof(struct save)] = P_IDLE;
     return dm_save(sbuf, SAVE_N);
@@ -454,6 +481,7 @@ void os88_onwake(void *w)
 static void go(void)
 {
     if (starting) return;
+    if (play_off()) { tell(link_state == LS_OFF ? "Press Connect first." : "Not yet: no answer so far."); return; }
     if (card() == W_CABLE && !no_timer) {
         if (link_state == LS_OFF) { connect(port); return; }
         if (link_state == LS_SEEK) { tell("Not yet: still looking."); return; }
@@ -490,7 +518,7 @@ void os88_onclick(int x, int y, void *w)
         if (card() != W_CABLE) return;
         if (i == 1) { if (link_state == LS_OFF) connect(port); else disconnect(); }
         else if (link_state != LS_OFF) tell("Press Disconnect first.");
-        else { port = port == 2 ? 0 : port + 1; note = 0; show_cable(); }
+        else { if (++port > (room ? PORT_ROOM : 2)) port = 0; note = 0; show_cable(); }
         return;
     }
     for (i = 0; i < 4; i++)
@@ -501,16 +529,26 @@ void os88_oncmd(int item, int menu, void *w)
     (void)w;
     if (menu == 0) { go(); return; }
     pick_card(W_CABLE);
-    if (item == 3) disconnect(); else connect(item);
+    if (item == 3) disconnect(); else connect(item == 4 ? PORT_ROOM : item);
 }
 void os88_ontimer(void *w)
 {
-    static int shown;
     int k;
     (void)w;
-    if (link_state == LS_OFF) return;
+    if (link_state == LS_OFF) {
+        if (!port_held()) return;
+        bp_ck_close();                  /* the card was busy: let go of it now */
+        os88_wm_timer(win, 2);
+        return;
+    }
     link_poll();
-    k = link_state * 2 + link_match;
+    if (dm_ck_room() == 3) {            /* no card, no driver */
+        link_close();
+        note = bp_ck_msg();
+        show_cable();
+        return;
+    }
+    k = link_look();
     if (k != shown) { shown = k; note = 0; show_cable(); }
     os88_wm_timer(win, 2);
 }
@@ -536,11 +574,22 @@ void *os88_main(void)
 {
     rules_init();
     m.chlo = 1;
+    room = bp_ck_match();               /* (the ticket is the entry proc's alone to read) */
     save_read();
+    if (room) {
+        kept = opt.who;
+        opt.who = (unsigned char)(W_CABLE << 4 | (kept & 15));
+        port = PORT_ROOM;
+        menus.menu[1].nitems = 5;
+    }
     win = os88_wm_create(88, 90, WIN_W, WIN_H, "Cuban Dominoes", &cls);
     if (!win) return 0;
     os88_wm_prefer(win, prefer);
     get_pics();
     os88_menu_set(win, &menus);
+    if (room) {                         /* asked for here, opened by the first tick */
+        link_open(port);
+        os88_wm_timer(win, 2);
+    }
     return win;
 }

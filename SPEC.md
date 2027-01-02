@@ -279298,6 +279298,32 @@ buttons. Content is 456 x 252, or 456 x 136 on a 200-row screen.
 - Colour pictures go down as planes (`OSAPI_GFX_BLITP`), or as packed pixels where that refuses.
   With no memory for them the window draws three dominoes instead. They are let go if the game needs the room.
 
+### 153.8 A match from a WireGames room (§155)
+
+Opened by the lobby's link, Dominoes reads its ticket in the entry proc (`bp_ck_match`,
+§131.5.1) and plays the room's other machine over the network. The frames, the rules and
+the two tables are §153.4's. Opened any other way it is what it was.
+
+- **The room is port 3** (`PORT_ROOM`), by `bp_ck_open(3)`. The window comes up on the Two
+  computers card and its first tick asks for the port. Nothing is pressed until the two have found each other.
+- **Seat 0 hosts.** In a room the nonce's bit 15 is the seat's: set for seat 0, clear for seat 1, a
+  redraw after a tie included. So the room's maker deals.
+- **The card is polled once a tick** in a room, in the bracket too, where the cable is polled each frame.
+- **Play is greyed until the peer is heard**, in the Game menu too, and the step beside it says what
+  is waited for. So no bracket is entered with the port still wanted. Then both press Play and the maker deals, as on the cable.
+- **Only the peer's address is heard** (§155.8). A HELLO with any other nonce ends a match, so without
+  that filter a second pair on the network would end this one.
+- Silence says LINK LOST where the cable says CABLE LOST, and resumes by itself the same way.
+- **Leaving the room**: Disconnect, another card, or a port of the Cable menu closes the room's port. If the card is
+  busy it is asked again each two ticks. *Room Match* in the Cable menu, or Connect with *Port: Room*,
+  goes back, as a new peer: a match still on the other table is called off. Neither is there without a ticket.
+- The card the room chose is not written to `DOMINO.DAT`.
+
+It added 1,066 bytes of image (38,044 to 39,110) and 8 of bss, which leaves 20,509 of the segment. The
+file went from 287,700 to 288,356 bytes. Task 0 reached 338 of its 512 bytes on QEMU, a floor only.
+`tests/wgprobe_domino.py` is the two-machine proof, and `hosttest/t_link.c`'s second part runs the protocol
+over a network that loses, doubles, delays and reorders.
+
 ## 154. teXT — a quiet place to write (`apps/text/`, `TEXT.O88`)
 
 One column of proportional type in a typeface of its own, a word count at the

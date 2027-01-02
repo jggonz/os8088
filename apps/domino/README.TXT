@@ -39,5 +39,12 @@ TWO COMPUTERS
 
 The computer plays the other seats.
 
+OVER A NETWORK
+
+Open WIREGAME.O88 on both computers. One makes a room for Dominoes, the
+other joins it, and Start opens the game on both. They find each other
+by themselves. Press Play on both. The player who made the room deals.
+Cable, Room Match goes back to the room if you left it.
+
 Hercules and CGA screens have a table of their own in black and white.
 The match in progress is kept in SYSTEM\APPDATA\DOMINO.DAT.

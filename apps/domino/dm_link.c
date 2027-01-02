@@ -1,4 +1,5 @@
-/* dm_link.c - the cable (SPEC.md 153.4). Frames and port search are
+/* dm_link.c - the cable (SPEC.md 153.4), or a WireGames room's network, which
+ * carries the same frames (153.8). Frames and port search are
  * apps/os88cable.inc's, through Byteopoly's bridge bp_ck_*. hosttest/t_link.c
  * runs two of these against each other over a bad wire, so every word of
  * state is in this file and time comes from os88_ticks(). */
@@ -14,6 +15,7 @@ BPDiag bp_diag;                 /* the bridge counts bad frames in it */
 const unsigned char bpl_lens[BPF_N] = {     /* with the CRC */
     0, 8, 12, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+int bp_ck_match(void);           /* the room's seat + 1, 0 no room */
 int bp_ck_open(int port);
 void bp_ck_close(void);
 void bp_ck_tick(void);
@@ -26,13 +28,14 @@ void dm_ck_flush(void);          /* what is staged, out: legal in the bracket */
 int link_state, link_host, link_place, link_peer, link_match, link_bad;
 int link_seating, link_target, link_level, link_begin, link_tile, link_end;
 word link_sa, link_sb;
+int link_room;                  /* 0 the cable, else this machine's seat in the room + 1 */
 static word me_id, peer_id;             /* the two nonces */
 static word match_id;                   /* 0: none */
 static word peer_match, peer_plays, peer_index;
 static unsigned char peer_tile, peer_end;
 static word my_index;                   /* my last play, 0xFFFF none */
 static unsigned char my_tile, my_end;
-static word heard_at, sent_at;
+static word heard_at, sent_at, polled;
 static unsigned char beat, ver_bad;
 static unsigned char fr[32];
 
@@ -47,10 +50,19 @@ static void fresh(void)                 /* no play crosses from match to match *
     peer_plays = 0;
 }
 
+/* The higher nonce hosts, and in a room that is seat 0, its maker: the top
+ * bit is the seat's (155.8), so the two are never equal either */
+static word nonce(word v)
+{
+    if (link_room == 1) v |= 0x8000u;
+    else if (link_room) v &= 0x7fff;
+    return v ? v : 1;
+}
+
 void link_open(int port)
 {
-    me_id = (word)(bp_ck_rand() ^ os88_ticks());
-    if (!me_id) me_id = 1;
+    link_room = port == PORT_ROOM ? bp_ck_match() : 0;
+    me_id = nonce((word)(bp_ck_rand() ^ os88_ticks()));
     peer_id = 0;
     link_match = 0;
     link_bad = 0;
@@ -113,8 +125,7 @@ static void take(void)
         if (fr[1] != LINK_VER) { ver_bad = 1; return; }
         id = get2(2);
         if (id == me_id) {              /* a tie, or our own echo: draw again */
-            me_id = (word)(me_id * 5 + bp_ck_rand());
-            if (!me_id) me_id = 1;
+            me_id = nonce((word)(me_id * 5 + bp_ck_rand()));
             return;
         }
         if (peer_id && id != peer_id && link_match) link_bad = 2;
@@ -161,6 +172,11 @@ void link_poll(void)
     word now;
     int n;
     if (link_state == LS_OFF) return;
+    now = (word)os88_ticks();
+    if (link_room) {                    /* the card: once a tick (155.8) */
+        if (now == polled) return;
+        polled = now;
+    }
     if (link_place == PL_DESK) bp_ck_tick();
     for (n = 0; n < 4; n++) {
         if (!bp_ck_recv(fr)) break;
