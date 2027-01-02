@@ -279611,6 +279611,9 @@ the link was posted or opened: the lobby checks for itself, before it starts the
 the document arm refuses and the starter cannot report.
 The game reads the ticket with `OSAPI_ARG_TEXT` in its entry proc.
 
+*Locate...* is the file chooser, which leaves the lobby standing in the folder last looked at, Cancel included, and tells nobody. So the lobby
+notes where it stood before it asks, and goes back there before it looks for a game or saves its settings.
+
 **The ticket is 20 characters**, and a path may use the other 23:
 
 ```
