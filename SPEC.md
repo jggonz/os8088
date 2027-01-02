@@ -144526,7 +144526,10 @@ DNS). What these verbs add is a **package's port** and a queue for it.
   took it away in silence). A release by an instance that does not hold it
   does nothing and answers CF=0. The holder may bind again, the same number
   or another: the port is the new one. Every bind, and the holder's release,
-  empties the queue, so no datagram outlives the port it came to.
+  empties the queue, so no datagram outlives the port it came to. `NETV_UDPTX`
+  from any other instance answers `NETE_NOLINK`, and its `NETV_UDPRX` pumps
+  the card and answers *none queued*: it neither sends from the holder's port
+  nor takes its datagrams.
 - **Bind from a callback or a worker, not from the entry proc.** An entry
   proc has no instance slot yet (it reads as FFh), so its port would belong to
   nobody and no teardown would release it.

@@ -651,6 +651,9 @@ eth_uarg:                       ; NETE_ARG, the three verbs' refusal
 eth_v_udptx:
     cmp word [eth_uport], 0
     je  .nolink
+    mov bl, [eth_cslot]         ; (the holder's port, and nobody else's: BX is
+    cmp bl, [eth_uslot]         ; the door's)
+    jne .nolink
     cmp cx, 512
     ja  eth_uarg
     push dx
@@ -699,6 +702,9 @@ eth_v_udprx:
     call eth_pump
     cmp word [eth_uqe], 0
     je  eth_uarg.stc            ; CF=1: none queued
+    mov bl, [eth_cslot]         ; (nor for a caller the port is not)
+    cmp bl, [eth_uslot]
+    jne eth_uarg.stc
     cmp cx, 6                   ; no room for the source is refused, and the
     jb  eth_uarg                ; datagram stays queued (SPEC.md 72.24)
     mov bx, [eth_uq+UQ_LEN]     ; the TRUE length, the answer

@@ -20,6 +20,7 @@
     WGV wl_dir, WG_GAMES * WL_DIRN      ; its folder, a NUL text with no
                                 ; backslash at either end ("" the root)
     ; this file's own:
+    WGV wl_msg, 48              ; Locate...'s note, kept by pointer
     WGV wl_g, 1                 ; the game at hand, its id - 1
     WGV wl_err, 1               ; why it was not found, WLE_*
     WGV wl_state, 1             ; od_write's, for the start file
@@ -368,7 +369,9 @@ wl_go:
     mov cx, WL_STARTN
     xor dx, dx
     mov si, .self
-    call OSAPI_PKG_START
+    push es                     ; (the door answers with the KERNEL's ES, and
+    call OSAPI_PKG_START        ; the caller draws next: 155.7)
+    pop es
     cmp al, LD_EABORT           ; (it refuses always: CF=1 and this)
     je .out
     mov si, .why
@@ -459,7 +462,7 @@ wl_locate:
 .other:
     push ds
     pop es
-    mov di, ui_msg              ; `That is not WireFleet.`
+    mov di, wl_msg              ; `That is not WireFleet.`
     push di
     mov si, .not
     call cf_put

@@ -163,6 +163,7 @@ wg_about:                       ; ES is the kernel's, as the card wants it
 ; The timer: everything that is not a disk, a driver or a hand
 ; =============================================================================
 wg_ontimer:
+    push si
     push es
     push ds
     pop es
@@ -200,6 +201,7 @@ wg_ontimer:
     call wg_wake
     call wg_draw
     pop es
+    pop si
     ret
 
 ; wg_tickin - DX = [wg_now] = the tick, and the random word stirred. Changes AX
@@ -442,6 +444,7 @@ wg_rand:
 ; The wake: the UI task, no lock, the disk and the drivers allowed
 ; =============================================================================
 wg_onwake:
+    push si
     push es
     push ds
     pop es
@@ -498,6 +501,7 @@ wg_onwake:
     call OSAPI_GFX_UNLOCK
 .out:
     pop es
+    pop si
     ret
 
 ; wg_open - one try at the port
@@ -731,6 +735,7 @@ wg_serve:
 
 ; wg_onclose - the window is closing: everybody told, the port given back
 wg_onclose:
+    push si
     push es
     push ds
     pop es
@@ -753,13 +758,15 @@ wg_onclose:
     call cf_save
 .out:
     pop es
+    pop si
     clc
     ret
 
 ; =============================================================================
 ; The window's other callbacks
 ; =============================================================================
-wg_paint:
+wg_paint:                       ; (SI is the kernel's window after it: 11)
+    push si
     push es
     push ds
     pop es
@@ -768,6 +775,7 @@ wg_paint:
     call ui_menus
     call ui_paint
     pop es
+    pop si
     ret
 
 wg_onkey:                       ; AL, AH

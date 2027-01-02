@@ -55,7 +55,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
 PORT = 30155                            # os88match.inc's MT_PORT
 NOLINK, BUSY = 1, 2                     # netpkg.inc's NETE_*
-NETV_RAW, NETV_UDP = 15, 18
+NETV_RAW, NETV_UDP, NETV_UDPTX = 15, 18, 19
 OPEN, CLOSE, VERB = 1, 2, 3             # the mailbox's commands
 ETH_ROW, DRVR_SZ, DRVR_SEG = 2, 16, 2   # drv_tab row 2 (tests/ethernet.py)
 ADDR = bytes([10, 7, 0, 15])
@@ -104,7 +104,11 @@ wg_timer:
     mov bl, [wg_verb]
     mov al, [wg_al]
     mov cx, [wg_cx]
+    mov di, ud_blk+UD_BCAST     ; (NETV_UDPTX's address; the others': see do)
+    cmp bl, NETV_UDPTX
+    je .door
     xor di, di
+.door:
     call OSAPI_DRV_CALL
     jmp .said
 .open:
@@ -352,6 +356,10 @@ def run(d, red):
         check(r[0] == 0 and drv('eth_uport') == PORT
               and drv('eth_uslot', 1) == owner,
               "B's release does nothing, and is no error %r" % (r,))
+        put(segs['B'], [(sy['ud_blk'] + 8, 0xFFFF, 2), (sy['ud_blk'] + 10, 0xFFFF, 2),
+                        (sy['ud_blk'] + 12, PORT, 2)])  # (UD_BCAST: needs no ARP,
+        r = retry('B', VERB, verb=NETV_UDPTX, cx=5)     # so only the owner check refuses)
+        check(r == (1, NOLINK), "B cannot send from A's port %r" % (r,))
         # 5
         t = {w: word(segs[w], sy['wg_took']) for w in 'AB'}
         wire.datagram(b'xy')

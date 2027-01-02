@@ -22,7 +22,7 @@ the chooser's completion are called as the core calls them:
 
 What no model shows is the kernel's half: tests/wgroom.py is the guest.
 
-THE FAILING CASES. `--red` holds six broken copies, each caught.
+THE FAILING CASES. `--red` holds eight broken copies, each caught.
 """
 import re
 import struct
@@ -106,6 +106,7 @@ class Lobby:
         self.vols, self.here = vols, home
         self.ids = ['']                 # a folder's cluster is its place here
         self.asked, self.docs, self.dlg, self.out = [], [], None, 0
+        self.draws = False
         u = self.u = U.Uc(U.UC_ARCH_X86, U.UC_MODE_16)
         u.mem_map(0, 0x100000)
         u.mem_write(SEG << 4, image)
@@ -159,9 +160,13 @@ class Lobby:
 
     def door(self, u, n, _):
         ip = self.r('IP')
-        name = DOORS[u.mem_read((self.r('CS') << 4) + ip, 1)[0]]
+        name = DOORS.get(u.mem_read((self.r('CS') << 4) + ip, 1)[0])
         self.r('IP', ip + 1)
-        getattr(self, 'do_' + name)()
+        if name:
+            getattr(self, 'do_' + name)()
+        else:                       # (the window's: only the procs' check draws)
+            assert self.draws, 'a door this model has not got'
+            self.answer(None, 0)
 
     def cell(self, u, at, size, _):
         name = CELLS.get(at - (KRN << 4))
@@ -251,6 +256,7 @@ class Lobby:
 
     def do_PKG_START(self):
         at = (self.r('ES') << 4) + self.r('DI')
+        self.r('ES', KRN)               # (ldf_ld_pkg_start's `push ds / pop es`)
         if self.r('CX') | self.r('DX'):
             self.image = bytes(self.u.mem_read(at, self.r('CX')))
             return self.answer(4, 1)    # (run by `starter`, below)
@@ -409,10 +415,21 @@ def run(built):
     check('WIREGAME.CFG' in vols[0].at['SYSTEM\\APPDATA'] and
           'WIREGAME.CFG' not in vols[1].at['SYSTEM\\APPDATA'] and m.here == (0, ''),
           'a cancelled chooser, and the settings on our own disk')
+    # the window's procs owe the kernel SI, its window pointer (SPEC.md 11)
+    for proc in ('wg_paint', 'wg_ontimer', 'wg_onwake', 'wg_onclose'):
+        m = lobby({0: Disk(FLOPPY)})
+        m.draws = True
+        m.put('wg_dirty', b'\xff')        # (something to draw)
+        m.call(proc, si=0x9E8F, es=KRN)
+        check(m.r('SI') == 0x9E8F, '%s keeps SI: %04x' % (proc, m.r('SI')))
     return list(fails)
 
 
 RED = [
+    ("the kernel's ES kept after the starter", 'wl_go lost a register', 'wglaunch.inc',
+     '    pop es\n    cmp al, LD_EABORT', '    pop ax\n    cmp al, LD_EABORT'),
+    ('SI lost by the paint', 'wg_paint keeps SI', 'wiregames.asm',
+     '    call ui_paint\n    pop es\n    pop si\n', '    call ui_paint\n    pop es\n    pop bx\n'),
     ('removable volumes first', 'fixed first', 'wglaunch.inc', '    mov cx, VK_FIXED << 8 ', '    mov cx, 0 '),
     ('a path of 24 taken', 'in ABCDEFGH.IJ', 'wglaunch.inc', 'WL_ROOM + 1\n    cmp ax, di', 'WL_ROOM + 2\n    cmp ax, di'),
     ('an empty drive asked each time', 'an empty drive asked', 'wglaunch.inc', '    jc .empty  ', '    nop  '),
