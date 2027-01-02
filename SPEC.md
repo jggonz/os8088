@@ -237033,6 +237033,58 @@ outside it). With no driver the game is what it was.
   AI.
 - Cost: +240 bytes of image (37,417 to 37,657), 5 of bss.
 
+### 109.8 A match from a WireGames room (§155)
+
+Opened by the lobby's link, WireBall reads its ticket in the entry proc
+(`mt_arg`) and plays the room's other machine over ETHER.DRV's datagrams
+through `apps/os88match.inc` (§155.8). Opened any other way it is what it was,
+and the cable match sends the same bytes.
+
+- **Nothing is pressed.** The first window tick asks for the port (`mt_tick`),
+  and when it is up the court opens by itself. Both machines then say HELLO
+  each second until they have met.
+- **The frame is the 30 bytes of protocol 3**, whole, without 7Eh framing or
+  escapes. `mt_take` hands it to the cable's own `wb_accept`, with port record 0
+  standing for the card: its base stays 0, so every UART routine passes it by.
+  No UART or PIC bit is touched, and the serial mouse keeps its port.
+- **LEFT is the room's maker**: `mt_ident` gives seat 0 the lower identity.
+- **The card is polled at the top of `wb_main`'s loop, once an OS tick, for one
+  datagram**, and never from `wb_service`, which also runs inside the drawing,
+  or from the rate hook. `wb_tick` sets bit 1 of `wb_nettick` and the loop
+  shifts it down, so the poll falls one turn after the tick's stick read. The
+  driver holds eight datagrams, and a peer sends about six a second.
+- **At most one send a tick.** An urgent frame that was refused stays urgent and
+  goes in the next tick.
+- **An INPUT's command is applied only when its counter is ahead** of the last
+  one (as a signed byte), as a network can deliver an older frame late. On the
+  cable any change still counts.
+- **Leaving** sends BYE three times, a tick apart. Silence is §109.2's.
+- **The line at the top** says *Room match: calling...*, then *LEFT - room
+  match* or *RIGHT - room match*, and *LAN* where a COM port would be named.
+
+**At the splash** the first button is *Room Match [R]*, which goes back into the
+match after Escape; the port stays the window's until it closes. While the port is still
+wanted that button and Practice are greyed, in the Game menu too, as no bracket may
+be entered then. If the network refuses, the splash says so and R asks again.
+S, or *Serial match* in the Game menu, leaves the room: the port is closed, asked
+each tick until the driver lets it go, and then the cable match opens.
+
+Measured on MartyPC at 4.77 MHz with stand-ins for the two verbs, each
+1.64 ms and 160 bytes of stack (`tests/wgprobe_ball.py --rate`), as it has no card:
+
+| | display frames/s | physics steps/s | task 0, of 512 bytes |
+|---|---:|---:|---:|
+| VGA | 59.7 | 72.5 | 274 |
+| CGA | 60.2 | 72.6 | 270 |
+| Hercules | 51.0 | 72.3 | 282 |
+| Hercules + CGA | 51.0 | 72.6 | 270 |
+
+The frame rates are the ones of the same run without the verbs: the poll is spent out of
+the wait for retrace. At 3.3 ms a verb VGA is unchanged and Hercules reads 50.8. At 10 ms VGA falls to 36.4.
+With the real driver, on QEMU, task 0 reached 260 bytes, a floor only.
+
+It added 1,308 bytes of image (37,783 to 39,091) and 103 of bss, and the file went from 11,733
+to 12,628 bytes. `tests/wgprobe_ball.py` is the two-machine proof.
 
 ## 110. Sticky Apps (`STIKAPPS\`, `apps/os88stik.inc`)
 
@@ -279758,7 +279810,7 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
 
 | game | where it joins |
 |---|---|
-| WireBall | `wb_scheduleone` and a poll at the top of `wb_main`'s loop, port record 0 as the peer. UARTs untouched. Its window gains `ONTIMER`, which opens the port and then the bracket. In a room match INPUT's command is applied only when its counter is **ahead** of the last (signed byte): a network can reorder |
+| WireBall (§109.8) | `wb_schedule` and a poll at the top of `wb_main`'s loop, port record 0 as the peer. UARTs untouched. Its window gains `ONTIMER`, which opens the port and then the bracket. In a room match INPUT's command is applied only when its counter is **ahead** of the last (signed byte): a network can reorder |
 | WireFleet | `wf_lease`, `wf_disconnect`, `wf_poll`'s read loop, `wf_encode`; `mt_tick` from `wf_tick` alone, as `wf_poll` also runs in the bracket. `wf_wantport` stays 0-2, as the save file demands |
 | WireArena | its UDP carrier, on `WG_PORT`: the peer as its typed address, or listening without broadcasting. A HELLO or a PEERS entry whose identity's high word is not the tag is ignored. It is Ready by itself, and starts when *players* - 1 are bound, or when its maker presses Ready with fewer |
 | Byteopoly, Dominoes | `bp_cable.inc` (131.5.1): `bp_ck_match()` answers 0 or the seat + 1, **and its first call is the one in `os88_main`**, which reads the ticket; `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3 from the ticket until the game opens port 0-2, its port up or not, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |

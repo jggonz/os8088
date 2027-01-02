@@ -29,6 +29,11 @@ If a player leaves or the cable is unplugged, play stops within three
 seconds and the remaining computer searches again. Rejoining starts a fresh
 match. Noise and lost packets are discarded; later snapshots repair state.
 
+Over a network: make a room in WireGames and start WireBall from it. The
+match opens by itself on both machines, linked, with no cable; the room's
+maker is LEFT and serves. R on the splash goes back into the match, and S
+leaves the room for the cable. This needs an Ethernet card on each machine.
+
 The splash shows two CRTs connected by a cable, with native play buttons
 and an instructions page. Its artwork adapts to color, CGA and Hercules.
 Paddle hits, wall bounces, points and the winner have short sound cues. The

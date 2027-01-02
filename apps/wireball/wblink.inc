@@ -1,6 +1,13 @@
 ; WireBall's polled UART transport. All port access is inside the FSX bracket.
 ; A UART byte at 2400/8N1 is 4.17ms; the hot loop never sleeps or calls disk/video BIOS.
 wb_identity:
+    cmp byte [wb_room], 0
+    je .random
+    call mt_ident               ; the room's maker has the lower: LEFT, serves
+    mov [wb_identity_value], ax
+    mov [wb_identity_value+2], dx
+    ret
+.random:
     call OSAPI_RAND
     mov [wb_identity_value], ax
     ; A running hardware counter breaks ties even between identically booted peers.
@@ -14,6 +21,18 @@ wb_identity:
     mov [wb_identity_value+2], ax
     ret
 
+wb_clearports:                  ; both ports' state starts clear
+    push es
+    push ds
+    pop es
+    mov di, wb_ports
+    mov cx, WP_SIZE
+    xor ax, ax
+    cld
+    rep stosw
+    pop es
+    ret
+
 wb_openports:
     push es
     pushf
@@ -23,14 +42,8 @@ wb_openports:
     or al, 0x18                ; mask BOTH: mouse IRQs scan both UARTs
     out 0x21, al
     popf
-    push ds
-    pop es
-    mov di, wb_ports            ; both ports' state starts clear
-    mov cx, WP_SIZE
-    xor ax, ax
-    cld
-    rep stosw
-    mov al, 0x40
+    call wb_clearports
+    mov ax, 0x40
     mov es, ax
     mov si, wb_ports
     mov dx, 0x3f8
@@ -279,9 +292,20 @@ wb_receive:
     pop ax
     ret
 
+; mt_take - a datagram from the room's other player: SI, CL (SPEC.md 155.8).
+; One frame, whole and unescaped. The first port's record stands for the card
+mt_take:
+    cmp cl, WB_FRAME
+    jne wb_accept.out
+    mov di, si
+    mov si, wb_ports
+    jmp wb_accept.body
+
+; SI = the port a frame came in on, in its WP_RX
 wb_accept:
     mov di, si
     add di, WP_RX
+.body:                          ; DI = the frame
     xor al, al
     mov bx, di
     mov cx, WB_FRAME
@@ -498,6 +522,12 @@ wb_accept:
     mov al, [di+24]
     cmp al, [wb_peerack]
     je .heartbeat
+    cmp byte [wb_room], 0
+    je .apply
+    mov ah, al                  ; a network can reorder: an older INPUT's
+    sub ah, [wb_peerack]        ; command was applied already
+    js .heartbeat
+.apply:
     mov [wb_peerack], al
     mov al, [di+22]
     call wb_applycommand
@@ -590,6 +620,8 @@ wb_schedule:
     jb .out
 .send:
     mov ax, [wb_last]
+    cmp byte [wb_room], 0
+    jne .net
     mov [wb_send], ax
     mov si, wb_ports
     call wb_scheduleone
@@ -597,6 +629,23 @@ wb_schedule:
     call wb_scheduleone
 .out:
     ret
+.net:
+    cmp ax, [wb_send]           ; the card once a tick at most, however often
+    je .out                     ; an urgent frame is refused
+    mov [wb_send], ax
+    call wb_packet_make
+    call wb_netput
+    jc .out
+    mov byte [wb_urgent], 0
+    ret
+
+; wb_netput - wb_packet to the room's other player. CF = 1: not sent
+wb_netput:
+    call wb_checksum
+    mov si, wb_packet
+    mov cl, WB_FRAME
+    jmp mt_send
+
 wb_scheduleone:
     cmp word [si+WP_BASE], 0
     je .out
@@ -661,11 +710,7 @@ wb_packet_make:
     mov [wb_packet+28], al
     ret
 
-wb_encode:
-    mov di, si
-    add di, WP_TX
-    mov byte [di], 0x7e
-    inc di
+wb_checksum:                    ; wb_packet's last byte. Changes AL, BX, CX
     mov bx, wb_packet
     xor al, al
     mov cx, WB_FRAME-1
@@ -674,6 +719,14 @@ wb_encode:
     inc bx
     loop .sum
     mov [wb_packet+WB_FRAME-1], al
+    ret
+
+wb_encode:
+    mov di, si
+    add di, WP_TX
+    mov byte [di], 0x7e
+    inc di
+    call wb_checksum
     mov bx, wb_packet
     mov cx, WB_FRAME
 .byte:

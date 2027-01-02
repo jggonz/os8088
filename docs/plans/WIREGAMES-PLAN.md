@@ -188,10 +188,19 @@ Each is done when two machines go from a room to **a move made on one and seen o
 with nothing pressed in between that the game does not ask for, a cable match is as it was, and its
 SPEC section says so. Each records the packed size and the free clusters of `apps.img`, `apps120.img`, `more720.img` and `small*.img` after it.
 
-- [ ] **W3.1 WireBall.** `apps/wireball/`, §109, `tests/wgprobe_ball.py`. Poll at the loop's top, once a tick,
+- [x] **W3.1 WireBall.** `apps/wireball/`, §109, `tests/wgprobe_ball.py`. Poll at the loop's top, once a tick,
   not in `wb_service`; BYE three times; the HUD says *LAN*; INPUT's command only when ahead, in a room match alone.
   *Measure:* task 0's high water (the verb is 106 bytes deep), and frames and physics steps with the verb stubbed at 1.64 ms on MartyPC, which has no card: at least 45 and 68.
   *Rows:* `wgball`; `wireball wireballphysics wireballfront wireballvideo wireballmono`.
+  *Result (§109.8):* `tests/wgprobe_ball.py` passes on two QEMU guests (`kern_big`, VGA, 2027-01-01), from the room to a paddle moved on each and seen on
+  the other, seat 0 first, a stranger's STATE and BYE refused, an older command ignored, silence and recovery, BYE, and the port free after. Its two broken
+  copies fail: the address filter off, the seat bit flipped.
+  *Rate*, MartyPC with the two verbs stood in for at 1.64 ms: 59.7 frames a second on VGA, 60.2 on CGA, 51.0 on Hercules and on the two-card Hercules, 72.3 steps or more,
+  and the frames the same as without them. The instrument is not blind: 10 ms a verb reads 36.4 on VGA. *Stack:* 282 of 512 bytes at most there, 260 with the real driver on QEMU.
+  A host run of the built package before and after (Unicorn, not committed): 11,664 cable frames and 6,336 schedules gave the same state and the same bytes on the wire.
+  **The file is 12,628 bytes, 895 more, and `apps.img` overflows by 1 cluster** (it needs 2 and has 1), so plain `make` stops there until
+  the edit above is made. Free after it: `apps120.img` 7 (9 before), `apps720.img` 54 (55), `small360.img` 9 (10). `more720.img` does not carry it. 23,970 bytes of its segment are left.
+  Not proved: a real card or a period machine, `kern_mega`, and the cable rows, which wait for W4.3.
 - [ ] **W3.2 WireFleet.** `apps/wirefleet/`, §114, `tests/wgprobe_fleet.py`. Three commits. The save buffer
   into `wf_rowbuf`, changing nothing else; check that no draw can run between the
   snapshot and the write. The messages shortened, 200 bytes or more. Then the carrier, `mt_tick` from `wf_tick` alone and *Full Screen* greyed
