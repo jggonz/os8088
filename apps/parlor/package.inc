@@ -15,12 +15,23 @@ section .text
 %include "parlor/lexlink.inc"
 %endif
 %ifdef PARLOR_CHECKERS
-%include "parlor/ckfile.inc"
+%define SAVE_FILE 'CHECKERS.SAV'
+%define SAVE_PROC _ck_transfer
 %endif
 %ifdef PARLOR_STAR
-%include "parlor/shfile.inc"
+%define SAVE_FILE 'STARHOP.SAV'
+%define SAVE_PROC _sh_transfer
 %endif
 %ifdef PARLOR_REEF
-%include "parlor/rffile.inc"
+%define SAVE_FILE 'REEFLINE.SAV'
+%define SAVE_PROC _rf_transfer
+%endif
+%ifdef PARLOR_HANGMAN
+%define SAVE_FILE 'HANGMAN.SAV'
+%define SAVE_PROC _hm_transfer
+%include "parlor/hmtype.inc"
+%endif
+%ifdef SAVE_PROC
+%include "parlor/save.inc"
 %endif
     CC_IMAGE_END

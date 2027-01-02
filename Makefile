@@ -12707,17 +12707,22 @@ endef
 $(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
 
 $(BUILD)/checkers.raw.asm: apps/parlor/ckfile.h apps/parlor/boarddesk.h
-$(BUILD)/checkers.bin: apps/parlor/ckfile.inc apps/os88data.inc
+$(BUILD)/checkers.bin: apps/parlor/save.inc apps/os88data.inc
 $(BUILD)/checkers.art.inc: docs/parlor/checkers-reference.png
 $(BUILD)/starhop.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/shfile.h apps/parlor/shui.h apps/parlor/shboard.h
-$(BUILD)/starhop.bin: apps/parlor/shfile.inc apps/os88data.inc
+$(BUILD)/starhop.bin: apps/parlor/save.inc apps/os88data.inc
 $(BUILD)/starhop.art.inc: docs/parlor/starhop-reference.png apps/parlor/railbuttons.py
 $(BUILD)/shfile.host: tests/parlor/shfile.c apps/parlor/starhop.c apps/parlor/shfile.h apps/parlor/parlor.h | $(BUILD)
 	$(CC) -DPARLOR_HOST -o $@ $<
 $(BUILD)/reefline.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/rffile.h apps/parlor/rfui.h
-$(BUILD)/reefline.bin: apps/parlor/rffile.inc apps/os88data.inc
+$(BUILD)/reefline.bin: apps/parlor/save.inc apps/os88data.inc
 $(BUILD)/reefline.art.inc: docs/parlor/reefline-reference.png apps/parlor/railbuttons.py
 $(BUILD)/rffile.host: tests/parlor/rffile.c apps/parlor/reefline.c apps/parlor/rffile.h apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $@ $<
+$(BUILD)/hangman.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/hmfile.h apps/parlor/hmui.h apps/parlor/hmscene.h
+$(BUILD)/hangman.bin: apps/parlor/save.inc apps/parlor/hmtype.inc apps/os88data.inc
+$(BUILD)/hangman.art.inc: docs/parlor/hangman-reference.png apps/parlor/railbuttons.py
+$(BUILD)/hmfile.host: tests/parlor/hmfile.c apps/parlor/hangman.c apps/parlor/hmfile.h apps/parlor/parlor.h | $(BUILD)
 	$(CC) -DPARLOR_HOST -o $@ $<
 $(BUILD)/lexical.raw.asm: apps/parlor/lexrules.h apps/parlor/lexui.h apps/parlor/lexlink.h
 $(BUILD)/lexical.host: apps/parlor/lexrules.h
@@ -12726,7 +12731,7 @@ $(BUILD)/lexical.art.inc: docs/parlor/lexical-reference.png
 
 .PHONY: parlordisk parlorhost parlor
 parlor: $(PARLORFILES)
-parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR) shfile rffile))
+parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR) shfile rffile hmfile))
 	@set -e; for test in $^; do "$$test"; done
 #> [Applications] parlordisk :: Six board and word games in all four floppy geometries
 parlordisk: $(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img

@@ -9,11 +9,12 @@ def actions(words):
         # Compose at the CGA height, then double every row exactly.
         face = Image.new("L", (88, 8), 14)
         pen = ImageDraw.Draw(face)
+        step = 13 if len(word) == 5 else 16
         for i, char in enumerate(word):
             for y, row in enumerate(font[ord(char)]):
                 for x in range(8):
                     if row & (128 >> x):
-                        col = 2 + i * 16 + 2 * x
+                        col = 2 + i * step + 2 * x
                         pen.line((col, y, col+1, y), fill=0)
         pen.rectangle((74, 4, 85, 5), fill=0)
         pen.rectangle((82, 1, 85, 5), fill=0)

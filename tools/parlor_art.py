@@ -60,24 +60,35 @@ def pack(c, m):
 def build(key, out):
     i = GAMES.index(key)
     # Wide boards reserve the unused banner slot in the sprite table.
-    wide = key in ('lexical', 'checkers', 'starhop', 'reefline')
+    wide = key in ('lexical', 'checkers', 'starhop', 'reefline', 'hangman')
     pictures = [] if wide else [banner(i)]
     mod = Path('apps/parlor',key+'.py')
     pictures.extend(runpy.run_path(str(mod))['sprites']())
     table = []
-    if key in ('starhop', 'reefline'):
-        words = (('Jump', 'Move', 'Pick', 'Done', 'Back', 'Wait', 'New')
-                 if key == 'starhop' else ('Drop', 'Next', 'New'))
+    words = {
+        'starhop': ('Jump', 'Move', 'Pick', 'Done', 'Back', 'Wait', 'New'),
+        'reefline': ('Drop', 'Next', 'New'),
+        'hangman': ('Guess', 'Next', 'New', 'Set', 'Solve'),
+    }.get(key)
+    if words:
         table.append(f'_rail_buttons: dw {len(pictures)}')
         pictures.extend(runpy.run_path('apps/parlor/railbuttons.py')['actions'](words))
     table.append('_pictures:')
-    if wide:
+    if key == "hangman":
+        table.append("    dw _hm_tile, 16, 16, 32")
+    elif wide:
         table.append('    times 4 dw 0')
     data = bytearray()
-    for color, mono in pictures:
+    for number, (color, mono) in enumerate(pictures):
         w,h = color.size
         table.append(f'    dw parlor_bits+{len(data)}, {w}, {h}, {w*h//8}')
-        data.extend(pack(color,mono))
+        pixels = pack(color,mono)
+        if key == 'hangman' and 3 <= number <= 28:
+            # A-Z share the key background. hmtype.inc tints the two masks
+            # just before stamping the key, word slot or miss indicator.
+            assert (w,h) == (16,16)
+            pixels = pixels[128:]
+        data.extend(pixels)
     print(f'{key}: {len(pictures)} sprites, {len(data)} bytes')
     out = Path(out)
     (out/(key+'.art')).write_bytes(data)

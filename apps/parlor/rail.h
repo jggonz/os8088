@@ -17,8 +17,15 @@ static void rail_frame(int x,int y,int w,int h)
 static void rail_button(int id,int action)
 {
     int x,w,y,bg,down;
+#ifdef HANGMAN
+    static char *key[]={"F1","F2","F3","F4","F5"};
+    static char *name[]={"Help","New","Save","Load","Duel"};
+    static char *secondary[]={"Hint","Solve"};
+#else
+    static char *secondary[]={"Undo","Hint"};
     static char *key[]={"F1","F2","F3","F4"," M"};
     static char *name[]={"Help","New","Save","Load","Mode"};
+#endif
     down=pressed==id;
     if (id>=4) {
         x=((id-4)<<6)+((id-4)<<5);
@@ -39,7 +46,7 @@ static void rail_button(int id,int action)
     if (id==1) {
         sprite(rail_buttons+action,440,y+6);
         rail_text(536,y+6,"Enter",0,bg);
-    } else rail_text(x+20,y+6,id==2 ? "Undo" : "Hint",15,bg);
+    } else rail_text(x+20,y+6,secondary[id-2],15,bg);
 }
 
 static void rail_controls(int full,int action)

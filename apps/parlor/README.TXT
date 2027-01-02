@@ -3,7 +3,7 @@ PARLOR                         Six games for os8088
 
 Double-click a game on this disk. Close its window to quit.
 New or F2 starts again. Leave the Parlor disk in the drive when
-saving or loading Checkers or Star Hop. Buttons act on release.
+saving or loading. Use a writable copy for saves.
 
 LEXICAL    Two people play crossing words, locally or by null modem.
   For a first play, type PIXEL across H8 and press Enter. Player two
@@ -51,14 +51,25 @@ STAR HOP   Race all ten marbles into the opposite point of the star.
   F2 restarts. F3 saves on this disk and F4 loads the last game.
   Finish or cancel a chain and wait for your turn before saving.
 
-REEF LINE  Click a column or press 1 to 7 to drop a shell or pearl.
-  Align four in a row, column or diagonal. M starts a fresh game with
-  a local partner or the computer. U takes back a turn.
+REEF LINE  Be first to get four disks in a row, column or diagonal.
+  Click a column, press 1 to 7, or use Left and Right then Enter.
+  Red starts. The dotted ring shows where the next disk will land.
+  Three wins take the match. Enter after a result continues play.
+  A draw scores nothing. M switches between local and computer play.
+  H suggests a drop. U takes back a turn, including the computer
+  reply and any point just scored. F1 shows help. F3 saves a settled
+  match on this disk and F4 loads the last save.
 
-HANGMAN    Guess with A to Z or click the alphabet. Six misses finish
-  the puppet. Hint reveals a letter once per round. Enter after a round
-  plays again. Duel lets one player type a secret word of 3 to 12 letters
-  and press Enter before handing the keyboard to the guesser.
+HANGMAN    Guess five words. A solved word scores 60 points plus
+  10 per unused try. Six misses reveal the word. Enter continues.
+  Type or click a key, or select with Left and Right then Enter.
+  Repeated letters are free. Hint (?) reveals a letter once per word.
+  Solve (/) lets you type a solution. Enter checks it. Esc cancels.
+  A wrong solution costs one try. F1 shows help. F2 restarts.
+  F3 saves a solo match between guesses. F4 loads the last save.
+  F5 starts a local duel. Type a secret of 3 to 12 letters and
+  press Enter to hand over the keyboard. F5 returns to solo play.
+  Duel words stay off disk.
 
 MAHJONG    Match identical tiles that have nothing on top and no tile
   at the same height on at least one side. Clear all 72 pairs. Every

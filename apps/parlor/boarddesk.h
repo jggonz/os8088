@@ -1,8 +1,8 @@
-/* Wide board windows, §155.2–4. Apply a button on release over the same
+/* Wide board windows, §155.2–5. Apply a button on release over the same
  * button, and distinguish a reset from a single change to the board. */
 static int board_redraw;
 int board_hit(int x,int y);
-#if defined(STARHOP) || defined(REEFLINE)
+#if defined(STARHOP) || defined(REEFLINE) || defined(HANGMAN)
 static void board_key(int ascii,int scan);
 static void board_click(int x,int y);
 static void board_tick(void);

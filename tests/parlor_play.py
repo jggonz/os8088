@@ -84,7 +84,7 @@ class Game:
         assert self.word("mono") == (adapter in ("herc", "cga"))
         self.x, self.y, right, bottom = self.win.content
         self.scale = 2 if adapter == "cga" else 1
-        w, h = (600, 304) if name in ("lexical", "checkers", "starhop") else (544, 256)
+        w, h = (600, 304) if name != "mahjong" else (544, 256)
         assert (
             right - self.x + 1 >= w and bottom - self.y + 1 >= h // self.scale
         ), self.win.content
@@ -107,6 +107,13 @@ class Game:
         if self.name == "starhop":
             return [self.word(k) for k in ("mode", "turn", "player", "history",
                                            "waiting", "selected", "focus", "hops")]
+        if self.name == "reefline":
+            return [self.word(k) for k in ("local", "moves", "result", "column",
+                                            "who", "falling")] + [
+                self.pkg.word(self.sym["_wins"] + offset) for offset in (2, 4)]
+        if self.name == "hangman":
+            return [self.word(k) for k in ("phase", "round_no", "score", "misses",
+                                            "remaining", "selection", "duel_mode")]
         raw = self.pkg.read(self.sym["_status"], 115)
         return [raw[i : i + 23].split(b"\0")[0].decode("ascii") for i in range(0, 115, 23)]
 
@@ -175,8 +182,7 @@ class Game:
         region = self.x, self.y, self.x + 352, self.y + 256 // self.scale
         assert before.crop(region).tobytes() != after.crop(region).tobytes(), self.name
         if self.name == "hangman":
-            self.ui.keys("KeyE", "KeyI", "KeyR")
-            assert self.word("phase") == 2
+            self.hangman_controls()
         if self.name == "starhop":
             self.starhop_controls()
         if self.name == "checkers":
@@ -319,13 +325,64 @@ class Game:
         self.ui.still()
 
     def hangman(self):
-        self.click(512, 240)
+        self.ui.press("F5")
         assert self.word("phase") == 1
-        self.ui.keys(*["Key" + ch for ch in "SHERIFF"], "Enter")
-        self.measure("KeyS")
-        self.ui.keys(*["Key" + ch for ch in "HFXYZQQ"])
-        assert self.word("misses") == 4
-        assert self.word("remaining") == 3
+        self.ui.keys(*["Key" + ch for ch in "KEYBOARD"], "Enter")
+        assert self.word("remaining") == 8 and self.word("duel_mode")
+        if self.args.showcase:
+            self.ui.keys("F2", "F4").still()
+            assert self.lines() == [0, 3, 240, 0, 8, 24, 0], self.lines()
+        self.measure("KeyK")
+        self.click(112, 194)  # E, third key on the top row
+        assert self.word("remaining") == 6
+        self.ui.press("KeyE")
+        assert self.word("guesses") == 2
+        replay = self.args.shots and self.adapter == "vga"
+        for ch in "BADINST":
+            self.ui.press("Key" + ch).still()
+            if replay:
+                self.ui.mo.to(16, 36)
+                self.frames.append(self.image())
+        assert self.word("misses") == 4 and self.word("remaining") == 3, self.lines()
+        assert self.pkg.read(self.sym["_errors"], 4) == b"INST"
+        if replay:
+            self.frames[0].save(
+                self.args.shots / "hangman.gif", save_all=True,
+                append_images=self.frames[1:], duration=[420] * 6 + [1600], loop=0)
+
+    def hangman_controls(self):
+        self.ui.keys("KeyY", "KeyO", "KeyR").still()
+        assert self.word("phase") == 2 and self.word("score") in (80, 320)
+        self.ui.keys("F2", "F1", "F1").still()
+        assert not self.word("help_open")
+        self.click(454, 190)
+        assert self.word("selection") == 23
+        self.click(564, 190)
+        self.click(464, 266)  # Hint
+        assert self.word("hint_used") and self.word("selection") == 24
+        self.click(554, 266)  # Solve
+        assert self.word("solving")
+        self.ui.keys("KeyQ", "Enter").still()
+        assert self.word("misses") == 1 and not self.word("solving")
+        expected = self.lines()
+        self.ui.press("F3").still()
+        self.ui.keys("F2", "F4").still()
+        assert self.lines() == expected and self.word("hint_used"), self.lines()
+        assert self.pkg.read(self.sym["_errors"], 1) == b"?"
+
+    def reef_showcase(self):
+        # A real 1-1 match against the CPU. Play to a landing guide in column 4.
+        self.ui.press("KeyM")
+        for sequence, winner in (("1362354", 1), ("11377", 2), ("1257345372", 0)):
+            for i, digit in enumerate(sequence):
+                self.ui.press("Digit" + digit)
+                self.wait("player and computer drops", lambda:
+                          self.word("moves") > i * 2 and not self.word("falling")
+                          and (self.word("result") or self.word("who") == 1))
+            assert self.word("result") == winner, self.lines()
+            if winner:
+                self.ui.press("Enter").still()
+        assert self.lines() == [0, 20, 0, 3, 1, 0, 1, 1], self.lines()
 
     def reefline(self):
         self.ui.press("KeyM")
@@ -356,7 +413,24 @@ class Game:
             self.wait("piece lands", lambda: self.word("moves") == i + 1)
             if self.args.shots:
                 self.frames.append(self.image())
-        assert self.lines()[0] == "Shells win!", self.lines()
+        assert self.lines() == [1, 11, 1, 3, 1, 0, 1, 0], self.lines()
+        self.ui.press("F3").still()
+        self.click(464, 266)  # Undo includes the awarded point
+        assert self.lines()[-2:] == [0, 0] and self.word("moves") == 10
+        self.click(560, 266)  # Hint
+        assert self.word("column") == 3
+        self.click(518, 230)  # Drop
+        self.wait("winning line", lambda: self.word("result") == 1)
+        self.ui.press("Enter").still()
+        assert not self.word("moves") and self.lines()[-2:] == [1, 0]
+        self.click(456, 196)
+        assert self.word("column") == 2
+        self.ui.keys("F2", "F4").still()
+        assert self.lines() == [1, 11, 1, 3, 1, 0, 1, 0], self.lines()
+        self.ui.keys("F1", "F1").still()
+        assert not self.word("help_open")
+        if self.args.showcase:
+            self.reef_showcase()
         if self.args.shots and self.adapter == "vga":
             self.frames[0].save(
                 self.args.shots / "reefline.gif",
@@ -378,12 +452,33 @@ class Game:
         assert self.word("hint1") < 112
 
 
+def showcase_disk(directory):
+    # Start from a valid §155.5 save to reproduce the supplied word and score
+    # without altering the shipped word bag, RNG or running guest.
+    record = bytearray(512)
+    record[:12] = b"HM" + bytes((1, 3, 24, 24, 0, 24, 0, 0, 237, 0))
+    record[44:281] = bytes(i for i in range(240) if i not in (0, 1, 24))
+    total = 1
+    for value in record[:510]:
+        total = (total * 31 + value) & 65535
+    record[510:] = total.to_bytes(2, "little")
+    save = directory / "HANGMAN.SAV"
+    save.write_bytes(record)
+    disk = directory / "showcase.img"
+    games = ("lexical", "checkers", "starhop", "reefline", "hangman", "mahjong")
+    subprocess.run([sys.executable, "tools/os88disk.py", "-o", str(disk), "--size", "360",
+                    *(str(BUILD / (g + ".o88")) for g in games),
+                    "apps/parlor/README.TXT", "SYSTEM/APPDATA:" + str(save)],
+                   check=True, stdout=subprocess.DEVNULL)
+    return disk
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", choices=MACHINES, default="vga")
     parser.add_argument("--shots", type=Path)
     parser.add_argument("--showcase", action="store_true",
-                        help="play eleven rounds before the Star Hop capture")
+                        help="play longer matches and resume the Hangman reference round")
     parser.add_argument(
         "--bench", action="store_true", help="MartyPC callback cycles and frame sampling"
     )
@@ -405,8 +500,11 @@ def main():
     start = time.monotonic()
     machine = "os8088_5150_cga_128k" if args.small else MACHINES[args.adapter]
     system = "small360.img" if args.small else "os8088-360.img"
-    with os88ui.boot(
-        str(BUILD / system), apps=str(BUILD / "parlor360.img"), machine=machine, quick=True
+    with tempfile.TemporaryDirectory() as tmp, os88ui.boot(
+        str(BUILD / system),
+        apps=str(showcase_disk(Path(tmp)) if args.showcase and "hangman" in args.games
+                 else BUILD / "parlor360.img"),
+        machine=machine, quick=True,
     ) as ui:
         ui.still(0)
         ui.open_drive("B")
