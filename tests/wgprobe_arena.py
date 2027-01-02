@@ -297,8 +297,7 @@ def pair(d, pkg, shot=None):
         must(all(t) and [x[:2] for x in t] == [(0, 2), (1, 2)], 'a ticket each: %r' % t)
         tag = t[0][2]
         ga, gb = gs = [Game(m, pkg) for m in ms]
-        # (not `together`'s look at the kernel's word, which is there for a
-        # moment and can be missed: what the game took from it)
+        # (`together` has seen that the game took it; here every byte of it)
         must(all(g.readseg(g.seg, g.sy['mt_blk'], 12) == bytes([1, x[0], x[1], 0]) +
                  struct.pack('<H', x[2]) + x[3] for g, x in zip(gs, t)),
              '...and each game has its own')

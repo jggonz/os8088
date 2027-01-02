@@ -63427,6 +63427,12 @@ now sit, are `PIANO.O88` (25 bytes) and `OS88NET.COM` (36); `PAINT.O88` and
 (`PAIR.TXT`) and one cluster of growth in each of three packages - not a
 license to grow.
 
+**2027-01-01, a song left it.** WireBall, WireFleet and WireArena grew by four
+clusters between them with their WireGames matches (§155) and the disk had one.
+`MEDIA/MIDI/BATTLE1.MID`, 9 clusters, is off `apps.img` and off no other disk:
+2,841 of 2,847. *This is the plan's default and awaits the owner's approval*
+(docs/plans/WIREGAMES-PLAN.md).
+
 ## 25. icons.inc — icon format, draw routine, built-in library
 
 1-bit icons with a mask, classic Mac style, drawn exactly like the mouse
@@ -144526,7 +144532,8 @@ DNS). What these verbs add is a **package's port** and a queue for it.
   took it away in silence). A release by an instance that does not hold it
   does nothing and answers CF=0. The holder may bind again, the same number
   or another: the port is the new one. Every bind, and the holder's release,
-  empties the queue, so no datagram outlives the port it came to. `NETV_UDPTX`
+  empties the queue, so no queued datagram outlives the port it came to. (What
+  is still in the card's own ring, unpumped, does: 155.9.) `NETV_UDPTX`
   from any other instance answers `NETE_NOLINK`, and its `NETV_UDPRX` pumps
   the card and answers *none queued*: it neither sends from the holder's port
   nor takes its datagrams.
@@ -229827,7 +229834,7 @@ row and a second press within nine ticks plays it.**
 `mrl_autoload` takes the songs that ship from the first place that has any:
 `MIDI\` beside the package, `\MEDIA\MIDI\`, `\MIDI\`, then the folder it was
 launched from. The shipped disks put them in `MEDIA\MIDI\`, so on every apps
-disk the window opens with ten songs listed and the first one loaded and
+disk the window opens with its songs listed and the first one loaded and
 measured, and so it does on the live USB, the live CD and the browser demo
 (§80.6). The pane's title names the folder - "Playlist (B:\MEDIA\MIDI\)", or
 "(MIDI\)" when the pane is too narrow for the path.
@@ -230512,7 +230519,8 @@ face ~2.1 KB of the image. **The disks lost a file and kept their clusters**
 1,603 of 2,371 on the 1.2 MB both before and after, 206 of 354 on
 `media360.img`, 269 of 354 on `midirack360.img`; the live media's 2 KB
 clusters save one. It rides `APPS\` on the 1.44 MB, 1.2 MB and 720 KB apps
-disks with the songs LZ-wrapped in `MEDIA\MIDI\` (ten songs, 27 clusters).
+disks with the songs LZ-wrapped in `MEDIA\MIDI\` (ten songs, 27 clusters; nine
+on the 1.44 MB disk since 2027-01-01, without BATTLE1, §24.8).
 **The 720 KB disk carries two songs** (BATTLE1 and INTRO, 7 clusters; the
 player is 30) and, since the pictures stopped being a file it could leave
 off, **the colour face too: 640 of 713 clusters**, one more than without it.
@@ -279913,7 +279921,9 @@ One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `drivers/n
   maker is first. Dominoes elects the **higher** 16-bit nonce: seat 0 sets bit 15 and seat 1
   clears it. Byteopoly: seat 0 hosts, seat 1 joins.
 - **Nothing before the first timer tick.** The entry proc keeps the ticket; the port is opened from `ONTIMER`.
-- **The port is bound before a bracket is entered** (§53.7), and no game enters one with `MT_ON` = 1: *Full Screen* is greyed until the port is up or refused. Inside one the
+- **The port is bound before a bracket is entered** (§53.7), and no game enters one with `MT_ON` = 1. What would enter one waits until the port
+  is up or refused, and says so: WireBall greys *Room Match* and Practice, Dominoes greys *Play* (until the peer is heard, which is stricter),
+  and WireFleet, whose *F* is a key with nothing to grey, refuses it with the reason on its status line. Inside one the
   game polls at most once a tick, never from a rate hook (§53.2.2).
 - **`ud_blk` may lie in the game's serial ring**, which a room match does not lease. `mt_blk` may **not**: a cable match writes received bytes there.
   Every `mt_*` call looks at `MT_ON` first, so with 0 none touches `ud_blk`. Such a game calls no `ud_*` itself, and leases a port only with `MT_ON` = 0.
@@ -279928,9 +279938,9 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
 | game | where it joins |
 |---|---|
 | WireBall (§109.8) | `wb_schedule` and a poll at the top of `wb_main`'s loop, port record 0 as the peer. UARTs untouched. Its window gains `ONTIMER`, which opens the port and then the bracket. In a room match INPUT's command is applied only when its counter is **ahead** of the last (signed byte): a network can reorder |
-| WireFleet | `wf_lease`, `wf_disconnect`, `wf_poll`'s read loop, `wf_encode`; `mt_tick` from `wf_tick` alone, as `wf_poll` also runs in the bracket. `wf_wantport` stays 0-2, as the save file demands |
-| WireArena | its UDP carrier, on `WG_PORT`: the peer as its typed address, or listening without broadcasting. A HELLO or a PEERS entry whose identity's high word is not the tag is ignored. It is Ready by itself, and starts when *players* - 1 are bound, or when its maker presses Ready with fewer |
-| Byteopoly, Dominoes | `bp_cable.inc` (131.5.1): `bp_ck_match()` answers 0 or the seat + 1, **and its first call is the one in `os88_main`**, which reads the ticket; `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3 from the ticket until the game opens port 0-2, its port up or not, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |
+| WireFleet (§114.12) | `wf_lease`, `wf_disconnect`, `wf_poll`'s read loop, `wf_encode`; `mt_tick` from `wf_tick` alone, as `wf_poll` also runs in the bracket. `wf_wantport` stays 0-2, as the save file demands |
+| WireArena (§128.7) | its UDP carrier, on `MT_PORT` 30155: the peer as its typed address, or listening without broadcasting. A HELLO or a PEERS entry whose identity's high word is not the tag is ignored. It is Ready by itself, and starts when *players* - 1 are bound, or when its maker presses Ready with fewer |
+| Byteopoly (§131.9.3), Dominoes (§153.8) | `bp_cable.inc` (131.5.1): `bp_ck_match()` answers 0 or the seat + 1, **and its first call is the one in `os88_main`**, which reads the ticket; `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3 from the ticket until the game opens port 0-2, its port up or not, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |
 
 ### 155.9 What changes under it
 
@@ -279956,10 +279966,13 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
 - **`ud_close` releases whatever is held, and can fail**: CF=1, nothing cleared, when another task is inside the driver. With the
   driver gone the port is gone too: CF=0. Who hands the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
 - `ud_poll` drops a datagram under 3 bytes. `UD_PORT` may be a memory operand.
+- **A new holder may hear frames from before its bind.** With no program calling the driver nothing empties the card's own ring, and the bind empties only
+  the driver's queue. So the first datagrams may be old ones. The checks above refuse another match's; one of the same match can make
+  a peer look present until the game's own silence rule says otherwise.
 - **`ud_send` answers CF=0 for a datagram that was sent.** It compared `AX` with `NETE_BUSY`, and the 0 of a success borrowed:
   every send read as refused. `os88raw.inc`'s `rw_send` had the same. **This changes WireArena on a card, in both forms**: `wa_lkevent` reads the
   answer, so it sent the oldest unacknowledged event again on every turn and never the next one. Now it sends each once and all of them again after
-  `WL_RESEND` 20 ticks, as on the cable. No guest has run that yet.
+  `WL_RESEND` 20 ticks, as on the cable. On UDP a guest has done so (`wgarena`: four events, four datagrams, all acknowledged). The raw form has not run.
 
 **`apps/os88cable.inc`**: `lk_frame` refuses a length under 3. A type with no body has length 0 in `lk_lens`, so an empty datagram after
 such a byte passed the length check and had its CRC taken over 65,534 bytes. `LK_CRCBITS` defined takes the CRC bit by bit, with no 512-byte

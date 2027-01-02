@@ -19933,6 +19933,12 @@ APPSARGS120 := $(filter-out APPS:$(BUILD)/xtmp3.o88,$(APPSARGS))
 APPS120 := $(filter-out $(BUILD)/roboches.o88,$(APPS120))
 APPSARGS120 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS120))
 APPSARGS144 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS144))
+# ...AND THE 1.44MB DISK LEAVES ONE SONG OFF, MEDIA/MIDI/BATTLE1.MID (SPEC.md
+# 24.8, 24.6.1's rule, dated 2027-01-01): WireBall, WireFleet and WireArena's
+# WireGames matches (155) grew them by 4 clusters and the disk had 1. AWAITING
+# THE OWNER'S APPROVAL (docs/plans/WIREGAMES-PLAN.md). apps120.img, apps720.img,
+# media360.img and every other disk that carried the song still does.
+APPSARGS144 := $(filter-out MEDIA/MIDI:%/BATTLE1.MID,$(APPSARGS144))
 $(APPSIMG): $(APPS) $(XTMP3MP3) $(LOGOVID) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(APPSARGS144)
 

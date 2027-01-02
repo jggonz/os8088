@@ -12887,9 +12887,8 @@ SOAK = [
         "that cannot be written, the starter's image, Locate... and its "
         "Cancel. `--red` holds six broken copies, each caught.",
         needs=("nasm", "unicorn"), wants=()),
-    Row("wgroom", "soak", py("tests/wgroom.py"), 240.0,  # secs NOT MEASURED: it
-        # FAILS at the first game (WIREGAMES-PLAN W2.3, open): WireBall's first
-        # paint is entered at 0 of its segment. Put the first whole run here
+    Row("wgroom", "soak", py("tests/wgroom.py"), 240.0,  # secs NOT MEASURED
+        # whole: one game is 27, its boots included. Put the first whole run here
         "WIREGAMES, A ROOM FOR EACH OF THE FIVE GAMES (§155.7): two machines "
         "find each other, make, join, ready and start, the game opens on both "
         "with its ticket, closes, and both come back to the room.",
@@ -12898,6 +12897,61 @@ SOAK = [
                "build/wireflet.o88", "build/wirerena.o88",
                "build/byteoply.o88", "build/domino.o88", "build/os8088.img"),
         timeout=900),
+    # THE FIVE GAMES FROM A ROOM (WIREGAMES-PLAN wave 3). Their secs are one run
+    # of each from the merged tree, two at a time, at a host load of 6 to 9
+    Row("wgball", "soak", py("tests/wgprobe_ball.py"), 40.0,
+        "WIREBALL FROM A WIREGAMES ROOM (§109.8): two machines from the lobby to "
+        "a paddle moved on each and seen on the other, no UART touched, the "
+        "maker LEFT, a stranger's STATE and BYE refused, an older command "
+        "ignored, silence and recovery, BYE, the port free after. `--red`: "
+        "the address filter off, the seat bit flipped.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireball.o88", "build/os8088.img"),
+        timeout=300),
+    Row("wgfleet", "soak", py("tests/wgprobe_fleet.py"), 63.0,
+        "WIREFLEET FROM A WIREGAMES ROOM (§114.12): a shot each way on the other "
+        "board, a cut wire with a shot in flight, a stranger's HELLO and shots "
+        "refused, Save and Load on the network, the same match over a null "
+        "modem, the port free after. `--red`: the address filter off, the "
+        "seat bit flipped.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
+        timeout=400),
+    Row("wgfleetcga", "soak", py("tests/wgprobe_fleet.py", "--cga"), 200.0,
+        # (the story's own figure, its CGA kernel's build in a private tree included)
+        "WIREFLEET'S CGA BRACKET IN A WIREGAMES ROOM (§114.12, 53.7): fullscreen "
+        "refused while the port is wanted, a shot each way and a cut wire "
+        "inside it, Disconnect and Connect. A CGA kernel on QEMU's VGA.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
+        timeout=800),
+    Row("wgarena", "soak", py("tests/wgprobe_arena.py"), 161.0,
+        "WIREARENA FROM A WIREGAMES ROOM (§128.7): two machines, then four and a "
+        "fifth with another room's tag kept out; the match waits for the "
+        "fourth, and starts with three when the maker says so; a stranger's "
+        "HELLO and SNAP refused; beside a lobby it says who has the port and "
+        "sends no raw frame. `--red` holds six broken copies.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wirerena.o88", "build/os8088.img"),
+        timeout=800),
+    Row("wgbyteo", "soak", py("tests/wgprobe_byteo.py"), 65.0,
+        "BYTEOPOLY FROM A WIREGAMES ROOM (§131.9.3): both in its lobby with "
+        "nothing pressed, moves of each on the other at the same revision and "
+        "digest, lost frames made good, a stranger refused, a cut wire, BYE "
+        "from the closing question, Retry Link, the port free after. `--red`: "
+        "the address filter off, the seat flipped.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/byteoply.o88", "build/byteoply.bin",
+               "build/os8088.img"), timeout=400),
+    Row("wgdomino", "soak", py("tests/wgprobe_domino.py"), 59.0,
+        "CUBAN DOMINOES FROM A WIREGAMES ROOM (§153.8): a tile of each on the "
+        "other's table and the tables alike at every shared count, a "
+        "stranger's HELLO and START refused, silence and recovery, to the "
+        "cable and back, the port free after. `--red`: the address filter "
+        "off, the seat bit flipped.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/domino.o88", "build/domino.bin",
+               "build/domino.gen.asm", "build/os8088.img"), timeout=400),
     Row("wglan", "soak", py("tests/wglan.py"), 240.0,  # secs NOT MEASURED: no
         # run yet (WIREGAMES-PLAN W2.2). Put the figure of the first one here
         "WIREGAMES, TWO MACHINES AND NO SERVER (§155.1, 155.5): a room found "

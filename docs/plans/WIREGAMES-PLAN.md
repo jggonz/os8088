@@ -28,18 +28,21 @@ stories and the proofs. A ticked story carries its evidence.
 | WireArena's raw frames beside a lobby | WireArena reports the busy network. `NETV_RAW` is unchanged | A refusal in the driver would also take the card from DOS whenever a lobby is open |
 | Kernel | No change, zero resident bytes | ETHER.DRV gets an owner check and a raw check. Both together: 18,496 to 18,512 bytes |
 
-**All five games are in scope.** What each has to spare:
+**All five games are in scope, and all five are in** (wave 3). What each had to spare before it, with the estimates:
 
 | game | free | needs (estimate) | how |
 |---|---:|---:|---|
 | WireBall | 25,381 | ~800 | fits |
 | WireArena | 10,311 | ~300 | fits. It has `os88udp.inc`, and takes the 145-byte ticket-only form |
 | Dominoes | 21,845 | ~750 | fits |
-| Byteopoly | 591 (597 before W1.2's length check), and 628 in its overlay. **335 with the bridge in (W1.4)** | ~720 | over by about 120 without `LK_CRCBITS` (§155.9), which takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
-| WireFleet | 21 | ~700 | **over by about 170 as it stands.** Its 512-byte save buffer and the 21-byte pad move into `wf_rowbuf`, 2,880 bytes used only while a row is being drawn, which always holds an aligned 512: 533 free. `ud_blk` lies in the serial ring. The rest comes from shortening `wflink.inc`'s messages: **at least 200 of their 1,259 bytes of text, with no message lost** |
+| Byteopoly | 591 (597 before W1.2's length check), and 116 in its overlay, whose ceiling is 65,024 and not 65,536 (this said 628). **335 with the bridge in (W1.4)** | ~720 | over by about 120 without `LK_CRCBITS` (§155.9), which takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
+| WireFleet | 21 | ~700 | done another way, W3.2. **Over by about 170 as it stands.** Its 512-byte save buffer and the 21-byte pad move into `wf_rowbuf`, 2,880 bytes used only while a row is being drawn, which always holds an aligned 512: 533 free. `ud_blk` lies in the serial ring. The rest comes from shortening `wflink.inc`'s messages: **at least 200 of their 1,259 bytes of text, with no message lost** |
 
 `apps/os88match.inc` is 509 bytes with `os88udp.inc`, 31 more with `MT_REOPEN`, and 145 ticket-only (W1.2).
-WireFleet's own glue was assembled at 120 before its strings. None of it has run on a guest.
+WireFleet's own glue was assembled at 120 before its strings.
+
+**What is left after wave 3**, from the merged build, of each segment's 65,024: WireBall 23,970, WireFleet 350, WireArena 9,473, Byteopoly **169, and 5 in its overlay**,
+Dominoes 20,509. Byteopoly's next change must free bytes first. The lobby's file has 20 bytes left of its 14 KB.
 
 WireFleet's second cut is *Link > Statistics*, 266 bytes (123 of code, 63 of labels, the 80-byte line). It is how WireFleet's
 cable faults were found on real machines, so it goes only if the owner says so. The line itself **cannot** share a buffer: `wf_message` keeps
@@ -54,6 +57,22 @@ written here, and the lobby does not list it.
 cluster and WireArena 158, so their growth needs 2 or 3 clusters and plain `make` fails when the second one comes in. What leaves the disk is the
 owner's decision (§24.6.1). **Unless told otherwise: `MEDIA/MIDI/BATTLE1.MID`**, 9 clusters, which stays on
 `apps720.img`. The integrator makes that edit, and only when a build overflows; until then the disk is as it was. `more720.img` also has 1 free, and WireArena has 670 bytes left in its last one there. `apps120.img` has 9 and `small360.img` 10.
+
+**It overflowed, and the edit is made: AWAITING THE OWNER'S APPROVAL** (2027-01-01). The three games need 4 clusters, WireBall 2 and the others 1 each, so the disk was 3 over.
+`BATTLE1.MID` is off `apps.img` alone, one line at `APPSARGS144` in the Makefile, and every other disk keeps what it had. To undo it, take the line out and name something else.
+If it stays, the guide's pages for the song, for `MIDI` and for MIDIRack need a word (W4.2).
+
+| free clusters | before wave 3 | after it |
+|---|---:|---:|
+| `apps.img` | 1 | 6, without the song |
+| `apps120.img` | 9 | 5 |
+| `apps720.img` | 55 | 53 |
+| `apps360.img` | 57 | 56 |
+| `more720.img` | 1 | 1 |
+| `small360.img` | 10 | 8 |
+| `small720.img` | 135 | 133 |
+| `wiregame360.img`, `wiregamd360.img` | | 105, 53 |
+| `wiregame720.img`, `wiregame120.img`, `wiregame.img` | | 182, 1,313, 1,789 |
 
 ### What is known not to work, and is said
 
@@ -198,19 +217,34 @@ SPEC section says so. Each records the packed size and the free clusters of `app
   *Rate*, MartyPC with the two verbs stood in for at 1.64 ms: 59.7 frames a second on VGA, 60.2 on CGA, 51.0 on Hercules and on the two-card Hercules, 72.3 steps or more,
   and the frames the same as without them. The instrument is not blind: 10 ms a verb reads 36.4 on VGA. *Stack:* 282 of 512 bytes at most there, 260 with the real driver on QEMU.
   A host run of the built package before and after (Unicorn, not committed): 11,664 cable frames and 6,336 schedules gave the same state and the same bytes on the wire.
-  **The file is 12,628 bytes, 895 more, and `apps.img` overflows by 1 cluster** (it needs 2 and has 1), so plain `make` stops there until
-  the edit above is made. Free after it: `apps120.img` 7 (9 before), `apps720.img` 54 (55), `small360.img` 9 (10). `more720.img` does not carry it. 23,970 bytes of its segment are left.
+  **The file is 12,628 bytes, 895 more, and `apps.img` overflowed by 1 cluster** (it needs 2 and had 1), which the edit above answers. Free with this story alone: `apps120.img` 7 (9 before), `apps720.img` 54 (55), `small360.img` 9 (10). `more720.img` does not carry it. 23,970 bytes of its segment are left.
   Not proved: a real card or a period machine, `kern_mega`, and the cable rows, which wait for W4.3.
-- [ ] **W3.2 WireFleet.** `apps/wirefleet/`, §114, `tests/wgprobe_fleet.py`. Three commits. The save buffer
+- [x] **W3.2 WireFleet.** `apps/wirefleet/`, §114, `tests/wgprobe_fleet.py`. Three commits. The save buffer
   into `wf_rowbuf`, changing nothing else; check that no draw can run between the
   snapshot and the write. The messages shortened, 200 bytes or more. Then the carrier, `mt_tick` from `wf_tick` alone and *Full Screen* greyed
   while the port is wanted. A save loaded in a room match stays on the network.
-  *Rows:* `wgfleet`; `wirefleetlink wirefleetsystem wirefleetnomouse wirefleetart wirefleetdeploy`.
-- [ ] **W3.3 WireArena.** `apps/wirearena/`, §128, `tests/wgprobe_arena.py`. Port 30088 for its own play, 30155 for a room; `wasetup.inc`'s store of the port through a register; the tag filter in `wa_pfind` and `wa_lkpeer1`, and **no** address filter with three or four; listen without broadcasting; the count
-  gate in `wa_lkstart`; `NETE_BUSY` said and not turned into raw frames, and `ud_close` before raw. *Rows:* `wgarena` (four machines); `walink walinknet walinkudp walinkip walink4 walink4ip wamodeslink`.
-- [ ] **W3.4 Byteopoly.** `apps/byteopoly/` but for `bp_cable.inc`, §131, `tests/wgprobe_byteo.py`. A fourth name in `su_ports`, the status line's *COM0* digit, Reconnect on port 3.
+  *Rows:* `wgfleet wgfleetcga`; `wirefleetlink wirefleetsystem wirefleetnomouse wirefleetart wirefleetdeploy wfdraw wfdrawherc ringmove-wirefleet`.
+  *Result (§114.12):* `tests/wgprobe_fleet.py` passes on two QEMU guests (`kern_big`, VGA), from the room to a shot each way seen on the other board, the maker first,
+  a wire cut with a shot in flight, strangers refused, Save and Load on the network, the same match carried on by cable, the port free after. `--cga` passes the bracket.
+  `--red` fails both broken copies. *Done otherwise than written:* the save buffer and the validator's fleet lie in the CGA bracket's own buffers, which no desktop draw reads, and the
+  title band in `wf_rowbuf`: 1,241 bytes freed where 533 were planned. The messages are 202 bytes shorter, none removed, a few without a phrase. *Link > Statistics* stays.
+  *F* is refused with its reason, there being no *Full Screen* item to grey. Image 45,174, bss 19,500, **350 left**. WIREFLET.O88 47,428 bytes (+736).
+  Not proved: `kern_mega`, Hercules, EGA, a real CGA or card, the speed on an XT, and an ordinary cable launch, which waits for its rows in W4.3.
+- [x] **W3.3 WireArena.** `apps/wirearena/`, §128, `tests/wgprobe_arena.py`. Port 30088 for its own play, 30155 for a room; `wasetup.inc`'s store of the port through a register; the tag filter in `wa_pfind` and `wa_lkpeer1`, and **no** address filter with three or four; listen without broadcasting; the count
+  gate in `wa_lkstart`; `NETE_BUSY` said and not turned into raw frames, and `ud_close` before raw. *Rows:* `wgarena` (four machines); `walink walinknet walinkudp walinkip walink4 walink4ip wamodeslink wactflink`, the four `walinkmega*`, `wasetup warotcga mega-walift megapkg`.
+  *Result (§128.7):* `tests/wgprobe_arena.py` passes on two, four and five QEMU guests (`kern_big`, VGA): a player walked on each of four machines is seen on the others, the match waits for the
+  fourth and starts with three when the maker says so, a fifth with another tag is bound by nobody, a stranger's HELLO and SNAP do nothing, silence and recovery, and beside a lobby no raw
+  frame goes out. `--red` fails all six broken copies. It is the first guest run of the mended `ud_send` (§155.9), on UDP. Image 38,964, bss 16,587, **9,473 left**. WIRERENA.O88 60,354 bytes (+560).
+  Not proved: cable play after the change (read, not run), `kern_mega`, other displays, the speed on an XT, a relayed room.
+- [x] **W3.4 Byteopoly.** `apps/byteopoly/` but for `bp_cable.inc`, §131, `tests/wgprobe_byteo.py`. A fourth name in `su_ports`, the status line's *COM0* digit, Reconnect on port 3.
   New text is resident even from the overlay, so it is counted first.
   *Rows:* `wgbyteo`; `byteopolyhost byteopolylink`.
+  *Result (§131.9.3):* `tests/wgprobe_byteo.py` passes on two QEMU guests (`kern_big`, VGA): both in the lobby with nothing pressed, moves by each on the other at the same revision and digest,
+  lost frames made good, a stranger refused, a cut wire, BYE, Retry Link, the port free after. `--red` fails both broken copies. `byteopolyhost` passes 5 of 5.
+  Image 55,882, bss 8,973, **169 left, and 5 in the overlay**. BYTEOPLY.O88 113,233 bytes (+259).
+  *It found a rule, now in §155.8:* no `mt_*` call from an alert's completion, as the port's holder is not the caller there. Byteopoly's closing question sent no BYE until that was mended.
+  The other four games ask nothing through an alert (looked for at the integration). The lobby's tabs still read *Host Cable* and *Join Cable* in a room.
+  Not proved: cable play on a guest, any display but VGA, Load Pair in a room, a match to its end, `kern_mega`.
 - [x] **W3.5 Dominoes.** `apps/domino/`, §153, `tests/wgprobe_domino.py`. The port is bound in the window; *Play* is greyed until
   it is. The address filter is what keeps a second pair's HELLO from ending the match.
   *Rows:* `wgdomino`; `dominohost dominolink dominolinkmega dominoshared`.
@@ -220,13 +254,17 @@ SPEC section says so. Each records the packed size and the free clusters of `app
   one cluster more at 360 and 720 KB, two at 1.2 and 1.44 MB. It is on none of `apps*.img`, `more720.img` and `small*.img`, so their free clusters did not move. Play waits for the peer, not for the port alone.
   Not run: `dominolink dominolinkmega dominoshared`, `kern_mega`, a Hercules, an EGA, a real card.
 
+*The five together* (2027-01-01, the merged tree): `make` and `make wiregames wiregamesdisk` pass, and each game's probe passed once: `wgball` 40 s, `wgbyteo` 65, `wgfleet` 63, `wgarena` 161,
+`wgdomino` 59. `tests/wgroom.py` now reads the ticket out of the game's own memory, since a game that takes its ticket clears the kernel's word at once; it was run for Dominoes alone.
+The `--red` runs and `wgfleetcga` are the stories' own, from before the merge. No row of these stories went into `tests/megaport.txt`: that file is for MartyPC rows that have passed on `kern_mega`.
+
 ### Wave 4: together
 
 - [ ] **W4.1 Pictures and figures.** Screenshots on VGA, EGA, CGA and Hercules, measured
   figures in place of §155.11's estimates.
 - [ ] **W4.2 The papers.** `README.md`, the lobby's `README.TXT`, `docs/HOW-WIREGAMES-WAS-BUILT.md`, the guide's page and the five games' re-stamped ones.
 - [ ] **W4.3 Acceptance.** The union of the rows above, once, then `make test-full`. Orphans swept.
-- [ ] **Owner decides:** what leaves `apps.img` (above, wanted before wave 3), which shipped disks or Wire catalogue carry WireGames (it starts `local`, on its own disks), and an os8088.com directory.
+- [ ] **Owner decides:** whether `BATTLE1.MID` is what leaves `apps.img` (above: made, awaiting approval), which shipped disks or Wire catalogue carry WireGames (it starts `local`, on its own disks), and an os8088.com directory.
 
 ## 3. New rows, and the failure that proves each
 
@@ -242,15 +280,15 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 | `wglan` | two guests, no server, nothing typed: make, join, ready, start, back to the room, leave; the maker's machine cut off; the system disk out and CTRL.DRV's kept copy evicted before the game opens the port; a LEAVE lost and another room made | SEEK is not sent; the room outlives its maker; `ud_open` calls `OSAPI_DRV_USE` first |
 | `wgsrv` | two guests and the real Python server, broadcasts dropped, address typed; then relayed | the address in GO is the peer's when relayed |
 | `wgserve` | an os8088 standing server and five clients, more than the four-entry ARP table, two of which then stop answering ARP | owed answers are sent once and forgotten; the turn never passes a dead member |
-| `wgball` `wgfleet` `wgbyteo` `wgdomino` | `wgroom.py --game`: room to a move seen on the other side, seat 0 first, a third machine's frames refused, silence and recovery, the port free after | the address filter is off; the seat bit in `mt_ident` is flipped |
+| `wgball` `wgfleet` `wgbyteo` `wgdomino` | `tests/wgprobe_<game>.py`: room to a move seen on the other side, seat 0 first, a third machine's frames refused, silence and recovery, the port free after | the address filter is off; the seat bit in `mt_ident` is flipped |
 | `wgarena` | four guests in one match, a fifth with another tag kept out; a lobby open beside WireArena's own network play | the count gate is off: two start without the others; the address filter is on for four |
-| `wgmega` | `wglan` and `wgfleet` on `kern_mega` | as above |
+| `wgmega` | **not written yet.** `wglan` and `wgfleet` on `kern_mega` | as above |
 | `wgface` | MartyPC, rooms written into the lobby's tables: the glass at VGA, CGA and Hercules; `flicker()` and the cost of a selection, a changed row and an unchanged beacon | the compare before a row is drawn is removed |
 
 ## 4. Risks, the least sure first
 
-1. **WireFleet's 170 bytes.** The save buffer's move is read, not tried, and the rest is shorter messages.
-2. **Byteopoly's 335** (W1.4), which W3.4's port name, status line and any new text must fit.
+1. **No room match has run on `kern_mega`**, and no cable match has run on guests since wave 3.
+2. **Byteopoly has 169 bytes, 5 in its overlay, and WireFleet 350.** A defect the soak finds there has little room for its mending.
 3. **Task 0's stack at the launch** (W0). WIN16's wake ran 246 bytes deep inside a link and its file reads another 168.
 4. **WireBall's frame rate and stack with a card polled in the bracket.** MartyPC cannot carry a card, so the rate is a stub's and the stack is QEMU's.
 5. **Real routers.** The renumbered port and the relay test are reasoned. No row has a router in it.

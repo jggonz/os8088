@@ -336,7 +336,7 @@ def match(d, pkg, sy, shot=None):
         a.act('Back to the Room')
         a.says('The game is still using the network.')
         for m, x in zip(ms, got):
-            m.ui.close(x[2])
+            m.ui.close(x[1])
             G.again(m)
             if m is a:                  # (he has asked already: it is kept up)
                 m.until(lambda: m.state() == wg.ROOM and

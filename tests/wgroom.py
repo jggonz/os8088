@@ -19,7 +19,7 @@ Lobby   a guest with the shipped system disk, an NE2000 on the cable (or none)
 
 Two guests, for each of the five games: they find each other by broadcast, one
 makes a room, the other joins it and presses Ready, and Start opens the game on
-both, each with its ticket (read out of the kernel as the game loads). The game
+both, each with its ticket (read out of the game's own memory). The game
 closed, *Back to the Room*, and the maker leaves. `together` is that much of it
 for a game's own row, whose tests/wgprobe_<game>.py goes on from there.
 
@@ -349,20 +349,24 @@ def again(m):
     m.seg = dispapps.pkg_seg(m, 0)[1]
 
 
-def argument(m):
-    """The parameter of the link being opened, '' when none is."""
-    import os88sym
-    import wireball as W
-    at = int.from_bytes(m.read(W.S('lnk_argo'), 2), 'little')
-    if not at:
-        return ''
-    low = os88sym.equates(())['LOW_SEG']
-    return bytes(m.read((low << 4) + at, 24)).split(b'\0')[0].decode('latin-1')
+def has_ticket(m, text):
+    """Is this ticket in the open game's own memory, decoded? mt_arg puts it in
+    mt_blk (§155.8) only when it is whole: MT_SEAT, MT_N, MT_WAIT, MT_TAG, MT_PEER.
+    Read there and not in the kernel's [lnk_argo], which the game's
+    OSAPI_ARG_TEXT clears within a moment of the launch."""
+    import dispapps
+    t = wg.parse_ticket(text or '')
+    if not t:
+        return False
+    blk = re.compile(re.escape(bytes(t[:2])) + b'.' +
+                     re.escape(struct.pack('<H', t[2]) + t[3]), re.S)
+    segs = [x[1] for x in (dispapps.pkg_seg(m, i) for i in range(1, 4)) if x]
+    return any(blk.search(bytes(m.readseg(s, 0, 65024))) for s in segs)
 
 
 def together(a, b, game, shot=lambda m, name: None):
-    """Two lobbies in Browse, to `game` open on both. Returns each one's
-    (ticket as the lobby wrote it, as its link carried it, the game's window)."""
+    """Two lobbies in Browse, to `game` open on both, each holding its ticket.
+    Returns each one's (ticket as the lobby wrote it, the game's window)."""
     import os88qemu as Q
     a.act('Create...')
     for _ in GAMES:
@@ -383,19 +387,20 @@ def together(a, b, game, shot=lambda m, name: None):
     shot(a, 'room-maker')
     shot(b, 'room-guest')
     had = {m: len(m.ui.windows()) for m in (a, b)}
-    told, wrote = {a: '', b: ''}, {}
+    wrote = {}
     a.act('Start')
 
     def opened():
         for m in (a, b):
-            told[m] = told[m] or argument(m)
             if m not in wrote and m.state() == wg.AWAY:
                 wrote[m] = m.mem('cl_ticket', 20).decode('latin-1')
         return all(len(m.ui.windows()) > had[m] for m in (a, b))
-    a.until(opened, '%s opens on both (told %r)' % (GAMES[game - 1], list(told.values())), 120)
+    a.until(opened, '%s opens on both' % GAMES[game - 1], 120)
     for m in (a, b):
         again(m)
-    return [(wrote.get(m), told[m], m.ui.windows()[-1]) for m in (a, b)]
+        m.until(lambda: has_ticket(m, wrote.get(m)),
+                '%s has taken the ticket %r' % (GAMES[game - 1], wrote.get(m)), 10)
+    return [(wrote.get(m), m.ui.windows()[-1]) for m in (a, b)]
 
 
 def rooms_for(games, pkg, out=None):
@@ -433,15 +438,14 @@ def rooms_for(games, pkg, out=None):
                     check(all(t) and [x[:2] for x in t] == [(0, 2), (1, 2)] and
                           t[0][2] == t[1][2] and [x[3][:4] for x in t] == [L.ip(1), L.ip(0)],
                           '%s: a ticket each, to the other: %r' % (name, t))
-                    check(all(x[0] == x[1] for x in got), '...and its link carried it: %r'
-                          % [x[1] for x in got])
+                    check(True, '...and its link carried it: each game has taken its own')
                     check(True, '...%r is open on both, %.0f s'
-                          % ([x[2].title for x in got], time.time() - t0))
+                          % ([x[1].title for x in got], time.time() - t0))
                     Q.pace(a, 2)
                     for m in ms:
                         picture(m, 'game')
                     for m, x in zip(ms, got):
-                        m.ui.close(x[2])
+                        m.ui.close(x[1])
                         again(m)
                         m.back()
                     a.until(lambda: a.seat().state == wg.OPEN and len(a.members()) == 2,
