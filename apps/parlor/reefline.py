@@ -250,7 +250,11 @@ def sprites():
         yield pair(cell, src, kind)
     for team in range(3):
         for cx in DIGITS:
-            yield pair(heading, src, digit(src, cx, team != 0), team)
+            images = pair(heading, src, digit(src, cx, team != 0), team)
+            # The unselected heading also wipes the old arrow in one blit.
+            if not team:
+                images = tuple(ImageOps.expand(im, (0, 0, 0, 8)) for im in images)
+            yield images
     for who in range(3):
         yield pair(portrait, src, who)
     for gold in (False, True):
@@ -260,3 +264,7 @@ def sprites():
     for screw in range(3):
         yield pair(rail, screw)
     yield pair(base, src)
+    arrow = Image.new('L', (24, 6))
+    for i in range(3):
+        ImageDraw.Draw(arrow).rectangle((4*i, 2*i, 23-4*i, 2*i+1), fill=14)
+    yield arrow, arrow.point(lambda v: 255 if v else 0)

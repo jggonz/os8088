@@ -20,7 +20,9 @@ static void rf_board(int full)
     static int previous,shown,landing;
     int c,y,p,x,guide,token;
     guide=floor_at[column];
-    if (result || guide<TOP) guide=0;
+    /* A direct drop in another column needs no second preview.
+     * A disk already on course covers its guide on arrival. */
+    if (result || guide<TOP || (falling && guide!=landing)) guide=0;
     if (full) {
         box(0,0,424,40,0);
         box(0,40,8,228,0);
@@ -52,15 +54,10 @@ static void rf_board(int full)
         if (!full && previous!=column) {
             x=24+56*previous;
             sprite(6+previous,x,4);
-            box(x+8,32,24,6,0);
         }
         x=24+56*column;
         sprite(token,x,4);
-        if (full || previous!=column) {
-            box(x+8,32,24,2,14);
-            box(x+12,34,16,2,14);
-            box(x+16,36,8,2,14);
-        }
+        if (full || previous!=column) sprite(38,x+8,32);
         shown=token;
         previous=column;
     }
@@ -146,7 +143,7 @@ static int rf_preview(int full)
         old=s;
     }
     token=6+who*7+column;
-    if (full || shown!=token) {
+    if (full || (shown!=token && falling!=TOP+column)) {
         sprite(token,496,180);
         shown=token;
     }

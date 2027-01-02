@@ -1,7 +1,7 @@
 #define REEFLINE
 #include "parlor.h"
 
-/* Reef Line, §155.4. A pearl or a shell sinks until it hits the reef.
+/* Reef Line, §155.4. A red or gold disk falls to the first free hole.
  * Sentinel edges make the four line scans independent of screen geometry.
  * The falling piece is a sprite only. It enters the position on landing. */
 #define COLS 7
@@ -211,7 +211,7 @@ static void undo(void)
     }
     retract();
     /* In solo mode return to the last human decision, including when
-     * the computer has not yet finished sinking its pearl. */
+     * the computer has not yet finished dropping its disk. */
     if (!local && (moves&1)) retract();
     who=(moves&1)+1;
 }

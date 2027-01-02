@@ -4,7 +4,7 @@
 #include "hmfile.h"
 #include "hmscene.h"
 static int help_open;
-static char *seating[]={"Solo","Two players"};
+static char *seating[]={"Play a friend","Return to solo"};
 #define RAIL_MODE duel_mode
 #include "rail.h"
 
@@ -117,16 +117,32 @@ static void hm_score(int full)
         if (!full) box(560,54,24,16,0);
         rail_text(584-8*os88_strlen(digits),54,digits,15,0);
     }
+    /* Four large keys fit. Switch to a tighter row for the last two
+     * attempts. A change of layout invalidates every previous key. */
+    if (!full && (shown>4)!=(misses>4)) {
+        box(432,92,160,28,0);
+        full=1;
+    }
     for (i=0;i<LIVES;++i) {
         if (!full && errors_seen[i]==errors[i]) continue;
         errors_seen[i]=errors[i];
-        x=446+i*24;
-        if (i<misses) {
-            box(x,94,22,22,mono ? 15 : 12);
-            box(x+2,96,18,20,4);
-            if (errors[i]=='?') rail_text(x+6,98,"?",15,4);
-            else hm_letter(errors[i],x+2,98,4);
-        } else if (!full) box(x,94,22,22,0);
+        if (i>=misses) {
+            if (!full && i<shown) {
+                if (misses>4) box(446+i*24,94,22,22,0);
+                else box(440+i*40,92,32,28,0);
+            }
+            continue;
+        }
+        if (misses<=4) {
+            x=448+i*40;
+            sprite(31,x-8,92);
+        } else {
+            x=448+i*24;
+            box(x-2,94,22,22,mono ? 15 : 12);
+            box(x,96,18,20,4);
+        }
+        if (errors[i]=='?') rail_text(x+4,98,"?",15,4);
+        else hm_letter(errors[i],x,98,4);
     }
     if (full || shown!=misses) {
         shown=misses;

@@ -1,4 +1,4 @@
-/* Shared controls for the Star Hop and Reef Line boards. */
+/* Shared controls for Star Hop, Reef Line and Hangman. */
 extern int rail_buttons;
 
 static void rail_text(int x,int y,char *s,int fg,int bg)
