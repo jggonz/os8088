@@ -133,3 +133,8 @@ local      domino      # SPEC.md 153. CUBAN DOMINOES: 265 KB, so it has a disk o
                        # its own (`make dominodisk`), as Byteopoly has. Which
                        # shipped image or catalogue carries it is the owner's
                        # decision, not taken yet.
+local      wiregames   # SPEC.md 155. WireGames: game rooms over a network, on
+                       # disks of its own with the games it opens
+                       # (`make wiregamesdisk`). Which shipped image or
+                       # catalogue carries it is the owner's decision, not
+                       # taken yet.

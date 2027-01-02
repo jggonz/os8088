@@ -25617,6 +25617,35 @@ $(BUILD)/domino720.img: DOMINO_SIZE = 720
 $(BUILD)/domino360.img: DOMINO_SIZE = 360
 $(DOMINO_DISKS): $(BUILD)/domino.o88 apps/domino/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(DOMINO_SIZE) -o $@ $(BUILD)/domino.o88 apps/domino/README.TXT $(APPDATAFOLDER)
+
+# WireGames (§155): the lobby, on disks with the games it opens. Cuban Dominoes
+# (287,076 bytes) is beside the other four from 720KB up; at 360KB it has a disk
+# of its own, and the lobby is on that one too. SYSTEM/APPDATA holds the start file.
+WIREGAME_DISKS := $(addprefix $(BUILD)/,wiregame.img wiregame120.img wiregame720.img wiregame360.img)
+WIREGAME_DM360 := $(BUILD)/wiregamd360.img
+WIREGAME_FOUR := $(addprefix $(BUILD)/,wireball.o88 wireflet.o88 wirerena.o88 byteoply.o88)
+WIREGAME_SRC := apps/wiregames/wiregames.asm apps/wiregames/wgproto.inc apps/wiregames/wgwire.inc \
+                apps/wiregames/wgserv.inc apps/wiregames/wgclient.inc apps/wiregames/wglaunch.inc \
+                apps/wiregames/wgcfg.inc apps/wiregames/wgui.inc drivers/net/netpkg.inc \
+                apps/os88api.inc apps/os88udp.inc apps/os88ui.inc apps/os88line.inc apps/os88data.inc
+.PHONY: wiregames wiregamesdisk
+#> [Applications] wiregames :: WireGames, game rooms for networked machines (SPEC.md 155)
+wiregames: $(BUILD)/wiregame.o88
+#> [Applications] wiregamesdisk :: WireGames and the five games it opens: one floppy, two at 360 KB
+wiregamesdisk: $(WIREGAME_DISKS) $(WIREGAME_DM360)
+$(BUILD)/wiregame.bin: $(WIREGAME_SRC) | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/wiregames/ -I drivers/net/ -o $@ apps/wiregames/wiregames.asm
+$(BUILD)/wiregame.o88: %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(BUILD)/wiregame.img: WIREGAME_SIZE = 1440
+$(BUILD)/wiregame120.img: WIREGAME_SIZE = 1200
+$(BUILD)/wiregame720.img: WIREGAME_SIZE = 720
+$(BUILD)/wiregame360.img $(WIREGAME_DM360): WIREGAME_SIZE = 360
+$(BUILD)/wiregame.img $(BUILD)/wiregame120.img $(BUILD)/wiregame720.img: WIREGAME_ON = $(WIREGAME_FOUR) $(BUILD)/domino.o88
+$(BUILD)/wiregame360.img: WIREGAME_ON = $(WIREGAME_FOUR)
+$(WIREGAME_DM360): WIREGAME_ON = $(BUILD)/domino.o88
+$(WIREGAME_DISKS) $(WIREGAME_DM360): $(BUILD)/wiregame.o88 $(WIREGAME_FOUR) $(BUILD)/domino.o88 apps/wiregames/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(WIREGAME_SIZE) -o $@ $(BUILD)/wiregame.o88 $(WIREGAME_ON) apps/wiregames/README.TXT $(APPDATAFOLDER)
 #> [Test] dominohost :: Cuban Dominoes' rules and its cable protocol, on the host
 dominohost: | $(BUILD)
 	@set -e; for t in rules link; do \

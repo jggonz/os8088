@@ -127,7 +127,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   *Result:* ETHER.DRV 18,512 bytes, and its 12 dropped register saves still hold. The carrier's sizes are in section 1. WireArena's image grew 47 bytes, Byteopoly's and Dominoes' 6 each.
   A host model (Unicorn, not committed) ran the built driver and the real includes: bind, release, raw claim, `ud_open` and `ud_close` on each refusal,
   about 5,100 tickets, the address filter, the datagram lengths, both CRC forms. **No guest has run it**: `wgport` and the rows above wait for W4.3, `wgport --red` once with them.
-- [ ] **W1.3 The package exists.** WireGames opens, attaches the driver behind its first paint, and says
+- [x] **W1.3 The package exists.** WireGames opens, attaches the driver behind its first paint, and says
   why when it cannot play.
   *Owns:* `apps/wiregames/` (`wiregames.asm`, `wgproto.inc`, `wgcfg.inc`, `wgui.inc`), the Makefile, `apps/RETIRED.txt`, `docs/INDEX.md`, button and text registries, `tests/wgroom.py`'s
   harness (walink's `NetCable` with the port a parameter, and ARP for 10.7.0.1 from `b4wake.py`).
@@ -135,6 +135,11 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   *Disks:* `wiregame{,120,720,360}.img`, **with `$(APPDATAFOLDER)`**, which `wirerena*.img`'s rules leave out: the lobby, WireBall, WireFleet, WireArena and Byteopoly, about 240 of 354 clusters at 360 KB. Dominoes (287,076 bytes) is beside them from 720 KB up. At 360 KB
   it has its own disk, with 75 KB free, and the lobby goes on that one too.
   *Host checks:* `make`, `pkgdeps`, `retired`, `image`, `diskverify`, `canary`, `blobruns`. *Rows:* new `wgnonet`.
+  *Result:* `WIREGAME.O88`, 13,378 bytes of image and 3,008 of bss, a 9.7 KB file, with both halves and the launch as stubs. What they fill in is frozen in §155.12. That leaves about 8 KB
+  of 155.11's 24 for W2.1, W2.2 and W2.3 together. Disks: 242 of 354 clusters at 360 KB, 296 for the Dominoes one (`wiregamd360.img`), 523 of 713 at 720 KB. No shipped disk's contents changed.
+  Looked at in QEMU, once each, on VGA and on the CGA path (`VIDEO=cga`), with rooms and a seat poked into the tables: `tests/wgroom.py --look`. Not on a Hercules, an EGA, a period machine or `kern_mega`.
+  A host run of the built image (Unicorn, not committed): `pr_env` against `wgproto.envelope` over 60,000 datagrams, `pr_head` for every type, the address and number readers,
+  `WIREGAME.CFG` read back from what it wrote and 3,000 damaged files. **`wgnonet` has not run**: it waits for W4.3, `wgnonet --red` once with it.
 - [ ] **W1.4 The C games' bridge.** Byteopoly and Dominoes can open a room's port as port 3, and their cable play is as it was.
   *Owns:* `apps/byteopoly/bp_cable.inc`. `LK_CRCBITS`; `ud_blk` in `lk_sbuf`, `mt_blk` outside it; the seal in `LK_TXB` and not in place, as a 29-byte body sealed in `bpl_tx` runs one byte past it.
   *Host checks:* both packages assemble, and **the bytes Byteopoly has left are written here**: under 150 stops W3.4 until something more is found.

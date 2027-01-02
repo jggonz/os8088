@@ -12834,6 +12834,14 @@ SOAK = [
         "raw claim is BUSY. `--red` takes the owner check out of it.",
         needs=("qemu", "nasm"),
         wants=("build/os8088.img", "build/ether.bin"), timeout=240),
+    Row("wgnonet", "soak", py("tests/wgnonet.py"), 120.0,  # secs NOT MEASURED:
+        # no run yet (WIREGAMES-PLAN W1.3). Put the figure of the first one here
+        "WIREGAMES WITH NOTHING TO PLAY ON (§155.10): no card, the system "
+        "disk out, a card and no DHCP. Each says its line with Create... "
+        "greyed, no floppy is read while it waits, and a late address brings "
+        "it up by itself. `--red` has ud_open return bare DRVE_* numbers.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.img", "build/os8088.img"), timeout=420),
     Row("walink4ip", "soak", py("tests/walink4.py", "--ip"), 31.0,
         "WIREARENA, THREE JOINED BY ADDRESS (WIREARENA-NET-PLAN 6.1): "
         "walink4's relay dropping every broadcast to WireArena's port; B "

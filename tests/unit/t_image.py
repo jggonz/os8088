@@ -151,6 +151,7 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
 OPTIONAL_DATA = [*PRISM_MEDIA.values(),
+            "wiregame.img", "wiregame120.img", "wiregame720.img", "wiregame360.img", "wiregamd360.img",
             "domino.img", "domino120.img", "domino720.img", "domino360.img",
                  "text.img", "text120.img", "text720.img", "text360.img",
                  "zepton.img", "zepton120.img", "zepton720.img", "zepton360.img",

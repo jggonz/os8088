@@ -57,6 +57,7 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
 # ON-DEMAND images, verified when they have been built: PageDesk's own disks
 # (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC 20.22.2.8)
 OPTIONAL = [*PRISM_MEDIA.values(),
+            "wiregame.img", "wiregame120.img", "wiregame720.img", "wiregame360.img", "wiregamd360.img",
             "domino.img", "domino120.img", "domino720.img", "domino360.img",
             "text.img", "text120.img", "text720.img", "text360.img",
             "zepton.img", "zepton120.img", "zepton720.img", "zepton360.img",

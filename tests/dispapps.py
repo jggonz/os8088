@@ -192,7 +192,8 @@ def _map(app, defines=()):
     sub = (os.path.join("build", "megak", "apps") if "-DPKG_MEGA" in defines
            else os.path.join("build", "smallapp") if defines else "build")
     o88 = os88build.at("%s/%s.o88"
-                       % (sub, {"solitaire": "solitair", "wirefleet": "wireflet"}.get(app, app)))
+                       % (sub, {"solitaire": "solitair", "wirefleet": "wireflet",
+                               "wiregames": "wiregame"}.get(app, app)))
     if not os.path.isabs(o88):
         o88 = os.path.join(ROOT, o88)
     if "-DPKG_MEGA" in defines:

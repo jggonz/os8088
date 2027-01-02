@@ -63,7 +63,7 @@ REGISTRY = os.path.join(ROOT, "apps", "RETIRED.txt")
 PKG_STEM = {"pixelstein": "pxstein", "drmario": "drmarco", "excitebike": "excbike",
             "wirefleet": "wireflet", "volt": "voltcga",
             "wirearena": "wirerena",
-            "byteopoly": "byteoply"}  # apps/<dir> -> build/<stem>.o88
+            "byteopoly": "byteoply", "wiregames": "wiregame"}  # apps/<dir> -> build/<stem>.o88
 BUILD = os.path.join(ROOT, "build")
 MAKEFILE = os.path.join(ROOT, "Makefile")
 LIVEPAYLOAD = os.path.join(BUILD, "livepayload.txt")
