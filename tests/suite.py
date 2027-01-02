@@ -12838,8 +12838,7 @@ SOAK = [
         "the server, the relay's limits, and tools/wiregames_server.py "
         "itself on 127.0.0.1. Red with LIST's record at 27 bytes, with the "
         "relay taking an unrecorded sender, or not counting as hearing."),
-    Row("wgport", "soak", py("tests/wgport.py"), 60.0,  # secs NOT MEASURED: no
-        # run yet (WIREGAMES-PLAN W1.2). Put the figure of the first one here
+    Row("wgport", "soak", py("tests/wgport.py"), 19.0,
         "ONE UDP PORT, TWO PROGRAMS (§72.24, 155.9): two packages on "
         "apps/os88udp.inc and one QEMU NE2000. The second is told BUSY and "
         "its release does nothing, a release on a busy card fails and is "
@@ -12847,8 +12846,7 @@ SOAK = [
         "raw claim is BUSY. `--red` takes the owner check out of it.",
         needs=("qemu", "nasm"),
         wants=("build/os8088.img", "build/ether.bin"), timeout=240),
-    Row("wgnonet", "soak", py("tests/wgnonet.py"), 120.0,  # secs NOT MEASURED:
-        # no run yet (WIREGAMES-PLAN W1.3). Put the figure of the first one here
+    Row("wgnonet", "soak", py("tests/wgnonet.py"), 45.0,
         "WIREGAMES WITH NOTHING TO PLAY ON (§155.10): no card, the system "
         "disk out, a card and no DHCP. Each says its line with Create... "
         "greyed, no floppy is read while it waits, and a late address brings "
@@ -12871,8 +12869,7 @@ SOAK = [
         "out, and no write outside its bss. `--red` holds ten broken copies, "
         "each caught.",
         needs=("nasm", "unicorn"), wants=()),
-    Row("wgserve", "soak", py("tests/wgserve.py"), 150.0,  # secs NOT MEASURED:
-        # no run yet (WIREGAMES-PLAN W2.1). Put the figure of the first one here
+    Row("wgserve", "soak", py("tests/wgserve.py"), 55.0,
         "AN OS8088 STANDING SERVER (§155.4): one guest serves nine machines "
         "through ETHER.DRV's four-entry ARP table. Two stop answering ARP and "
         "the others are still served; a silent maker's room closes; a room "
@@ -12959,8 +12956,7 @@ SOAK = [
         needs=("qemu", "nasm"),
         wants=("build/wiregame.o88", "build/domino.o88", "build/domino.bin",
                "build/domino.gen.asm", "build/os8088.img"), timeout=400),
-    Row("wglan", "soak", py("tests/wglan.py"), 240.0,  # secs NOT MEASURED: no
-        # run yet (WIREGAMES-PLAN W2.2). Put the figure of the first one here
+    Row("wglan", "soak", py("tests/wglan.py"), 60.0,
         "WIREGAMES, TWO MACHINES AND NO SERVER (§155.1, 155.5): a room found "
         "with nothing typed, joined, started, played and come back to; a "
         "LEAVE lost; the maker cut off, and the maker leaving. `--red`: SEEK "
@@ -12968,8 +12964,19 @@ SOAK = [
         needs=("qemu", "nasm"),
         wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
         timeout=900),
-    Row("wgsrv", "soak", py("tests/wgsrv.py"), 240.0,  # secs NOT MEASURED whole
-        # (WIREGAMES-PLAN W2.2). Put the figure of the first whole run here
+    Row("wglanmega", "soak", py("tests/wglan.py", "--mega"), 77.0,
+        "WIREGAMES ON KERN_MEGA (§155.1, 155.5): wglan with both machines in "
+        "protected mode. QEMU, which accepts what faults on a 286.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/mega.img",
+               "build/megak/kernel.map"), timeout=900),
+    Row("wgfleetmega", "soak", py("tests/wgprobe_fleet.py", "--mega"), 110.0,
+        "WIREFLEET FROM A WIREGAMES ROOM ON KERN_MEGA (§114.12): wgfleet with "
+        "both machines in protected mode. QEMU, as wglanmega.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/mega.img",
+               "build/megak/kernel.map"), timeout=600),
+    Row("wgsrv", "soak", py("tests/wgsrv.py"), 33.0,
         "WIREGAMES AND THE PYTHON SERVER ACROSS A ROUTER (§155.2, 155.4): no "
         "broadcast passes, the address is typed, a LEAVE lost and another "
         "room made, tickets direct and then relayed, the server stopped. "
@@ -12977,8 +12984,7 @@ SOAK = [
         needs=("qemu", "nasm"),
         wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
         timeout=900),
-    Row("wgface", "soak", py("tests/wgface.py", "--machine", "os8088_xt_vga"), 90.0,
-        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+    Row("wgface", "soak", py("tests/wgface.py", "--machine", "os8088_xt_vga"), 16.0,
         "WIREGAMES' WINDOW ON AN XT'S VGA (§155.10, 155.11): a selection, a room's "
         "count and a player ready redraw their own lines and no others, "
         "nothing is drawn twice, a beacon that changes nothing draws "
@@ -12986,8 +12992,7 @@ SOAK = [
         "comparison out of ui_line.",
         needs=("marty",),
         wants=("build/wiregame360.img", "build/os8088-360.img")),
-    Row("wgfacecga", "soak", py("tests/wgface.py", "--machine", "os8088_5150_cga_gla"), 90.0,
-        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+    Row("wgfacecga", "soak", py("tests/wgface.py", "--machine", "os8088_5150_cga_gla"), 16.0,
         "WIREGAMES' WINDOW ON A 5150'S CGA (§155.10, 155.11): a selection, a room's "
         "count and a player ready redraw their own lines and no others, "
         "nothing is drawn twice, a beacon that changes nothing draws "
@@ -12995,8 +13000,7 @@ SOAK = [
         "comparison out of ui_line.",
         needs=("marty",),
         wants=("build/wiregame360.img", "build/os8088-360.img")),
-    Row("wgfaceherc", "soak", py("tests/wgface.py", "--machine", "os8088_5150_herc_gla"), 90.0,
-        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+    Row("wgfaceherc", "soak", py("tests/wgface.py", "--machine", "os8088_5150_herc_gla"), 16.0,
         "WIREGAMES' WINDOW ON A 5150'S HERCULES (§155.10, 155.11): a selection, a room's "
         "count and a player ready redraw their own lines and no others, "
         "nothing is drawn twice, a beacon that changes nothing draws "

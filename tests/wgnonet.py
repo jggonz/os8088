@@ -24,9 +24,6 @@ taken out of ud_open's refusal, so DRVE_* 1 and 2 come back as the numbers of
 *no address yet* and *busy*. With the system disk out the lobby then asks
 again twice a second, and says the network has no address: two checks of boot 1
 go red.
-
-NOT YET RUN (docs/plans/WIREGAMES-PLAN.md W1.3): its first run is the plan's
-final soak.
 """
 import os
 import subprocess

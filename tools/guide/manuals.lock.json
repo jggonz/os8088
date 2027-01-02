@@ -194,9 +194,9 @@
   "sources": [
    "apps/byteopoly"
   ],
-  "stamped": "492027cb4",
-  "strings": "ad32fa0d2ff4185c",
-  "why": "the web guide's screenshot added; text unchanged"
+  "stamped": "b51b6500e",
+  "strings": "f350d875837bed80",
+  "why": "WireGames room match (SPEC 131.9.3): network section with ROOM LOBBY, NETWORK ROOM, ROOM LINK LOST, the Room port and when the leaving question is asked; checked against the tx-*.txt text, scenes-lobby.txt, bp_setup.c, bp_app.c and bp_panels.c"
  },
  "C64": {
   "sources": [],
@@ -853,9 +853,9 @@
   "sources": [
    "apps/midirack"
   ],
-  "stamped": "0473c027e",
+  "stamped": "b51b6500e",
   "strings": "16f59ad11ef5f63d",
-  "why": "source moved into shared includes; the built image is byte-identical"
+  "why": "which software disks carry which of the ten demo songs, counted in the built images: BATTLE1.MID is off the standard 1.44MB disk (awaiting the owner's approval); apps/midirack did not change. Not owed by guidelock, stamp only to record the edit"
  },
  "MINES_O88": {
   "sources": [
@@ -1632,9 +1632,9 @@
   "sources": [
    "apps/wireball"
   ],
-  "stamped": "24c3d243",
-  "strings": "7434735380a98b18",
-  "why": "About card gained a credit line (ec45f031, and Desk Calendar's 'by jggonz'); the page's About description now says it shows who made it"
+  "stamped": "b51b6500e",
+  "strings": "4a3fc4df65094716",
+  "why": "WireGames room match (SPEC 109.8): network section with the Room Match [R] button, the three splash lines and the LEFT/RIGHT - room match lines; the COM port and 2400 baud notes say they are the serial match's; checked against wbfront.inc, wbgame.inc and wireball.asm"
  },
  "WIRECHAT_O88": {
   "sources": [
@@ -1648,18 +1648,18 @@
   "sources": [
    "apps/wirefleet"
   ],
-  "stamped": "18b1ddbe",
-  "strings": "7567de0a93fbbb38",
-  "why": "f9ed8cc4/9217a5c5 change wflink.inc's refusal handling and three status messages (a port the BIOS does not list, a UART the OS did not find, retry on an older SERIAL.DRV); the page quotes no message and describes the Link menu and the automatic search at a level these do not change - rare-case messages, no words needed"
+  "stamped": "b51b6500e",
+  "strings": "f92205b54c3068cf",
+  "why": "WireGames room match (SPEC 114.12): network section with the room messages and what each Link menu command, Load and the Connect button do in a room; the shortened status messages are not quoted on the page; checked against wflink.inc, wfvideo.inc, wfcolor.inc, wffull.inc and wirefleet.asm"
  },
  "WIRERENA_O88": {
   "sources": [
    "apps/wirearena",
    "tools/arenagen.py"
   ],
-  "stamped": "c5c88829c",
-  "strings": "6136f95b083a4c1c",
-  "why": "Detail drop-down in the setup (the slot right of Play, the address field's under Internet); Very High the 286 default with vsync"
+  "stamped": "b51b6500e",
+  "strings": "b5a6098e5b8ce144",
+  "why": "WireGames room match (SPEC 128.7): room section, Room Match in the Play row, the 'Another program is using the network.' line, and four players in all in the opening; checked against walink.inc and wasetup.inc"
  },
  "WORD": {
   "sources": [],

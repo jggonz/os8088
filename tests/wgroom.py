@@ -43,6 +43,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import wgproto as wg                                            # noqa: E402
 
+# --mega, for this row and for each that imports it: every machine is kern_mega
+# (make mega first), as tests/walink.py --mega has it. Said before os88sym is
+# first imported. QEMU accepts code there that faults on a 286 (docs/BOCHS.md).
+MEGA = '--mega' in sys.argv
+if MEGA:
+    os.environ['OS88_BUILD'] = str(ROOT / 'build/megak')
+    import wireball
+    import os88sym                                              # noqa: E402
+    os88sym.default_defines('KERN_BIG', 'KERN_MEGA')
+    wireball.SYS_OVERRIDE = wireball.artifact('mega.img')
+
 PORT = 30155
 SRV_IP = bytes([10, 7, 0, 1])
 DISK = str(ROOT / 'build/wiregame.img')
@@ -144,9 +155,15 @@ def machine():
     """wireball.Machine as a class of the lobby's own."""
     import os88qemu as Q
     import wireball as W
+    if MEGA:
+        from pciether import MQemu
 
     class Lobby(W.Machine):
         """`net` is a Cable or None for a machine with no card."""
+        if MEGA:                        # (a segment is a selector)
+            _gdt = _ldt = None
+            _tables, sel_base = MQemu._tables, MQemu.sel_base
+            lin, readseg = MQemu.lin, MQemu.readseg
 
         def __init__(self, d, k=0, net=None, disk=DISK, mem=()):
             extra = list(mem)

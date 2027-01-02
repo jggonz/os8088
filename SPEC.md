@@ -280025,19 +280025,23 @@ busy port are asked for again every nine ticks, which reads no disk. Any other r
 `server` (an address), `sname`, `serve` (1: a standing server from the start, so a link in `\AUTOSTRT` makes a
 server of a machine), and `g1`..`g5` (volume and folder). A disk that cannot be written keeps them in memory.
 
+The About card is a state (`ui_abon`): while it is up what changes waits, `W_PAINT` draws it last, and a press or a key
+is spent on taking it down. A menu's pick takes it down and is acted on.
+
 ### 155.11 Cost
 
-On a 4.77 MHz 8088 (**estimates** from PERFORMANCE.md's prices until the plan's measurements replace them):
+On a 4.77 MHz 8088. The drawing is **measured** on MartyPC (`tests/wgface.py`, XT with VGA / 5150 with CGA / with Hercules), from the
+first changed frame to the last, so to a frame (17 to 20 ms). The two network lines are **estimates**: MartyPC has no card.
 
 | | |
 |---|---|
-| the window idle, polling once a tick | 1.64 ms a verb (§72.18.1): 3% |
-| a beacon that changes nothing | no drawing: a row is compared before it is drawn |
-| a room's row changed | the cells that differ, at most one 44-cell row, 40 ms |
-| the selection moved | two rows, the rule above and below each, and the detail line, 125 ms |
-| a whole list, 10 rows / 6 on CGA | 420 ms / 250 ms |
-| someone is ready | one 30-cell row, 27 ms |
-| serving 8 rooms of 2 | 16 STAY and 16 SEAT a second, about 15% |
+| the window idle, polling once a tick | 1.64 ms a verb (§72.18.1): 3% (estimate) |
+| a beacon that changes nothing | not a pixel: a row is compared before it is drawn |
+| a room's row changed | the cells that differ: 16 to 39 ms |
+| the selection moved | two rows, the rule above and below each, and the detail line: 50 to 78 ms |
+| the whole Browse face, 10 rows / 6 on CGA | 234 ms, 295 on Hercules / 200 ms |
+| someone is ready | that seat's row, and *Start* when it comes alive: 33 to 50 ms |
+| serving 8 rooms of 2 | 16 STAY and 16 SEAT a second, about 15% (estimate) |
 
 The lobby's image and bss are budgeted at 24 KB and its file at 14 KB.
 

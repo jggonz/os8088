@@ -36,9 +36,6 @@ to: B's open then succeeds and its release lets A's port go, and legs 4 and 5
 go red. Reasoned, not poked: leg 6 goes red when ud_close clears UD_HELD
 before it has looked at the answer, leg 2 when it looks at UD_ON, and leg 8
 without the raw check in eth_v_udp.
-
-NOT YET RUN: written with the carrier (docs/plans/WIREGAMES-PLAN.md W1.2) and
-checked on the host only; its first run is the plan's final soak.
 """
 import os
 import re

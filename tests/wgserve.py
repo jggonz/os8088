@@ -27,9 +27,6 @@ wgserv.inc: an answer whose send failed is forgotten, and the turn never passes 
 member who cannot be reached. Each must fail. `--host` has a four-entry table in
 the driver's manner in place of the driver, and shows what the walk can see; it
 does not show that the driver, the card or the window's timer do their part.
-
-NOT YET RUN on a guest (docs/plans/WIREGAMES-PLAN.md W2.1): its first run is the
-plan's final soak.
 """
 import os
 import random

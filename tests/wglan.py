@@ -27,8 +27,7 @@ the games' rows' (docs/plans/WIREGAMES-PLAN.md section 3).
 THE FAILING CASES. `--red` builds the lobby twice: with the broadcast SEEK not
 sent (1 goes red), and with a maker who leaves keeping quiet (7 does).
 
-NOT YET RUN (docs/plans/WIREGAMES-PLAN.md W2.2): it needs W2.1's server half
-and W2.3's launch. Its first run is the plan's final soak.
+`--mega`: both machines kern_mega (the row wglanmega; `make mega` first).
 """
 import re
 import subprocess
@@ -188,7 +187,7 @@ def player():
         def front(self, title):
             """The window `title`, when it is up (None within 60 seconds: no)."""
             for w in self.ui.windows():
-                if w.title.strip().upper().startswith(title.upper()):
+                if w.visible and w.title.strip().upper().startswith(title.upper()):
                     return w
 
         def played(self):

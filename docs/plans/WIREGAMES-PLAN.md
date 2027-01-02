@@ -42,7 +42,7 @@ stories and the proofs. A ticked story carries its evidence.
 WireFleet's own glue was assembled at 120 before its strings.
 
 **What is left after wave 3 and its review's fixes**, of each segment's 65,024: WireBall 23,970, WireFleet 330, WireArena 9,464, Byteopoly **99, and 5 in its overlay**,
-Dominoes 20,457. Byteopoly's next change must free bytes first. The lobby's file has 8 bytes left of its 14 KB.
+Dominoes 20,457. Byteopoly's next change must free bytes first. The lobby's file has 19 bytes left of its 14 KB.
 
 WireFleet's second cut is *Link > Statistics*, 266 bytes (123 of code, 63 of labels, the 80-byte line). It is how WireFleet's
 cable faults were found on real machines, so it goes only if the owner says so. The line itself **cannot** share a buffer: `wf_message` keeps
@@ -283,7 +283,7 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 | `wgserve` | an os8088 standing server and five clients, more than the four-entry ARP table, two of which then stop answering ARP | owed answers are sent once and forgotten; the turn never passes a dead member |
 | `wgball` `wgfleet` `wgbyteo` `wgdomino` | `tests/wgprobe_<game>.py`: room to a move seen on the other side, seat 0 first, a third machine's frames refused, silence and recovery, the port free after | the address filter is off; the seat bit in `mt_ident` is flipped |
 | `wgarena` | four guests in one match, a fifth with another tag kept out; a lobby open beside WireArena's own network play | the count gate is off: two start without the others; the address filter is on for four |
-| `wgmega` | **not written yet.** `wglan` and `wgfleet` on `kern_mega` | as above |
+| `wglanmega` `wgfleetmega` | `wglan` and `wgfleet` on `kern_mega` (QEMU) | as above |
 | `wgface` | MartyPC, rooms written into the lobby's tables: the glass at VGA, CGA and Hercules; `flicker()` and the cost of a selection, a changed row and an unchanged beacon | the compare before a row is drawn is removed |
 
 ## 4. Risks, the least sure first

@@ -19,9 +19,6 @@ socket. No broadcast reaches anybody, either way, as through a router:
 
 THE FAILING CASE. `--red` has the server name the other player in a relayed
 GO: 5 goes red.
-
-NOT YET RUN with the launch of W2.3, which it needs: its first whole run is
-docs/plans/WIREGAMES-PLAN.md's final soak.
 """
 import queue
 import socket
