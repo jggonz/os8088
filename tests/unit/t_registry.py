@@ -57,9 +57,6 @@ UNREGISTERED = {
                  "compact page's presses and the flushed floppy's state - "
                  "imported by deskwall, wallbrowse, wallimp, wall360 and "
                  "wallimpxt",
-    "wgroom.py": "not a test: WireGames' network and its lobby on a QEMU guest "
-                 "(SPEC.md 155), imported by wgnonet and the rows after it; "
-                 "`--look` photographs the window",
     "zipq.py": "not a test: the shared Zip drive helpers (SPEC.md 138.8) - a "
                "Python ppa/imm host over the debug server's inb/outb, the "
                "Drivers-page tick, the guest readers - imported by zipmodel, "

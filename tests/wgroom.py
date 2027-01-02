@@ -2,6 +2,8 @@
 """WireGames under QEMU (SPEC.md 155): the network, the lobby on a guest, and
 what its window shows. tests/wgnonet.py and the plan's later rows stand on it.
 
+    python3 tests/wgroom.py                 # the row: a room for each game
+    python3 tests/wgroom.py --game 2        # ...for one (--shots DIR: pictures)
     python3 tests/wgroom.py --look DIR      # pictures of the faces, no checks
     python3 tests/wgroom.py --host          # the network's frames, no guest
 
@@ -14,6 +16,12 @@ Cable   walink's NetCable, a hub with a DHCP server, on a port given to it. It
         `say` and `heard`).
 Lobby   a guest with the shipped system disk, an NE2000 on the cable (or none)
         and build/wiregame.img in B:, WIREGAME.O88 opened by a double-click.
+
+Two guests, for each of the five games: they find each other by broadcast, one
+makes a room, the other joins it and presses Ready, and Start opens the game on
+both, each with its ticket (read out of the kernel as the game loads). The game
+closed, *Back to the Room*, and the maker leaves. `together` is that much of it
+for a game's own row, whose tests/wgprobe_<game>.py goes on from there.
 
 `--look` is the plan's look at the window: it puts a server's datagrams into
 the lobby's own ring (`ring`), as if this machine kept the rooms, and
@@ -319,6 +327,144 @@ def look(m, out, tag):
     shot('room-maker')
 
 
+# --- two machines, from a room into the game ------------------------------------
+GAMES = ('wireball', 'wireflet', 'wirerena', 'byteoply', 'domino')
+
+
+def pair_disk(d, k, nick, pkg):
+    """Machine k's disk: the lobby, the five games and a name."""
+    import subprocess
+    (d / 'WIREGAME.CFG').write_text('nick %s\r\nroom FLEET NIGHT\r\n' % nick, newline='')
+    img = str(d / ('pair%d.img' % k))
+    subprocess.run([sys.executable, 'tools/os88disk.py', '--size', '1440', '-o', img, pkg] +
+                   ['build/%s.o88' % g for g in GAMES] +
+                   ['SYSTEM/APPDATA:' + str(d / 'WIREGAME.CFG')],
+                   check=True, capture_output=True, cwd=ROOT)
+    return img
+
+
+def again(m):
+    """The lobby's region may move while another program comes or goes."""
+    import dispapps
+    m.seg = dispapps.pkg_seg(m, 0)[1]
+
+
+def argument(m):
+    """The parameter of the link being opened, '' when none is."""
+    import os88sym
+    import wireball as W
+    at = int.from_bytes(m.read(W.S('lnk_argo'), 2), 'little')
+    if not at:
+        return ''
+    low = os88sym.equates(())['LOW_SEG']
+    return bytes(m.read((low << 4) + at, 24)).split(b'\0')[0].decode('latin-1')
+
+
+def together(a, b, game, shot=lambda m, name: None):
+    """Two lobbies in Browse, to `game` open on both. Returns each one's
+    (ticket as the lobby wrote it, as its link carried it, the game's window)."""
+    import os88qemu as Q
+    a.act('Create...')
+    for _ in GAMES:
+        if a.word('ui_game') == game - 1:
+            break
+        was = a.word('ui_game')
+        Q.sendkey(a.path, 'down' if was < game - 1 else 'up')
+        a.until(lambda: a.word('ui_game') != was, 'another game picked')
+    shot(a, 'create')
+    a.act('Create')
+    a.until(lambda: a.state() == wg.ROOM, 'a room made', 60)
+    b.until(lambda: len(b.rooms()) == 1, 'the other machine sees it', 20)
+    shot(b, 'browse')
+    b.join()
+    a.until(lambda: len(a.members()) == 2, 'two in the room')
+    b.act('Ready')
+    a.live('Start')
+    shot(a, 'room-maker')
+    shot(b, 'room-guest')
+    had = {m: len(m.ui.windows()) for m in (a, b)}
+    told, wrote = {a: '', b: ''}, {}
+    a.act('Start')
+
+    def opened():
+        for m in (a, b):
+            told[m] = told[m] or argument(m)
+            if m not in wrote and m.state() == wg.AWAY:
+                wrote[m] = m.mem('cl_ticket', 20).decode('latin-1')
+        return all(len(m.ui.windows()) > had[m] for m in (a, b))
+    a.until(opened, '%s opens on both (told %r)' % (GAMES[game - 1], list(told.values())), 120)
+    for m in (a, b):
+        again(m)
+    return [(wrote.get(m), told[m], m.ui.windows()[-1]) for m in (a, b)]
+
+
+def rooms_for(games, pkg, out=None):
+    import time
+    import os88qemu as Q
+    import shot as S
+    import wglan as L
+    fails, net, ms = [], L.wire(2), []
+
+    def check(ok, what):
+        print('  %s %s' % ('ok  ' if ok else 'FAIL', what), flush=True)
+        if not ok:
+            fails.append(what)
+
+    def picture(m, name):
+        if out:
+            Q.pace(m, .6)
+            ppm = str(Path(m.directory) / 'look.ppm')
+            m.hmp('screendump "%s"' % ppm)
+            S.png(str(out / ('pair-%d-%s-%s.png' % (game, 'maker' if m is ms[0] else 'guest',
+                                                    name))), *S.read_ppm(ppm))
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        try:
+            P = L.player()
+            for k, nick in enumerate(('JORGE', 'ANA')):
+                ms.append(P(d, k, net, pair_disk(d, k, nick, pkg)))
+                ms[k].up()
+            a, b = ms
+            for game in games:
+                name, t0 = GAMES[game - 1], time.time()
+                try:
+                    got = together(a, b, game, picture)
+                    t = [wg.parse_ticket(x[0] or '') for x in got]
+                    check(all(t) and [x[:2] for x in t] == [(0, 2), (1, 2)] and
+                          t[0][2] == t[1][2] and [x[3][:4] for x in t] == [L.ip(1), L.ip(0)],
+                          '%s: a ticket each, to the other: %r' % (name, t))
+                    check(all(x[0] == x[1] for x in got), '...and its link carried it: %r'
+                          % [x[1] for x in got])
+                    check(True, '...%r is open on both, %.0f s'
+                          % ([x[2].title for x in got], time.time() - t0))
+                    Q.pace(a, 2)
+                    for m in ms:
+                        picture(m, 'game')
+                    for m, x in zip(ms, got):
+                        m.ui.close(x[2])
+                        again(m)
+                        m.back()
+                    a.until(lambda: a.seat().state == wg.OPEN and len(a.members()) == 2,
+                            'the room is open again', 20)
+                    picture(a, 'back')
+                    check(True, '...and both are back in the room')
+                except Exception:
+                    for m in ms:
+                        picture(m, 'failed')
+                        print('  machine %d: state %d, %r, windows %r, toast %r' % (
+                            m.k, m.state(), m.status(), m.ui.titles(), m.ui.toast()), flush=True)
+                    raise
+                a.act('Leave')
+                b.until(lambda: b.state() == wg.BROWSE and not b.rooms(), 'the room closed')
+        finally:
+            for m in ms:
+                m.cleanup()
+            net.close()
+    if fails:
+        sys.exit('wgroom: FAIL - ' + '; '.join(fails))
+    print('wgroom: ok - %d of the five games, from a room to their windows' % len(games))
+
+
 def host():
     """The network's own frames, checked with no guest."""
     c = cable()
@@ -353,8 +499,13 @@ def main():
     os.chdir(ROOT)
     if '--host' in sys.argv:
         return host()
+
+    def arg(name):
+        return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
     if '--look' not in sys.argv:
-        sys.exit(__doc__)
+        shots = arg('--shots')
+        return rooms_for([int(arg('--game'))] if arg('--game') else [1, 2, 3, 4, 5],
+                         'build/wiregame.o88', shots and Path(shots).resolve())
     out = Path(sys.argv[sys.argv.index('--look') + 1]).resolve()
     tag, image = 'vga', None
     if '--video' in sys.argv:

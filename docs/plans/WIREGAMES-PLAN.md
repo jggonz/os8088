@@ -175,7 +175,14 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   **The package is now 18,429 bytes of image and 4,613 of bss: 1,534 left of 155.11's 24 KB. Its file is 13,723 bytes: 613 left of 14 KB, which is about 800 bytes of code.** W2.3 has to fit both or find bytes in the other files.
 - [ ] **W2.3 The launch.** Start opens the game on every machine; *Back to the Room* returns me to it.
   *Owns:* `apps/wiregames/wglaunch.inc`: finding the game, *Locate...*, the link and its trial write, the starter, the port let go until it is let go.
-  *Rows:* `wglan`, then every row of wave 3.
+  *Rows:* `wglaunch` (host), `wgroom`, `wglan`, then every row of wave 3.
+  *So far:* written, and **not done: the game it opens crashes the machine** (below). Image 19,223 and bss 4,331: 1,022 left of 24 KB. The file is 14,312 bytes: 24 left of 14 KB.
+  `tests/wglaunch.py` passes on the host, and its six broken copies fail. `wgroom` was run once: two guests found each other by broadcast, made, joined, readied and started,
+  each link carried the right ticket, and WireBall's window opened on both. Then the window would not close. The other four games and *Back to the Room* after a real launch have not run. `wgroom` fails until this is mended.
+  *The defect:* `wm_pkgcall` makes WireBall's first paint by a far call to offset 0 of its segment and not to the dispatcher at 12, so its header runs as code, `SP` comes back one byte out and the `retf`
+  lands in 6000:6000. So `W_DISP` reads 0 there, though `wm_create` had stored 12 (an execution trace). It came every time the lobby's own starter did the launch, on `kern_big`, VGA. WireBall opened from the Disk window,
+  by itself or by a link with a ticket, with the lobby open and the card up, was well. WireFleet through the starter did not run away, but only `CS` was looked at. What clears the word is **not known**:
+  no store on the traced path explains it. *Next:* a write watchpoint on the third window's `W_DISP` (`wm_wins` + 2 * 34h + 10h) from `wm_create` to the first paint.
 
 ### Wave 3: the games (five independent stories)
 

@@ -12867,6 +12867,24 @@ SOAK = [
         "when its send fails, a turn that never passes a dead member.",
         needs=("qemu", "nasm"),
         wants=("build/wiregame.img", "build/os8088.img"), timeout=600),
+    Row("wglaunch", "soak", py("tests/wglaunch.py"), 3.0,
+        "WIREGAMES FINDS A GAME AND WRITES ITS LINK (§155.7), host only: the "
+        "built lobby under Unicorn on a model of the disks. Five games in four "
+        "places, an empty drive asked once, the 23-character path, a disk "
+        "that cannot be written, the starter's image, Locate... and its "
+        "Cancel. `--red` holds six broken copies, each caught.",
+        needs=("nasm", "unicorn"), wants=()),
+    Row("wgroom", "soak", py("tests/wgroom.py"), 240.0,  # secs NOT MEASURED: it
+        # FAILS at the first game (WIREGAMES-PLAN W2.3, open): WireBall's first
+        # paint is entered at 0 of its segment. Put the first whole run here
+        "WIREGAMES, A ROOM FOR EACH OF THE FIVE GAMES (§155.7): two machines "
+        "find each other, make, join, ready and start, the game opens on both "
+        "with its ticket, closes, and both come back to the room.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireball.o88",
+               "build/wireflet.o88", "build/wirerena.o88",
+               "build/byteoply.o88", "build/domino.o88", "build/os8088.img"),
+        timeout=900),
     Row("wglan", "soak", py("tests/wglan.py"), 240.0,  # secs NOT MEASURED: no
         # run yet (WIREGAMES-PLAN W2.2). Put the figure of the first one here
         "WIREGAMES, TWO MACHINES AND NO SERVER (§155.1, 155.5): a room found "

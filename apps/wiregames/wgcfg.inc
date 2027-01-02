@@ -82,8 +82,8 @@ cf_load:
     jne .skip
     jmp short .line
 .names:
-; wg_names - the names nobody has given yet. Called by the entry proc too, so
-; that the window has them before the file is read
+; wg_names - the names nobody has given yet. Only once the file is read: an
+; unnamed server takes the nick (155.10), and a guest's would stay with it
 wg_names:
     cmp byte [wg_nick], 0
     jne .room
@@ -307,6 +307,7 @@ cf_addr:
 
 ; cf_save - the whole file
 cf_save:
+    call wl_gohome              ; (a chooser cancelled may have left us elsewhere)
     mov di, cf_buf
     mov si, cf_k_nick
     call cf_put
