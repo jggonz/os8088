@@ -279698,6 +279698,8 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
 - **`ud_close` releases whatever is held, and can fail**: CF=1, nothing cleared, when another task is inside the driver. With the
   driver gone the port is gone too: CF=0. Who hands the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
 - `ud_poll` drops a datagram under 3 bytes. `UD_PORT` may be a memory operand.
+- **`ud_send` answers CF=0 for a datagram that was sent.** It compared `AX` with `NETE_BUSY`, and the 0 of a success borrowed:
+  every send read as refused. `os88raw.inc`'s `rw_send` had the same. WireArena reads neither answer.
 
 **`apps/os88cable.inc`**: `lk_frame` refuses a length under 3. A type with no body has length 0 in `lk_lens`, so an empty datagram after
 such a byte passed the length check and had its CRC taken over 65,534 bytes. `LK_CRCBITS` defined takes the CRC bit by bit, with no 512-byte
@@ -279782,7 +279784,7 @@ declares its own bss with `WGV name, bytes`, zero at load. The halves read no cl
 | `cl_` | in | |
 |---|---|---|
 | `cl_init`, `cl_tick`, `cl_back` | `DX` | |
-| `cl_take` | as `sv_take` | every datagram that is not the server's, a game's frame too |
+| `cl_take` | as `sv_take` | every datagram that is not the server's, a game's frame too. It makes the texts safe where they lie, in the caller's buffer |
 | `cl_make` | `AL` game, `AH` seats, `SI` the name (12), `BX` and `CX` the key, `DX` | |
 | `cl_join` | `AL` a row of `cl_rows`, `BX`, `CX`, `DX` | |
 | `cl_setready`, `cl_armed` | `AL`, `DX` | `cl_armed`: the start file's answer, 0 or a reason |

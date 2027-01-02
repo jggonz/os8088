@@ -57,16 +57,6 @@ def ok(cond, what):
         raise Wrong(what)
 
 
-class Model(wg.Server):
-    """155.6 drops a source whose FIRST byte is 0; the model only 0.0.0.0."""
-
-    def take(self, src, data, tick, rnd, card=True):
-        if card and not src[0]:
-            self.dropped += 1
-            return
-        super().take(src, data, tick, rnd, card)
-
-
 class Half:
     """wgserv.inc, assembled and running."""
 
@@ -209,7 +199,7 @@ class Pair:
         self.half = half or Half(source)
         self.half.write(self.half.bss[0], bytes(self.half.bss[1] - self.half.bss[0]))
         self.log, self.dead, self.fails = [], set(), lambda: False
-        self.s = Model(sid, name, self._send, takes=takes)
+        self.s = wg.Server(sid, name, self._send, takes=takes)
         self.half.write(self.half.at['sv_takes'], [takes])
         self.half.write(self.half.at['sv_name'], wg.text(name, 12))
         self.half.call('sv_init', ax=sid)

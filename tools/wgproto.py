@@ -6,9 +6,9 @@ that check apps/wiregames/ against it. Nothing here opens a socket, reads a
 clock or draws a random number: every entry is given the tick (a 16-bit count
 of 1/18.2 s) and, where one is wanted, a random word.
 
-  Server.take(src, data, tick, rnd)   a datagram in
+  Server.take(src, data, tick, rnd, card)   a datagram in
   Server.tick(tick)                   the timers, the beacon, what is owed
-  Client.take(src, data, tick)        the same for the window's half
+  Client.take(src, data, tick, card)  the same for the window's half
   Client.tick(tick)
 
 What goes out goes through `send(address, datagram)`, which answers False when
@@ -454,7 +454,7 @@ class Server:
     # -- a datagram in
     def take(self, src, data, tick, rnd, card=True):
         """card: it came off the network, where nobody may be the local player."""
-        if (card and not any(src[:4])) or src[0] >= 224 or not self.on() and src != LOCAL:
+        if (card and not src[0]) or src[0] >= 224 or not self.on() and src != LOCAL:
             self.dropped += 1
             return
         try:
@@ -954,8 +954,12 @@ class Client:
             self.browse(reason)
 
     # -- a datagram in
-    def take(self, src, data, tick):
+    def take(self, src, data, tick, card=True):
+        """card: as Server.take. The ring carries no game's frame."""
         if self.state == AWAY:
+            return
+        if src[0] >= 224 or not src[0] and (card or data[:1] != bytes([MAGIC])):
+            self.bad += 1
             return
         if (self.state == ARMED and self.got and self.peer == src
                 and 3 <= len(data) <= DGRAM_MAX and data[0] != MAGIC):

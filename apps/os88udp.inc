@@ -141,9 +141,9 @@ ud_send:
     call OSAPI_DRV_CALL
     pop bx
     jc .out
-    cmp ax, NETE_BUSY           ; (busy: not sent - CF = 1)
-    jne .out
-    stc
+    xor ax, NETE_BUSY           ; (busy: not sent - CF = 1. XOR and not CMP:
+    jnz .out                    ; AX is 0 after a send that worked, and the
+    stc                         ; compare would borrow, CF = 1)
 .out:
     ret
 .no:

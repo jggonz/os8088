@@ -220,7 +220,7 @@ class Engine:
 
 
 class Model(wg.Client):
-    """The model with its start file written later, and 155.6's source check."""
+    """The model with its start file written later."""
     UNKNOWN = 0xFF
 
     def __init__(self, send):
@@ -254,15 +254,6 @@ class Model(wg.Client):
     def leave(self, reason=0):
         if self.state != wg.AWAY:
             super().leave(reason)
-
-    def take(self, src, data, tick, card=True):
-        if self.state == wg.AWAY:
-            return
-        # (and the ring carries no game's frame)
-        if src[0] >= 224 or not src[0] and (card or data[:1] != b'\xB7'):
-            self.bad += 1
-            return
-        super().take(src, data, tick)
 
     def view(self):
         v = dict(state=self.state, reason=self.reason, ready=int(self.ready),

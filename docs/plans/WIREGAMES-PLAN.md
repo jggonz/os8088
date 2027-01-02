@@ -148,25 +148,31 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   Dominoes has 21,583. The bridge with both includes is 756 bytes of image, and the bss is 500 smaller. Packed: BYTEOPLY.O88 112,974 (+720), DOMINO.O88 287,700 (+640).
   A host model (Unicorn, not committed) ran the bridge inside both built packages against a fake lease and a fake driver. The cable made the same calls, bytes and answers as
   before over 25 random sessions of 400 calls a game. The room's ticket, sending, filter, 4,000 damaged datagrams, busy card and changes between cable and room are right, and seven broken copies fail it,
-  **but only with `ud_send` corrected**: in `apps/os88udp.inc` it answers CF=1 for a datagram that *was* sent, since `cmp ax, NETE_BUSY` with `AX` = 0 sets the carry and `jne .out`
-  returns it. It has been so since WireArena, which ignores the answer. Until it is mended `bp_ck_send` in a room says BP_EPENDING each time. No guest has run any of this.
+  **but only with `ud_send` corrected**: in `apps/os88udp.inc` it answered CF=1 for a datagram that *was* sent, since `cmp ax, NETE_BUSY` with `AX` = 0 sets the carry and `jne .out`
+  returned it. It had been so since WireArena, which ignores the answer. **Mended at the integration** (§155.9), in `os88raw.inc`'s `rw_send` too, and no size changed. No guest has run the bridge.
 
 ### Wave 2: the lobby (2.1 and 2.2 share only `wgproto.inc`, which W1.3 freezes)
 
-- [ ] **W2.1 The server half.** My machine serves my room, or eight of other people's.
+- [x] **W2.1 The server half.** My machine serves my room, or eight of other people's.
   *Owns:* `apps/wiregames/wgserv.inc`. It is `sv_take` (source, datagram) and `sv_tick`, both **given the tick and a random word**, and a send hook that can fail. It calls nothing of the OS, so a host can run it and the Python model can answer the same.
-  *Host checks:* `wgengine` against the Python server. *Rows:* new `wgserve`.
+  *Host checks:* `wgengine_sv` against the Python server. *Rows:* new `wgserve`.
+  *Result:* `wgserv.inc`, 2.7 KB of code and 1,224 bytes of bss. `tests/wgengine_sv.py` runs it beside the model's `Server`: written rooms, then 60,000 damaged datagrams with failing sends and clock
+  jumps. The same rooms and the same 35,257 datagrams out, no byte written outside its bss, and ten broken copies each caught. `wgserve --host` walks nine machines through a four-entry ARP
+  table, and its two broken copies fail. Counted, not timed: about 760 instructions a tick with eight full rooms, 940 when it sends a SEAT, 100 when off.
+  With two members unreachable and four askers by typed address at once, one asker got 2 of its 10 pages in ten seconds. The model does the same: it is the contract's limit of four places.
+  **`wgserve` has not run on a guest**: it waits for W4.3, `wgserve --red` once with it.
 - [x] **W2.2 The client half.** Rooms appear by themselves; I make, join, ready, start and leave.
   *Owns:* `wgclient.inc` (the same shape: `cl_take`, `cl_tick`), `wgui.inc` from W1.3 on. `wgface` runs on MartyPC, which has no card, so the row also writes the lobby's *port is up* byte.
-  *Host checks:* `wgengine`. *Rows:* new `wglan`, `wgsrv`, `wgface`.
+  *Host checks:* `wgengine_cl`. *Rows:* new `wglan`, `wgsrv`, `wgface`.
   *Result:* `wgclient.inc`, 2,424 bytes of code and 854 of bss. The package with it and the other two halves still stubs: 15,752 of image, 3,194 of bss, an 11,638-byte file.
   `tests/wgengine_cl.py` ran it beside the model's `Client` for 84,000 steps, and 750,000 more on three other seeds: every datagram, the seat, the lists and the ticket equal,
   no byte written outside its bss, every instruction run. Six broken copies are each caught.
   Two QEMU guests and the Python server's own loop, once, with the launch stood in for and **`ud_send` corrected in a private copy**: an address typed, a room made on the server, a LEAVE lost, joined, ready,
-  started direct and relayed with the right tickets, back to the room, the server stopped. The client's own room on an os8088 server needs W2.1.
-  **`ud_send` in `apps/os88udp.inc` answers CF = 1 to a send that worked** (`cmp ax, NETE_BUSY` with `AX` = 0), so each datagram goes three times and a typed server's pages are never asked for. It has to be
-  mended before `wgsrv` can pass.
-  `wglan`, `wgsrv`, `wgface`, `wgfacecga` and `wgfaceherc` are written and **have not run** as they stand: they wait for W2.1, W2.3 and W4.3.
+  started direct and relayed with the right tickets, back to the room, the server stopped.
+  `wglan`, `wgsrv`, `wgface`, `wgfacecga` and `wgfaceherc` are written and **have not run** as they stand: they wait for W2.3 and W4.3.
+  *The two halves together* (the integration, one QEMU guest on VGA with `wl_find` made to find the game, since W2.3 is not in): *Create* made a room served in memory, the Room face showed it with
+  *Waiting for players.*, it was still there 21 seconds later, *Leave* closed it, and the beacon went out 22 times in those 21 seconds and nothing else did.
+  **The package is now 18,429 bytes of image and 4,613 of bss: 1,534 left of 155.11's 24 KB. Its file is 13,723 bytes: 613 left of 14 KB, which is about 800 bytes of code.** W2.3 has to fit both or find bytes in the other files.
 - [ ] **W2.3 The launch.** Start opens the game on every machine; *Back to the Room* returns me to it.
   *Owns:* `apps/wiregames/wglaunch.inc`: finding the game, *Locate...*, the link and its trial write, the starter, the port let go until it is let go.
   *Rows:* `wglan`, then every row of wave 3.
@@ -210,7 +216,8 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 | row | does | must fail when |
 |---|---|---|
 | `wgproto` | host: every format's bytes, every room transition, 100,000 damaged datagrams at the Python server, the relay's limits | LIST's record is 27 bytes; the relay takes an unrecorded sender; the relay does not count as hearing, and a long match dies |
-| `wgengine` | host, Unicorn (as `textfuzz`): random datagrams and ticks at `sv_*` and `cl_*`; replies and tables equal the Python model's, and no byte outside their bss is written | the slot bound in `sv_take` is removed; the owed bit is cleared on a failed send; STARTING sends GO only to those who have not answered |
+| `wgengine_sv` | host, Unicorn (as `textfuzz`): random datagrams and ticks at `sv_*`; replies and tables equal the Python model's, and no byte outside its bss is written | the slot bound in `sv_take` is removed; the owed bit is cleared on a failed send; STARTING sends GO only to those who have not answered |
+| `wgengine_cl` | the same at `cl_*` | a RUN is believed before the start file is written; a LIST's rid is not checked |
 | `wgport` | two packages and one port: the second gets BUSY, its release does nothing, the first still hears. A release while the card is busy fails and is asked again. A port held with no address is released. Binding under a raw claim is BUSY | the owner check is taken out; `ud_close` clears its state on a busy card |
 | `wgnonet` | no card, no system disk, no DHCP: the right line, *Create* greyed, no disk access each tick | `ud_open` returns bare `DRVE_*` again |
 | `wglan` | two guests, no server, nothing typed: make, join, ready, start, back to the room, leave; the maker's machine cut off; the system disk out and CTRL.DRV's kept copy evicted before the game opens the port; a LEAVE lost and another room made | SEEK is not sent; the room outlives its maker; `ud_open` calls `OSAPI_DRV_USE` first |

@@ -12849,7 +12849,24 @@ SOAK = [
         "Every datagram sent, the seat, the lists and the ticket agree, it "
         "writes only its own bss, and every instruction runs. `--red` holds "
         "six broken copies, each caught.",
-        needs=("nasm",), wants=()),
+        needs=("nasm", "unicorn"), wants=()),
+    Row("wgengine_sv", "soak", py("tests/wgengine_sv.py"), 17.0,
+        "WIREGAMES' SERVER HALF IS THE MODEL'S (§155.4, 155.12), host only: "
+        "apps/wiregames/wgserv.inc under Unicorn beside tools/wgproto.py's "
+        "Server, through written rooms and then 60,000 damaged datagrams, "
+        "failed sends and clock jumps. The same rooms and the same bytes "
+        "out, and no write outside its bss. `--red` holds ten broken copies, "
+        "each caught.",
+        needs=("nasm", "unicorn"), wants=()),
+    Row("wgserve", "soak", py("tests/wgserve.py"), 150.0,  # secs NOT MEASURED:
+        # no run yet (WIREGAMES-PLAN W2.1). Put the figure of the first one here
+        "AN OS8088 STANDING SERVER (§155.4): one guest serves nine machines "
+        "through ETHER.DRV's four-entry ARP table. Two stop answering ARP and "
+        "the others are still served; a silent maker's room closes; a room "
+        "starts, with its tickets; one leaves. `--red`: an answer forgotten "
+        "when its send fails, a turn that never passes a dead member.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.img", "build/os8088.img"), timeout=600),
     Row("wglan", "soak", py("tests/wglan.py"), 240.0,  # secs NOT MEASURED: no
         # run yet (WIREGAMES-PLAN W2.2). Put the figure of the first one here
         "WIREGAMES, TWO MACHINES AND NO SERVER (§155.1, 155.5): a room found "

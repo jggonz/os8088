@@ -3,7 +3,7 @@
 ;
 ; WHAT BOTH HALVES DO TO A DATAGRAM (SPEC.md 155.3, 155.6): the envelope's
 ; checks, a text field made safe, a header laid. Nothing here calls the OS, so
-; tests/wgengine.py can run it with either half on the host.
+; tests/wgengine_sv.py and wgengine_cl.py run it with their half on the host.
 ;
 ; Everywhere: DS = ES = this package, DF = 0. Each routine says what it
 ; changes; the rest is kept.

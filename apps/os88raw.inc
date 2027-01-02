@@ -128,8 +128,8 @@ rw_send:
     call OSAPI_DRV_CALL
     pop bx
     jc .sent
-    cmp ax, NETE_BUSY           ; (busy: not sent)
-    jne .sent
+    xor ax, NETE_BUSY           ; (busy: not sent. XOR leaves CF = 0, where
+    jnz .sent                   ; CMP borrows from the 0 of a frame sent)
     stc
 .sent:
     ret
