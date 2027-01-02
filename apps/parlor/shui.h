@@ -3,25 +3,14 @@
 #include "shboard.h"
 #include "shfile.h"
 
-extern int sh_buttons;
 static int help_open;
 static char *notice;
 static char *teams[7]={"","Red","Blue","Gold","Violet","Green","Aqua"};
 static char *seating[6]={"vs CPU","2 players","3 players","4 players",
                          "6 players","vs 5 CPUs"};
 
-static void sh_text(int x,int y,char *s,int fg,int bg)
-{
-    label(x,y+(shift || y>=288 ? 0 : 4),s,fg,bg);
-}
-
-static void sh_frame(int x,int y,int w,int h)
-{
-    box(x+2,y,w-4,2,14);
-    box(x,y+2,2,h-4,14);
-    box(x+w-2,y+2,2,h-4,14);
-    box(x+2,y+h-2,w-4,2,mono ? 15 : 6);
-}
+#define RAIL_MODE mode
+#include "rail.h"
 
 static void sh_cells(int full)
 {
@@ -61,9 +50,9 @@ static void sh_roster(int full)
     int i,y,k,ai;
     if (full) {
         box(416,0,184,288,0);
-        sh_frame(420,0,180,288);
+        rail_frame(420,0,180,288);
         box(424,24,172,2,14);
-        sh_text(472,26,"OPPONENTS",14,0);
+        rail_text(472,26,"OPPONENTS",14,0);
         box(428,34,36,2,14);
         box(552,34,40,2,14);
         for (i=0;seats[mode][i];++i) {
@@ -71,36 +60,36 @@ static void sh_roster(int full)
             k=seats[mode][i];
             ai=mode==0 || mode==5;
             sprite(ai && i ? k : 0,440,y);
-            sh_text(480,y+2,ai ? cpu[i] : teams[k],15,0);
+            rail_text(480,y+2,ai ? cpu[i] : teams[k],15,0);
             sprite(6+k,560,y);
         }
         if (i<6) {
             if (i<4) {
-                sh_text(432,88,"Race to the far",14,0);
-                sh_text(432,104,"point of the star",14,0);
+                rail_text(432,88,"Race to the far",14,0);
+                rail_text(432,104,"point of the star",14,0);
             }
             if (i==2) {
-                sh_text(432,68,"FIRST TO TEN",15,0);
-                sh_text(432,122,"H  Suggest a move",15,0);
+                rail_text(432,68,"FIRST TO TEN",15,0);
+                rail_text(432,122,"H  Suggest a move",15,0);
             }
         }
-        sh_frame(426,156,168,60);
+        rail_frame(426,156,168,60);
     }
     if (full || oldturn!=turn) {
         if (!full) box(424,sh_y(oldturn)+2,12,16,0);
         y=sh_y(turn);
-        sh_text(428,y+2,">",14,0);
+        rail_text(428,y+2,">",14,0);
         if (mode==2 || mode==3) {
             box(432,120,152,16,0);
-            sh_text(432,120,"Goal",15,0);
-            sh_text(480,120,go[player],14,0);
+            rail_text(432,120,"Goal",15,0);
+            rail_text(480,120,go[player],14,0);
         }
         if (mode<4) {
             static char tally[]="Home  0/10";
             i=home_count();
             tally[5]=i==10 ? '1' : ' ';
             tally[6]='0'+i%10;
-            sh_text(480,138,tally,15,0);
+            rail_text(480,138,tally,15,0);
         }
         oldturn=turn;
     }
@@ -139,7 +128,7 @@ static int sh_preview(int full)
     if (notice) s=notice;
     if (full || s!=previous) {
         box(432,160,156,16,0);
-        sh_text(510-os88_strlen(s)*4,160,s,14,0);
+        rail_text(510-os88_strlen(s)*4,160,s,14,0);
         previous=s;
     }
     if (full || shown!=player) {
@@ -156,52 +145,6 @@ static int sh_preview(int full)
         over=mid;
     }
     return action;
-}
-
-static void sh_button(int id,int action)
-{
-    int x,w,y,bg,down;
-    static char *key[]={"F1","F2","F3","F4"," M"};
-    static char *name[]={"Help","New","Save","Load","Mode"};
-    down=pressed==id;
-    if (id>=4) {
-        x=((id-4)<<6)+((id-4)<<5);
-        box(x,288,id==8 ? 216 : 96,16,0);
-        sh_text(x+8,288,key[id-4],down ? 15 : 0,down ? 0 : 14);
-        sh_text(x+32,288,name[id-4],15,0);
-        if (id==8) sh_text(x+80,288,seating[mode],14,0);
-        return;
-    }
-    x=id==3 ? 520 : 432;
-    w=id==1 ? 160 : 72;
-    y=id==1 ? 220 : 254;
-    bg=id==1 ? 14 : (down ? 0 : 3);
-    box(x+2,y,w-4,2,down ? 8 : 15);
-    box(x,y+2,w,24,down ? 8 : (id==1 ? 14 : 11));
-    box(x+2,y+26,w-4,2,down ? 15 : (mono ? 15 : 6));
-    box(x+2,y+2,w-4,24,bg);
-    if (id==1) {
-        sprite(sh_buttons+action,440,y+6);
-        sh_text(536,y+6,"Enter",0,bg);
-    } else sh_text(x+20,y+6,id==2 ? "Undo" : "Hint",15,bg);
-}
-
-static void sh_controls(int full,int action)
-{
-    static int lastkey,lastaction;
-    int i;
-    if (full) {
-        for (i=1;i<=8;++i) sh_button(i,action);
-    } else {
-        if (lastkey!=pressed) {
-            if (lastkey) sh_button(lastkey,action);
-            if (pressed) sh_button(pressed,action);
-        }
-        if (lastaction!=action && lastkey!=1 && pressed!=1)
-            sprite(sh_buttons+action,440,226);
-    }
-    lastkey=pressed;
-    lastaction=action;
 }
 
 static void sh_help(void)
@@ -224,9 +167,9 @@ static void sh_help(void)
     };
     int i;
     box(0,0,416,288,0);
-    sh_frame(0,0,416,288);
+    rail_frame(0,0,416,288);
     for (i=0;i<14;++i)
-        sh_text(24,12+18*i,lines[i],i==0 || i==13 ? 14 : 15,0);
+        rail_text(24,12+18*i,lines[i],i==0 || i==13 ? 14 : 15,0);
 }
 
 void game_draw(int full)
@@ -235,16 +178,7 @@ void game_draw(int full)
         if (full) sh_help();
     } else sh_cells(full);
     sh_roster(full);
-    sh_controls(full,sh_preview(full));
-}
-
-int board_hit(int x,int y)
-{
-    if (y>=288) return x>=384 ? 8 : 4+x/96;
-    if (x<432 || x>=592) return 0;
-    if (y>=220 && y<248) return 1;
-    if (y>=254 && y<282) return x<504 ? 2 : (x>=520 ? 3 : 0);
-    return 0;
+    rail_controls(full,sh_preview(full));
 }
 
 static void board_key(int ascii,int scan)

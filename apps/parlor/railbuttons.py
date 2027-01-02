@@ -1,11 +1,11 @@
-"""Double-sized action names for the Star Hop rail, including the return key."""
+"""Double-sized action names for board controls, including the return key."""
 from PIL import Image, ImageDraw
 import os88font
 
 
-def actions():
+def actions(words):
     font = os88font.parse("fonts/tallx.f8")
-    for word in ("Jump", "Move", "Pick", "Done", "Back", "Wait", "New"):
+    for word in words:
         # Compose at the CGA height, then double every row exactly.
         face = Image.new("L", (88, 8), 14)
         pen = ImageDraw.Draw(face)

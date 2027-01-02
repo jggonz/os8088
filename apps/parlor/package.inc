@@ -20,4 +20,7 @@ section .text
 %ifdef PARLOR_STAR
 %include "parlor/shfile.inc"
 %endif
+%ifdef PARLOR_REEF
+%include "parlor/rffile.inc"
+%endif
     CC_IMAGE_END

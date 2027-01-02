@@ -60,14 +60,16 @@ def pack(c, m):
 def build(key, out):
     i = GAMES.index(key)
     # Wide boards reserve the unused banner slot in the sprite table.
-    wide = key in ('lexical', 'checkers', 'starhop')
+    wide = key in ('lexical', 'checkers', 'starhop', 'reefline')
     pictures = [] if wide else [banner(i)]
     mod = Path('apps/parlor',key+'.py')
     pictures.extend(runpy.run_path(str(mod))['sprites']())
     table = []
-    if key == 'starhop':
-        table.append(f'_sh_buttons: dw {len(pictures)}')
-        pictures.extend(runpy.run_path('apps/parlor/shbuttons.py')['actions']())
+    if key in ('starhop', 'reefline'):
+        words = (('Jump', 'Move', 'Pick', 'Done', 'Back', 'Wait', 'New')
+                 if key == 'starhop' else ('Drop', 'Next', 'New'))
+        table.append(f'_rail_buttons: dw {len(pictures)}')
+        pictures.extend(runpy.run_path('apps/parlor/railbuttons.py')['actions'](words))
     table.append('_pictures:')
     if wide:
         table.append('    times 4 dw 0')
