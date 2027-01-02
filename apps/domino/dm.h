@@ -136,6 +136,9 @@ int  match_ok(void);                    /* a saved match makes sense */
 #define LS_UP    2
 #define LS_LOST  3              /* a peer was there and has gone quiet */
 
+#define PORT_ROOM 3             /* link_open's: a WireGames room, over the network (153.8) */
+
+extern int link_room;           /* 0 the cable, else the seat in the room + 1 */
 extern int link_state, link_host, link_place, link_peer;  /* peer's PL_* */
 extern int link_match;          /* the match on the table is a cable one */
 extern int link_bad;            /* 1 the tables disagreed, 2 the peer restarted */

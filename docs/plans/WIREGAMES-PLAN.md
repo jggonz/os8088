@@ -211,9 +211,14 @@ SPEC section says so. Each records the packed size and the free clusters of `app
 - [ ] **W3.4 Byteopoly.** `apps/byteopoly/` but for `bp_cable.inc`, §131, `tests/wgprobe_byteo.py`. A fourth name in `su_ports`, the status line's *COM0* digit, Reconnect on port 3.
   New text is resident even from the overlay, so it is counted first.
   *Rows:* `wgbyteo`; `byteopolyhost byteopolylink`.
-- [ ] **W3.5 Dominoes.** `apps/domino/`, §153, `tests/wgprobe_domino.py`. The port is bound in the window; *Play* is greyed until
+- [x] **W3.5 Dominoes.** `apps/domino/`, §153, `tests/wgprobe_domino.py`. The port is bound in the window; *Play* is greyed until
   it is. The address filter is what keeps a second pair's HELLO from ending the match.
   *Rows:* `wgdomino`; `dominohost dominolink dominolinkmega dominoshared`.
+  *Result:* `wgprobe_domino` passes on two QEMU guests (`kern_big`), on VGA and on the CGA path: a tile of each player on the other's table, a stranger's
+  HELLOs and START refused, silence and recovery, to the cable and back, the port free after. Seat 0 hosts. `--red` fails it with the filter off and with the seat bit flipped.
+  `dominohost` passes, its cable part with the same plays and ticks as before. Image 39,110 bytes (+1,066), bss 5,405 (+8), **20,509 left**. DOMINO.O88 288,356 bytes (+656):
+  one cluster more at 360 and 720 KB, two at 1.2 and 1.44 MB. It is on none of `apps*.img`, `more720.img` and `small*.img`, so their free clusters did not move. Play waits for the peer, not for the port alone.
+  Not run: `dominolink dominolinkmega dominoshared`, `kern_mega`, a Hercules, an EGA, a real card.
 
 ### Wave 4: together
 
