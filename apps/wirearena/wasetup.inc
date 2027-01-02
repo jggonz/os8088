@@ -239,7 +239,10 @@ wa_sval:
     jmp .out
 .play:
     mov al, [wa_splay]
-    mov ah, 4
+    mov ah, 4                   ; (Room Match: there while in one)
+    cmp al, ah
+    jb .out
+    inc ah
     jmp .out
 .mode:
     mov al, [wa_lkgmode]        ; (the host's, as the arena is) - the list's
@@ -305,6 +308,8 @@ wa_spick:
     mov [wa_diff], al
     ret
 .play:
+    cmp al, WA_SROOM            ; (the room's own: nothing to change)
+    je .dn
     mov [wa_splay], al          ; ALONE: neither carrier; SERIAL: the
     or al, al                   ; cable's search; the LOCAL NETWORK or the
     jnz .linked                 ; INTERNET: the card (wa_lknetgo)
@@ -1005,6 +1010,8 @@ wa_sbtns:
     mov si, wa_sb_rdy
     cmp byte [wa_lkst], 0
     je .l1
+    call wa_rmshort             ; (a room's maker: start without the rest)
+    jnz .l1
     mov si, wa_sb_nrdy
 .l1:
     mov di, wa_sb_keys
@@ -1316,7 +1323,7 @@ wa_saparse:
     inc si
 .last:
     loop .n
-    mov word [wa_saddr6+4], UD_PORT
+    mov word [wa_saddr6+4], WL_PORT
     ret
 
 ; wa_sclick - a press in the content that is not a button's (os88ui
@@ -1893,11 +1900,12 @@ wa_sbn_0:       db 'None', 0
 wa_sbn_1:       db '1', 0
 wa_sbn_2:       db '2', 0
 wa_sbn_3:       db '3', 0
-wa_sp_names:    dw wa_sp_0, wa_sp_1, wa_sp_2, wa_sp_3
+wa_sp_names:    dw wa_sp_0, wa_sp_1, wa_sp_2, wa_sp_3, wa_sp_4
 wa_sp_0:        db 'Offline', 0
 wa_sp_1:        db 'Serial Cable', 0
 wa_sp_2:        db 'Local Network', 0
 wa_sp_3:        db 'Internet', 0
+wa_sp_4:        db 'Room Match', 0      ; (WA_SROOM: a WireGames room's)
 wa_si_mode:     dw wa_smd_0, wa_smd_2, wa_smd_1, wa_smd_3
                                 ; (CTF-PLAN 7, MODES-PLAN 1)
 wa_smd_0:       db 'Free-for-All', 0
