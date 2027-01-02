@@ -242887,10 +242887,13 @@ with no ticket none of this runs.
 - **The CGA bracket waits for the port** (§53.7): F while it is still wanted is refused
   with *Room match: waiting for the network. Fullscreen waits too.* The native
   fullscreen of the other displays is no bracket, and does not wait.
+- **A SYNC more than one turn behind** is a datagram that came late, and is dropped
+  while the link is up. With nothing else heard for the 3 seconds that end the link
+  it is *Match histories differ*, as it always is on a cable, which keeps order.
 - **Link > Statistics** counts datagrams as *RX* and those of another length, or
   with a bad CRC, as *refused*. What the address filter drops is not counted.
 
-After it the image is 45,174 bytes and the bss 19,500: **350 free** of 65,024.
+After it the image is 45,194 bytes and the bss 19,500: **330 free** of 65,024.
 `tests/wgprobe_fleet.py` plays it on two QEMU guests, VGA and the CGA bracket.
 
 ## 115. Desktop serial lease (`kernel/serial.inc`, `SERIAL.DRV`)
@@ -268661,7 +268664,10 @@ another tag is dropped.
 - **The mesh**: every body goes to each peer (at most three copies). Every
   per-peer quantity (the damage dealt, the last event applied, the ack of
   our queue, when it was last heard) lives in that peer's record (`wa_pt`,
-  `WP_SZ` bytes).
+  `WP_SZ` bytes). A cumulative count (the damage word, a guest's two bot
+  counters) that is a little **below** the one on record, by 1000 at most or
+  64 for a counter, is a SNAP the network delivered late: nothing is charged
+  and the record stays, so the next SNAP is not charged twice.
 - **Events** queue up to eight. Each is sent until every peer still in the
   match has acked it, and resent when an ack is `WL_RESEND` (20) ticks
   late. A receiver applies only the sequence one past the last it applied.
@@ -269677,8 +269683,9 @@ framing. Cuban Dominoes (§153.4) uses this same file, so both have it.
 | C | does |
 |---|---|
 | `bp_ck_match()` | 0 an ordinary launch, else the seat + 1 of a room match. The first call is `os88_main`'s, as it reads and clears the ticket; later calls repeat the answer. A ticket for three or four players is none |
-| `bp_ck_open(port)` | 0: `lk_auto` (COM2 first, the lease moving between the two ports until a peer is heard, §114.9); 1/2: `lk_connect` with the user-named bit (§115.1.1). BP_EIO and `bp_ck_msg()` says why. 3: the room, which `bp_ck_tick` then opens; without a ticket it is refused as an absent port. 0-2 first let the room's port go, and answer BP_EIO with the room as it was if another task stays inside the driver for 8 yields |
+| `bp_ck_open(port)` | 0: `lk_auto` (COM2 first, the lease moving between the two ports until a peer is heard, §114.9); 1/2: `lk_connect` with the user-named bit (§115.1.1). BP_EIO and `bp_ck_msg()` says why. 3: the room, which `bp_ck_tick` then opens; without a ticket it is refused as an absent port. 0-2 first let the room's port go, and answer BP_EIO with the room as it was if another task stays inside the driver for 8 yields: `bp_ck_msg()` is then *The network is busy. Try again.* |
 | `bp_ck_close()` | `lk_disconnect`, or the room's port released (the same 8 yields), the RX ring emptied |
+| `bp_ck_idle()` | Byteopoly's tick with no session on: a room's port that could not be released is asked for once more, as the lobby waits for it. Nothing with no room |
 | `bp_ck_tick()` | `mt_tick` (the room's port), or `lk_tick` (the search), then the TX staging flushed; copies the framer's counters into `bp_diag.crc` (frames dropped: CRC, length, type, an escape at a delimiter) and `bp_diag.overrun` (line errors and overflows, plus frames the RX ring had no slot for) |
 | `bp_ck_heard()` | `LK_HEARD` = 1: a Byteopoly HELLO arrived, the search stops moving |
 | `bp_ck_send(body, n)` | `lk_send`; BP_EPENDING when the staging has no room for the worst case (2n + 6). In a room the body is copied to `LK_TXB`, sealed there (`lk_seal` writes two bytes past it) and sent; BP_EPENDING when it was not |
@@ -269960,7 +269967,9 @@ progress. The client accepts chunks only in order, only for the match id
 `bp_game` already has (**never a stranger's or another match's state**),
 decodes into a scratch `BPState` (`bp_decode` validates), checks the
 decoded digest against SNAPHEAD's, and only then copies it over `bp_game`,
-sends ACK and returns to PLAY. A failed adoption leaves `bp_game` as it was
+sends ACK and returns to PLAY. If that ACK or the last SNAPREQ is lost the host goes on
+waiting, so a client whose board is the host's (revision and digest) also ACKs a PING that
+says *outstanding* or *diverged*. A failed adoption leaves `bp_game` as it was
 and stays DIVERGED. Histories are never merged and neither side is chosen by
 a clock or a turn count: the banker's board is the one adopted.
 
@@ -271493,8 +271502,8 @@ A resident function called on every paint, key, click or timer tick stays
 resident; anything reached from a menu, a dialog, a file or a lobby goes in
 the overlay (`ovl_*`), split by frequency (§73.14).
 
-**Both are nearly full** (2027-01-01, with the room match in): image 55,882 and
-bss 8,973, so 169 of 65,024 free, and the overlay 65,019. Its ceiling is **65,024 and not
+**Both are nearly full** (2027-01-01, with the room match in): image 55,952 and
+bss 8,973, so 99 of 65,024 free, and the overlay 65,019. Its ceiling is **65,024 and not
 65,536**: a part's row without `OP_BIG` holds no more (§20.12.15), and
 `os88pkg.py` refuses it. So 5 free there. `bp_link_leave` is resident for that reason alone.
 
@@ -279611,7 +279620,7 @@ each count the other's traffic as bad.
 **A server machine may play**, and its server stops while it does: there is one
 UDP port a machine, and a fullscreen bracket freezes every other package (§53.2).
 Its own room has started by then. If other rooms are open or playing on it, Start asks first:
-*Playing closes N other rooms.* A server that must outlast a match belongs on a
+*Playing closes N other rooms.* *Reopen Room* asks nothing, as it stops nothing: the START after it does. A server that must outlast a match belongs on a
 machine nobody plays on, or on a PC.
 
 ### 155.2 Peer to peer, or relayed
@@ -279637,10 +279646,13 @@ The server's local player is near to everyone.
 | three or four (WireArena), any server | direct | START refused, 15 |
 
 **In a relayed room** the server passes each datagram of 3 to 64 bytes that does not start with `B7h`,
-unchanged, from one player's recorded address to the other's, at most 40 a second each way. It drops
-the rest. Each one passed counts as hearing from its sender. If the source IP is a member's and the port is not,
-and **exactly one** member of all its PLAYING rooms has that IP, and his room is relayed, the new port is recorded: a router may
-renumber a mapping that was idle while the game loaded.
+unchanged, from one player to the other, at most 40 a second each way. It drops
+the rest. Each one passed counts as hearing from its sender. A router may
+renumber a mapping that was idle while the game loaded, so a frame whose source IP is a member's and whose port is not
+makes that port **where his game is**, if **exactly one** member of all its PLAYING rooms has that IP, his room is relayed, and
+**he has not been heard for 91 ticks** (5 seconds). Until then it is somebody else in his house, and is dropped. His recorded address, the one that came
+with his key, does not change by this: a frame from it is still his and takes his place back at once. A STAY, GOT or LEAVE with his key
+from either address is his, and its address is the recorded one from then on.
 
 **The lobby, the server and every game in a room use one port, `WG_PORT` 30155**, at
 both ends. A router's mapping made by the lobby can then still serve the game, and the relay can tell lobby
@@ -279793,8 +279805,11 @@ So a forged source address gains little.
 | PLAYING | a MAKE that finds no free slot | the PLAYING room longest unheard goes, if that is 30 minutes or more |
 
 A START whose gen is not the room's is ignored, and a GOT whose tag is not, but in OPEN, and a STAY whose gen is not only says *I am here*.
-In PLAYING that one does not bring the member back. Silence is not absence while PLAYING: a bracket stops the lobby. A server whose
-own machine played stamps every member as heard when it takes its port back.
+In PLAYING that one does not bring the member back. Silence is not absence while PLAYING: a bracket stops the lobby.
+
+**A machine that is held up times nobody out.** A program loading from a floppy, a bracket or a match stops the lobby's window, and nobody
+is heard meanwhile. So the tick both halves are given is the lobby's own count, which goes on by at most `WG_STALL` 36 from one look at the
+kernel's to the next, however many passed. Every period here and in 155.5 is in those ticks. The Python server's is the same.
 
 **A server that stops** (Serve Rooms off, its window closed, or its machine going to play) sends NO 14 with +13 = 0 to every
 member of every room but the one starting, three times, before it lets the port go.
@@ -279807,7 +279822,7 @@ member of every room but the one starting, three times, before it lets the port 
 | ASKING | the MAKE or JOIN each 18 ticks, 5 times | SEAT with its key's first two bytes: ROOM. NO: BROWSE with the reason. Neither, 18 ticks after the fifth: *No answer.* (for MAKE, 155.1's other way first) |
 | ROOM | STAY each 18 ticks, and at once when Ready changes. START each 18 ticks from the press until a GO, a NO for it or a newer gen | GO of a newer gen: ARMED. NO with +13 = 0, or `WG_GONE` without an answer: BROWSE |
 | ARMED | writes the start file once, then GOT each 9 ticks | RUN with the tag: AWAY. SEAT, open, of a newer gen: ROOM with its reason. NO with +13 = 0, or `WG_ARMED` 1,092 ticks without a GO: BROWSE. *Leave* is live throughout |
-| AWAY | nothing; the port is released | *Back to the Room* binds it again: ROOM |
+| AWAY | nothing; the port is released | *Back to the Room* binds it again: ROOM. Until the port is up *Leave* is live: BROWSE, and its LEAVEs go once there is a port. A refusal is asked again by *Back to the Room* |
 
 - **A send that fails** is tried again on each of the next two ticks, and then counts as sent and waits its period.
 - *Create* with a typed address that has not been heard yet is *No answer.* at once: there is no sid to ask with.
@@ -279996,7 +280011,7 @@ A control that cannot act is greyed and the status line gives the reason (§47):
 |---|---|
 | no driver layer (`kern_small`) | This edition of os8088 has no network. |
 | no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable carries no datagrams. *and then the first* |
-| no system disk | Put the system disk in and press Refresh. |
+| no system disk | Put the system disk in and try again. |
 | no `ETHER.DRV` on it, no memory for it, or any other refusal | The system disk has no ETHER.DRV. *or* There is not enough memory for the network driver. *or* The network driver could not be started. |
 | no address | Getting a network address..., and after 20 tries (10 seconds) No network address. See Control Panel, Ethernet. |
 | the start file cannot be written | This disk cannot be written. Copy WireGames to one that can. *Ready* is greyed |
@@ -280004,7 +280019,7 @@ A control that cannot act is greyed and the status line gives the reason (§47):
 | the room is full, playing, of another revision, or of an unknown game | its own line, on the row selected |
 
 The driver is attached after the first paint, behind *Starting the network...*: that can take 6 seconds. No address and a
-busy port are asked for again every nine ticks, which reads no disk. Any other refusal is final until *Refresh*, which does.
+busy port are asked for again every nine ticks, which reads no disk. Any other refusal is final until *Refresh*, which does, or *Back to the Room* after a match.
 
 `SYSTEM\APPDATA\WIREGAME.CFG`, lines of `key value`, at most 512 bytes: `nick`, `room`, `game`,
 `server` (an address), `sname`, `serve` (1: a standing server from the start, so a link in `\AUTOSTRT` makes a
@@ -280043,7 +280058,7 @@ entries, their registers, and the fields each file lists under *read by others*.
 | `wgui.inc` | the faces and every string, `ui_` | drawing only |
 
 **Every entry**: near, `DS` = `ES` = the package, `DF` = 0, and it may change every register but `BP`, `SP` and the segments. Each file
-declares its own bss with `WGV name, bytes`, zero at load. The halves read no clock and draw no random word: both come in registers.
+declares its own bss with `WGV name, bytes`, zero at load. The halves read no clock and draw no random word: both come in registers, the tick from `wg_tickin` (155.4).
 
 | `sv_` | in | |
 |---|---|---|
@@ -280052,7 +280067,6 @@ declares its own bss with `WGV name, bytes`, zero at load. The halves read no cl
 | `sv_tick` | `DX` the tick | once a tick, after the datagrams |
 | `sv_others` | `AL` a slot not to count, FFh none. Out: `AX` live rooms | before Start |
 | `sv_stopround`, `sv_stop` | `AL` the slot to spare, FFh none | the first on three ticks running, then the second |
-| `sv_resume` | `DX` | the port is back after a match |
 
 | `cl_` | in | |
 |---|---|---|

@@ -238,7 +238,7 @@ class Pair:
         return out
 
     def other(self, name, keep=None):
-        """sv_stopround, sv_stop, sv_resume, sv_others. keep: a slot."""
+        """sv_stopround, sv_stop, sv_others. keep: a slot."""
         room = None if keep is None else self.s.rooms[keep]
         self.log = []
         want = None
@@ -246,8 +246,6 @@ class Pair:
             self.s.stop_round(room)
         elif name == 'sv_stop':
             self.s.stop(room)
-        elif name == 'sv_resume':
-            self.s.resume(self.t)
         else:
             want = sum(r is not room for r in self.s.live_rooms())
         al = 0xFF if keep is None else keep
@@ -362,7 +360,6 @@ def scripted(half):
         p.other('sv_stopround', 0)
     p.other('sv_stop', 0)
     p.tick(2, 30000)
-    p.other('sv_resume')
     p.other('sv_others')
     p.other('sv_others', 0)
     p.put(wg.LOCAL, wg.d_stay(SID, RID, KA, False, 2), card=False)
@@ -543,8 +540,6 @@ def fuzz(half, seed, steps):
         how = rnd.random()
         if how < .0005:
             p.takes(not p.s.takes)
-        elif how < .001:
-            p.other('sv_resume')
         elif how < .002:
             p.other('sv_stopround', rnd.choice((None, rnd.randrange(8))))
         elif how < .0022:

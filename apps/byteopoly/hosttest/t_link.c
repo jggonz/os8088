@@ -234,6 +234,7 @@ typedef struct {
     BPByte snap[BP_STATE_MAX]; char line[40];
     /* the fake machine around it */
     TFrame q[TL_Q]; int qn;             /* frames in flight TO this endpoint */
+    int stuck;                          /* closes the busy card refuses */
     int open, crc, commits, links, chats;
     char chat[BP_CHAT_LEN + 1];
     TSlot cand, cur, prev;              /* checkpoint files on its own disk */
@@ -290,7 +291,12 @@ static void tl_push(int to, const BPByte *b, unsigned n, unsigned at)
 static void tl_inject(int to, const BPByte *b, unsigned n) { tl_push(to, b, n, 0); }
 
 int bp_ck_open(int port) { (void)port; E[tl_cur].open = 1; return BP_OK; }
-void bp_ck_close(void) { E[tl_cur].open = 0; E[tl_cur].qn = 0; }
+void bp_ck_close(void)
+{
+    if (E[tl_cur].stuck) { E[tl_cur].stuck--; return; }
+    E[tl_cur].open = 0; E[tl_cur].qn = 0;
+}
+void bp_ck_idle(void) { if (E[tl_cur].open) bp_ck_close(); }
 void bp_ck_tick(void) { bp_diag.crc = (BPWord)E[tl_cur].crc; }
 int bp_ck_heard(void) { return 1; }
 int bp_ck_port(void) { return E[tl_cur].open ? 2 : 0; }
@@ -843,6 +849,26 @@ static void t_diverge(void)
     tl_use(1); BP_CHECK(bp_sess_adopt() == BP_OK, "adopt again");
     TL_UNTIL(tl_state(0) == BP_L_PLAY && tl_state(1) == BP_L_PLAY && tl_idle(), 600, "second adoption");
     BP_CHECK(tl_same(), "agree after the second adoption");
+    /* the client's two frames that end a transfer are both lost: the SNAPREQ
+     * with the whole length and the ACK, sent in one tick */
+    for (k = 0; k < 2; k++) {
+        tl_use(1);
+        bp_game.cash[0].lo += 7;
+        TL_UNTIL(tl_state(0) == BP_L_DIVERGED && tl_state(1) == BP_L_DIVERGED, 200, "damaged again");
+        tl_use(1); BP_CHECK(bp_sess_adopt() == BP_OK, "adopt once more");
+        if (k) { F[1].delay_type = BPF_SNAPREQ; F[1].delay_n = 1; F[1].delay_ticks = 200; }
+        else {
+            TL_UNTIL((tl_use(1), bpl.shead && bpl.ssent + BPL_CHUNK >= bpl.sn), 300, "one chunk to go");
+            F[1].drop_type = 0; F[1].drop_n = 2;
+        }
+        TL_UNTIL(tl_state(0) == BP_L_PLAY && tl_state(1) == BP_L_PLAY && tl_idle(), 600, "the host hears that it ended");
+        if (k) {                        /* and a late first SNAPREQ starts another */
+            tl_run(220);
+            TL_UNTIL(tl_state(0) == BP_L_PLAY && tl_idle(), 200, "a transfer nobody asked for ends");
+        }
+        BP_CHECK(tl_same(), "agree after it");
+    }
+    tl_one_move("play after a lost end");
 }
 
 static void t_chat(void)
@@ -1058,6 +1084,13 @@ static void t_leave_and_misc(void)
     tl_run(10);
     tl_use(0);
     BP_CHECK(bp_link_state() == BP_L_PAUSED && bpl.left, "the other PC is told and pauses");
+    /* the card busy as the room is left: its port is let go by a later tick */
+    tl_use(0);
+    E[0].stuck = 3;
+    bp_link_leave();
+    BP_CHECK(E[0].open && bp_mode == BP_MODE_LOCAL, "left with the port still held");
+    tl_run(10);
+    BP_CHECK(!E[0].open, "the port is let go once the card is free");
     /* incompatible peers: both Host, different fingerprint */
     tl_reset_all();
     tl_use(0); bp_link_host(0);

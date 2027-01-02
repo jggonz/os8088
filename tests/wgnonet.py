@@ -10,7 +10,7 @@ QEMU, for tests/wgroom.py's reason. Two boots:
   1. NO CARD. The window paints first, says so, and then reads the driver once:
      *WireGames needs an Ethernet card.* Create... is greyed and Refresh is not.
      Five guest seconds pass with no transfer on either floppy. With the system
-     disk taken out Refresh says *Put the system disk in and press Refresh.*,
+     disk taken out Refresh says *Put the system disk in and try again.*,
      and again nothing more is read. With it back, the first line.
   2. A CARD AND NO DHCP. *Getting a network address...*, then *No network
      address. See Control Panel, Ethernet.* The port is asked for twice a
@@ -92,7 +92,7 @@ def no_card(d, disk):
                  if x['device'] == 'floppy0'][0]
         m.qmp('eject', device='floppy0', force=True)
         m.press('Refresh')
-        out = 'Put the system disk in and press Refresh.'
+        out = 'Put the system disk in and try again.'
         try:
             m.says(out, 30)
         except AssertionError:

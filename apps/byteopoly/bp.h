@@ -430,6 +430,7 @@ int    bp_sess_load_local(const BPState *loaded); /* local mode: adopt a validat
 int    bp_ck_match(void);                         /* 0, or the seat + 1 in a room; os88_main asks first */
 int    bp_ck_open(int port);                      /* 0 auto, 1 COM1, 2 COM2, 3 the room; BP_OK or BP_EIO */
 void   bp_ck_close(void);
+void   bp_ck_idle(void);                          /* the tick with no session: a room's port still held */
 void   bp_ck_tick(void);                          /* the port search, UI task */
 int    bp_ck_heard(void);                         /* tell the search a peer answered */
 int    bp_ck_send(const BPByte *body, unsigned n);/* BP_OK, or BP_EPENDING when the TX ring is full */

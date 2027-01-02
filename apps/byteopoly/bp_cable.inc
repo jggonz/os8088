@@ -50,7 +50,7 @@ bpk_ring:   resb BPK_SLOTS * BPK_SLOT
 bpk_head:   resb 1                  ; the next slot to read
 bpk_n:      resb 1                  ; slots full
 bpk_was:    resb 1                  ; LK_OPEN before a call
-bpk_pad:    resb 1
+bpk_held:   resb 1                  ; 1: the last bp_ck_open could not let the room go
 bpk_drop:   resw 1                  ; frames the full ring dropped
 section .text
 
@@ -174,7 +174,9 @@ _bp_ck_open:
     push si
     push di
     call bpk_pre
-    mov byte [bpk_n], 0
+    xor ax, ax
+    mov [bpk_n], al
+    mov [bpk_held], al
     mov ax, [bp+4]
     cmp al, BPK_ROOM
     jne .cable
@@ -188,7 +190,7 @@ _bp_ck_open:
     push ax
     call bpk_shut
     pop ax
-    jc .refused
+    jc .held
     mov byte [mt_blk+MT_ON], 0      ; (from here the rings are the lease's)
     or ax, ax
     jnz .named
@@ -200,6 +202,9 @@ _bp_ck_open:
     call lk_connect
     mov ax, 0
     jnc .out
+    jmp .refused
+.held:
+    inc byte [bpk_held]
 .refused:
     mov ax, 15                      ; BP_EIO: bp_ck_msg says why
 .out:
@@ -209,8 +214,13 @@ _bp_ck_open:
     pop bp
     ret
 
+; void bp_ck_idle(void) - the window's tick with no session on: a room's port
+; that bp_ck_close or bp_ck_open had to leave held, asked for once more. The
+; lobby is waiting for it. Nothing for the cable
+_bp_ck_idle equ mt_close
+
 ; void bp_ck_close(void) - the cable's port or the room's. The room's is
-; still held if the card stayed busy; the window's close frees it anyway
+; still held if the card stayed busy: then bp_ck_idle
 _bp_ck_close:
     push bp
     mov bp, sp
@@ -370,11 +380,15 @@ _bp_ck_msg:
     ret
 .room:
     mov ax, [bpk_msgs+bx-2]
+    cmp byte [bpk_held], 0
+    je .m
+    mov ax, bpk_m_held
     ret
 bpk_msgs:   dw bpk_m_wait, bpk_m_call, bpk_m_down   ; MT_ON 1, 2, 3
 bpk_m_wait: db 'Room match: waiting for the network', 0
 bpk_m_call: db 'Room match: calling the other PC', 0
 bpk_m_down: db 'Room match: no network', 0
+bpk_m_held: db 'The network is busy. Try again.', 0
 
 ; BPWord bp_ck_rand(void) - identities only, never the game's dice
 _bp_ck_rand:

@@ -251,10 +251,6 @@ class Model(wg.Client):
         super().seated(m, tick)
         self.pending &= self.state == wg.ARMED
 
-    def leave(self, reason=0):
-        if self.state != wg.AWAY:
-            super().leave(reason)
-
     def view(self):
         v = dict(state=self.state, reason=self.reason, ready=int(self.ready),
                  patient=int(self.patient), starting=int(self.starting.next is not None),

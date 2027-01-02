@@ -69,7 +69,8 @@ WGW_CLEAN   equ 16
 
 ; --- the bss, zero at load ---------------------------------------------------
     WGV wg_win, 2
-    WGV wg_now, 2               ; the tick, as this callback began
+    WGV wg_now, 2               ; the lobby's tick, as this callback began...
+    WGV wg_then, 2              ; ...and the kernel's
     WGV wg_want, 1
     WGV wg_dirty, 1             ; WGD_*: what ui_update is to look at
     WGV wg_net, 1               ; NW_*
@@ -204,11 +205,20 @@ wg_ontimer:
     pop si
     ret
 
-; wg_tickin - DX = [wg_now] = the tick, and the random word stirred. Changes AX
+; wg_tickin - DX = [wg_now] = the tick. Changes AX. THE LOBBY'S OWN COUNT
+; (SPEC.md 155.4): WG_STALL at most since the last look, so that a program
+; loading or a bracket, which stops this window, is nobody's silence
 wg_tickin:
     call OSAPI_GET_TICKS
-    mov [wg_now], ax
     mov dx, ax
+    xchg ax, [wg_then]
+    sub dx, ax
+    cmp dx, WG_STALL
+    jbe .add
+    mov dx, WG_STALL
+.add:
+    add dx, [wg_now]
+    mov [wg_now], dx
     ret
 
 ; wg_wake - ask for the wake handler if it has work. Changes BX
@@ -562,9 +572,7 @@ wg_open:
     je .ret
     mov byte [wg_back], 0
     mov dx, [wg_now]
-    call sv_resume
-    mov dx, [wg_now]
-    call cl_back
+    call cl_back                ; (left meanwhile: nothing)
     jmp wl_clean
 %if NW_BUSY != NW_WAIT + 1
   %error "wg_open steps from one to the other"
@@ -661,8 +669,11 @@ wg_located:
     call wg_wake
     jmp wg_draw
 
-; wg_start - Start, and Reopen Room. Other rooms on this machine close with it
+; wg_start - Start, and Reopen Room. Other rooms on this machine close with a
+; Start alone
 wg_start:
+    cmp byte [cl_seat+SEAT_STATE], RS_PLAY
+    je wg_startnow
     call wg_ownslot
     call sv_others
     or ax, ax

@@ -12885,8 +12885,15 @@ SOAK = [
         "built lobby under Unicorn on a model of the disks. Five games in four "
         "places, an empty drive asked once, the 23-character path, a disk "
         "that cannot be written, the starter's image, Locate... and its "
-        "Cancel. `--red` holds six broken copies, each caught.",
+        "Cancel. `--red` holds twelve broken copies, each caught.",
         needs=("nasm", "unicorn"), wants=()),
+    Row("wglate", "soak", py("tests/wglate.py"), 3.2,
+        "A DATAGRAM THAT COMES LATE (§114.12, §128.7), host only: WireFleet's "
+        "and WireArena's own code under Unicorn. A SYNC of turns ago is no "
+        "other history in a room, and each amount of damage is charged once "
+        "whatever order the SNAPs come in. `--red` holds four broken copies, "
+        "each caught.",
+        needs=("nasm", "unicorn"), wants=("build/wirerena.o88", "build/wireflet.o88")),
     Row("wgroom", "soak", py("tests/wgroom.py"), 240.0,  # secs NOT MEASURED
         # whole: one game is 27, its boots included. Put the first whole run here
         "WIREGAMES, A ROOM FOR EACH OF THE FIVE GAMES (§155.7): two machines "

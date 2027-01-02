@@ -105,13 +105,13 @@ def serve(server, port, going):
     def now():
         return int((time.monotonic() - began) * wg.TICK_HZ)
 
-    waiting, last = deque(), now()
+    waiting, last, clock = deque(), now(), wg.Clock()
     while going():
         wait = max(0.0, began + (last + 1) / wg.TICK_HZ - time.monotonic())
         if select.select(port.all, [], [], wait)[0]:
             for src, data in port.receive():
                 if data[:1] and data[0] != wg.MAGIC:
-                    server.relay(src, data, now() & 0xFFFF)     # at once, not at a tick
+                    server.relay(src, data, clock(now()))     # at once, not at a tick
                 elif data[:2] == b'\xb7\x47' and data[3:4] >= b'\x10':
                     pass                # a server's beacon, our own among them
                 elif len(waiting) < A_TICK:
@@ -120,10 +120,11 @@ def serve(server, port, going):
                     server.dropped += 1
         if now() > last:
             last = now()
+            tick = clock(last)
             while waiting:
                 src, data = waiting.popleft()
-                server.take(src, data, last & 0xFFFF, secrets.randbits(16))
-            server.tick(last & 0xFFFF)
+                server.take(src, data, tick, secrets.randbits(16))
+            server.tick(tick)
     for _ in range(3):
         server.stop_round()
         time.sleep(1 / wg.TICK_HZ)

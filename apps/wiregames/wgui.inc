@@ -1285,10 +1285,19 @@ ui_blive:
     mov al, [cl_state]
     cmp al, CLS_AWAY
     jne .leave
-    cmp byte [wg_net], NW_AWAY
+    mov al, [wg_net]
+    cmp al, NW_UP
+    je .out
+    ja .back                    ; NW_AWAY: the game has it. Else it was asked
+    mov word [ui_bflg+2], 0     ; for after a match: Leave
+    cmp al, NW_BAD              ; refused: asked again by hand
     jne .out
+.back:
     mov word [ui_bflg+4], 0     ; Back to the Room
     ret
+%if NW_AWAY != NW_UP + 1 || NW_BAD > NW_UP
+  %error "ui_blive tells the two sides of NW_UP by one compare"
+%endif
 .leave:
     mov word [ui_bflg+2], 0
     cmp al, CLS_ROOM
@@ -1808,7 +1817,7 @@ ui_s_cable: db 'The parallel cable carries no datagrams. '
 ui_drve:    dw ui_s_none, ui_s_nodisk, ui_s_nofile, ui_s_odd, ui_s_mem
             dw ui_s_card, ui_s_busy, ui_s_odd, ui_s_card
 ui_s_none:  db 'This edition of os8088 has no network.', 0
-ui_s_nodisk: db 'Put the system disk in and press Refresh.', 0
+ui_s_nodisk: db 'Put the system disk in and try again.', 0
 ui_s_nofile: db 'The system disk has no ETHER.DRV.', 0
 ui_s_mem:   db 'There is not enough memory for the network driver.', 0
 ui_s_card:  db 'WireGames needs an Ethernet card.', 0

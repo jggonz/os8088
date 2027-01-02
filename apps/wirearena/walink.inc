@@ -2628,8 +2628,10 @@ wa_lksnapin:
     mov ax, [si+10]             ; THE DAMAGE: what the word grew by
     mov dx, ax
     sub ax, [wa_lkdin]
-    mov [wa_lkdin], dx
     jz .out
+    cmp ax, -1000               ; (a little behind what we have: a SNAP the
+    jae .out                    ; network delivered late, already charged)
+    mov [wa_lkdin], dx
     cmp ax, 1000
     ja .out                     ; (a word from before a restart: not ours)
     cmp byte [wa_pdead], 0
@@ -3370,8 +3372,10 @@ wa_lkbhits:
     mov al, [si+13+bx]
     mov ah, al
     sub al, [wa_lkbdin+bx]
-    mov [wa_lkbdin+bx], ah
     jz .n
+    cmp al, 256 - 64            ; (late, as wa_lksnapin has it)
+    jae .n
+    mov [wa_lkbdin+bx], ah
     cmp al, 128
     jae .n
     push ax                     ; DI = the bot: the slot the players' count

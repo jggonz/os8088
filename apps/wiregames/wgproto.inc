@@ -29,6 +29,8 @@ WG_SEATGAP  equ 9               ; one SEAT a member in this many
 WG_MINUTE   equ 1092
 WG_LONG     equ 240             ; minutes: a PLAYING room nobody is heard from
 WG_SPARE    equ 30              ; minutes: ...when its slot is wanted
+WG_STALL    equ 36              ; the most that passes between two looks at the
+                                ; clock: a machine held up times nobody out
 
 WG_ROOMS    equ 8               ; the rooms this server can hold
 WG_LROOMS   equ 16              ; a slot number the client takes is below this

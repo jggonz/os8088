@@ -1413,7 +1413,7 @@ sv_build:
 %endif
 
 ; =============================================================================
-; Stopping, and coming back
+; Stopping
 ; =============================================================================
 ; sv_others - how many rooms are live besides one. AL = the slot not counted,
 ; FFh none of them. out: AX = the count. (Start asks first when it is not 0)
@@ -1493,19 +1493,4 @@ sv_stop:
     call sv_clear
     jmp short .r
 .ret:
-    ret
-
-; sv_resume - the port is ours again after a match on this machine: every
-; member was heard now, and the minutes count from here. DX = the tick
-sv_resume:
-    mov [sv_now], dx
-    mov [sv_minat], dx
-    mov byte [sv_ran], 1
-    mov bx, sv_rooms
-.r:
-    mov ax, sv_heard
-    call sv_each
-    add bx, RM_SIZE
-    cmp bx, SV_END
-    jb .r
     ret

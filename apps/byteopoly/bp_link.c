@@ -42,6 +42,7 @@ static int bpl_h_loadid(int r, const BPU32 *i, BPCkpt *m, BPState *o) { (void)r;
 static int bpl_h_open2(int r, int w, BPCkpt *m, BPState *o) { (void)r; (void)w; (void)m; (void)o; return BP_EIO; }
 #define bp_ck_open bpl_h_open
 #define bp_ck_close bpl_h_void
+#define bp_ck_idle bpl_h_void
 #define bp_ck_tick bpl_h_void
 #define bp_ck_heard bpl_h_zero
 #define bp_ck_send bpl_h_send
@@ -692,7 +693,13 @@ static void bpl_ping(void)
     bpl_r32(&bpl_t1);
     bpl_r32(&bpl_t2);
     f = bpl_r8();
-    if (bpl_eq(&bpl_t1, &bp_game.rev) && !bpl_eq(&bpl_t2, &bpl.dig)) f |= 4;
+    if (bpl_eq(&bpl_t1, &bp_game.rev)) {
+        if (!bpl_eq(&bpl_t2, &bpl.dig)) f |= 4;
+        else if (bp_mode == BP_MODE_CLIENT && (f & 5) && !bpl.diverged) {
+            bpl_send_state(BPF_ACK);        /* alike, and the host waits: an ACK */
+            return;                         /* of ours was lost, a snapshot's too */
+        }
+    }
     if (f & 4) {
         if (bp_mode == BP_MODE_CLIENT) bpl_diverge();
         else bpl.diverged = 1;
@@ -1649,7 +1656,7 @@ void bp_sess_tick(void)
 {
     BPWord now, el;
     int i, n;
-    if (bp_mode == BP_MODE_LOCAL || !bpl.on) return;
+    if (!bpl.on) { bp_ck_idle(); return; }
     now = (BPWord)os88_ticks();
     el = (BPWord)(now - bpl.last);
     bpl.last = now;
@@ -1719,6 +1726,7 @@ void bp_link_leave(void)
 #if defined(BP_HOST) && !defined(BP_LINK_FAKE)
 #undef bp_ck_open
 #undef bp_ck_close
+#undef bp_ck_idle
 #undef bp_ck_tick
 #undef bp_ck_heard
 #undef bp_ck_send

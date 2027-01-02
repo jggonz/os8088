@@ -840,7 +840,7 @@ wf_sync_take:
     cmp dx, 0xffff
     je .valid
     cmp dx, 1
-    ja wf_history_conflict
+    ja .apart
     or dx, dx
     jnz .valid
     mov dx, [wf_rxbuf+59]
@@ -887,6 +887,19 @@ wf_sync_take:
     call wf_touch
 .out:
     ret
+; 114.12: a network can deliver a SYNC turns late, where a cable keeps order.
+; In a room match one that is behind by more than a turn is dropped while the
+; link is up, and is a conflict when nothing else has been heard: the other
+; captain then really is there (an older save loaded).
+.apart:
+    cmp byte [mt_blk+MT_ON], 0
+    je .conflict
+    or dx, dx
+    jns .conflict
+    cmp byte [wf_connected], 0
+    jne .out
+.conflict:
+    jmp wf_history_conflict
 
 ; Linked, before the first shot: say whose move it is (114.9).
 wf_readyline:

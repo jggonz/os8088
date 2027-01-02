@@ -299,12 +299,10 @@ cl_close:
     call cl_leave1
     jmp short .more
 
-; cl_leave - to BROWSE, from any state but AWAY. LEAVE goes on three ticks
+; cl_leave - to BROWSE, from any state. LEAVE goes on the next three ticks with
+; the port up
 cl_leave:
-    mov al, [cl_state]
-    cmp al, CLS_AWAY
-    je cl_none
-    cmp al, CLS_ROOM
+    cmp byte [cl_state], CLS_ROOM
     jb .browse
     mov al, WGT_LEAVE
     xor bx, bx

@@ -41,8 +41,8 @@ stories and the proofs. A ticked story carries its evidence.
 `apps/os88match.inc` is 509 bytes with `os88udp.inc`, 31 more with `MT_REOPEN`, and 145 ticket-only (W1.2).
 WireFleet's own glue was assembled at 120 before its strings.
 
-**What is left after wave 3**, from the merged build, of each segment's 65,024: WireBall 23,970, WireFleet 350, WireArena 9,473, Byteopoly **169, and 5 in its overlay**,
-Dominoes 20,509. Byteopoly's next change must free bytes first. The lobby's file has 20 bytes left of its 14 KB.
+**What is left after wave 3 and its review's fixes**, of each segment's 65,024: WireBall 23,970, WireFleet 330, WireArena 9,464, Byteopoly **99, and 5 in its overlay**,
+Dominoes 20,457. Byteopoly's next change must free bytes first. The lobby's file has 8 bytes left of its 14 KB.
 
 WireFleet's second cut is *Link > Statistics*, 266 bytes (123 of code, 63 of labels, the 80-byte line). It is how WireFleet's
 cable faults were found on real machines, so it goes only if the owner says so. The line itself **cannot** share a buffer: `wf_message` keeps
@@ -272,10 +272,11 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 
 | row | does | must fail when |
 |---|---|---|
-| `wgproto` | host: every format's bytes, every room transition, 100,000 damaged datagrams at the Python server, the relay's limits | LIST's record is 27 bytes; the relay takes an unrecorded sender; the relay does not count as hearing, and a long match dies |
+| `wgproto` | host: every format's bytes, every room transition, 100,000 damaged datagrams at the Python server, the relay's limits, a machine held up | a stall ages the seats; another port takes the place of a player who is heard; LIST's record is 27 bytes; the relay takes an unrecorded sender; the relay does not count as hearing, and a long match dies |
 | `wgengine_sv` | host, Unicorn (as `textfuzz`): random datagrams and ticks at `sv_*`; replies and tables equal the Python model's, and no byte outside its bss is written | the slot bound in `sv_take` is removed; the owed bit is cleared on a failed send; STARTING sends GO only to those who have not answered |
 | `wgengine_cl` | the same at `cl_*` | a RUN is believed before the start file is written; a LIST's rid is not checked |
 | `wgport` | two packages and one port: the second gets BUSY, its release does nothing, the first still hears. A release while the card is busy fails and is asked again. A port held with no address is released. Binding under a raw claim is BUSY | the owner check is taken out; `ud_close` clears its state on a busy card |
+| `wglate` | host, Unicorn: a late SYNC at WireFleet's `wf_sync_take`, late damage words at WireArena's `wa_lksnapin` | the late one is a conflict, or is charged again |
 | `wgnonet` | no card, no system disk, no DHCP: the right line, *Create* greyed, no disk access each tick | `ud_open` returns bare `DRVE_*` again |
 | `wglan` | two guests, no server, nothing typed: make, join, ready, start, back to the room, leave; the maker's machine cut off; the system disk out and CTRL.DRV's kept copy evicted before the game opens the port; a LEAVE lost and another room made | SEEK is not sent; the room outlives its maker; `ud_open` calls `OSAPI_DRV_USE` first |
 | `wgsrv` | two guests and the real Python server, broadcasts dropped, address typed; then relayed | the address in GO is the peer's when relayed |
@@ -288,7 +289,7 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 ## 4. Risks, the least sure first
 
 1. **No room match has run on `kern_mega`**, and no cable match has run on guests since wave 3.
-2. **Byteopoly has 169 bytes, 5 in its overlay, and WireFleet 350.** A defect the soak finds there has little room for its mending.
+2. **Byteopoly has 99 bytes, 5 in its overlay, and WireFleet 330.** A defect the soak finds there has little room for its mending.
 3. **Task 0's stack at the launch** (W0). WIN16's wake ran 246 bytes deep inside a link and its file reads another 168.
 4. **WireBall's frame rate and stack with a card polled in the bracket.** MartyPC cannot carry a card, so the rate is a stub's and the stack is QEMU's.
 5. **Real routers.** The renumbered port and the relay test are reasoned. No row has a router in it.

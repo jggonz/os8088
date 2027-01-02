@@ -2,7 +2,7 @@
 """WireGames' datagrams, rooms and relay on the host (SPEC.md 155).
 
     wgproto.py              all of it
-    wgproto.py NAME...      some: vectors formats tickets rooms turn client
+    wgproto.py NAME...      some: vectors formats tickets rooms turn client stalled
                             network relay hostile process
 
 Everything but `process` runs on a made-up clock with no socket. `process`
@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections import deque
 
 ROOT = Path(__file__).resolve().parents[1]
 # (tools/ first: this file has the name of the module it tests)
@@ -460,11 +461,6 @@ def rooms():
     eq([(a, no_of(d)) for a, d in rig.out], [(C, (14, 0))] * 3, 'a server that stops')
     rig.s.stop(keep=r)
     eq([x.state for x in rig.s.rooms[:2]], [STARTING, wg.NONE], '... but for the one starting')
-    rig.t += 20000
-    rig.s.resume(rig.t & 0xFFFF)
-    r.state = OPEN
-    rig.run(1)
-    eq(len(r.taken()), 2, 'everyone is heard when the port is ours again')
 
     # the beacon
     rig = Rig()
@@ -765,6 +761,52 @@ def client():
     eq((c.peer, c.ticket[8:]), (None, '0' * 12), 'listen')
 
 
+def stalled():
+    """A machine that keeps a room is held up for 15 seconds and more."""
+    c = wg.Clock(65530)
+    eq([c(x) for x in (65530, 2, 38, 75, 400, 400, 300)], [0, 8, 44, 80, 116, 116, 152],
+       'at most 36 between two looks, across the wrap and an hour')
+    for gap in (280, 30000):
+        ring, out = deque(), []
+        s = wg.Server(SID, 'PC', lambda a, d: (ring.append((1, d)) if a == wg.LOCAL
+                                               else out.append((a, d))) or True, takes=True)
+        me = wg.Client('ME', lambda a, d: (ring.append((0, d)) if a == wg.LOCAL
+                                           else out.append((a, d))) or True, local=(wg.LOCAL, SID))
+        clock, real = wg.Clock(), 0
+
+        def tick(n, guest=None):
+            # the core's order (wg_service): the card, the ring, the server, the client, the ring
+            nonlocal real
+            for _ in range(n):
+                real += 1
+                t = clock(real)
+                if guest:
+                    s.take(B, guest, t, RID)
+                for turn in (1, 0):
+                    while ring:
+                        mine, d = ring.popleft()
+                        if mine:
+                            me.take(wg.LOCAL, d, t, False)
+                        else:
+                            s.take(wg.LOCAL, d, t, RID, False)
+                    if turn:
+                        s.tick(t)
+                        me.tick(t)
+        tick(1)
+        me.make(2, 1, 'ROOM', 2, KA, clock(real))
+        tick(30)
+        tick(1, wg.d_join(SID, RID, KB, 'ANA', 2, 1))
+        tick(100, wg.d_stay(SID, RID, KB, True, 1))
+        eq((me.state, len(s.rooms[0].taken())), (wg.ROOM, 2), 'the room')
+        real += gap
+        tick(30, wg.d_stay(SID, RID, KB, True, 1))
+        eq((s.rooms[0].state, me.state, len(s.rooms[0].taken())), (OPEN, wg.ROOM, 2),
+           'held up for %d ticks, nobody was silent' % gap)
+        tick(300, wg.d_stay(SID, RID, KB, True, 1))
+        tick(290)
+        eq(len(s.rooms[0].taken()), 1, '... and one who then is, goes')
+
+
 class Lan:
     """Machines and a server on one wire that loses, doubles and reorders."""
 
@@ -937,9 +979,30 @@ def relay():
     two = (wg.address('82.9.9.9', 40001), wg.address('93.1.1.1', 50001))
     rig = match(two)
     moved = wg.address('93.1.1.1', 50777)
+    eq(passed(rig, two[1]), [(two[0], frame)], 'heard from his own port')
+    rig.run(90)
+    eq(passed(rig, moved), [], 'a new port while he is heard from the old')
+    rig.run(1)
     eq(passed(rig, moved), [(two[0], frame)], 'its new port is taken')
     eq(passed(rig, two[0]), [(moved, frame)], '... and answered')
     eq(passed(rig, wg.address('93.1.1.2', 50001)), [], '... no other machine\'s')
+    rig.put(moved, wg.d_stay(SID, RID, KB, False, 2))
+    eq([(m.addr, m.state) for m in rig.s.rooms[0].members[:2]], [(two[0], 3), (moved, 1)],
+       '... and he comes back to the room from it')
+    # somebody else in his house, whose own game never stops sending
+    rig = match(two)
+    other = wg.address('82.9.9.9', 40002)
+    eq(passed(rig, other), [], 'another port beside one that is heard')
+    rig.run(100)                        # (his game is a long time loading)
+    passed(rig, other)
+    eq(passed(rig, two[0]), [(two[1], frame)], 'his own port is his again at once')
+    eq(passed(rig, other), [], '... and the other\'s is nobody\'s')
+    eq(passed(rig, two[1]), [(two[0], frame)], '... and he is answered')
+    rig.run(100)
+    passed(rig, other)
+    rig.put(two[0], wg.d_stay(SID, RID, KA, False, 2))
+    eq(rig.s.rooms[0].members[0].state, 1, '... and he has his seat to come back to')
+    eq(passed(rig, two[1]), [(two[0], frame)], '... where he was')
     # a match longer than the long clock lives on what it passes
     rig = match(two)
     for _ in range(250):
@@ -1135,7 +1198,7 @@ def process():
             s.close()
 
 
-ALL = (vectors, formats, tickets, rooms, turn, client, network, relay, hostile, process)
+ALL = (vectors, formats, tickets, rooms, turn, client, stalled, network, relay, hostile, process)
 
 
 def main():

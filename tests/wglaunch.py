@@ -20,10 +20,19 @@ the chooser's completion are called as the core calls them:
   * after every call the lobby stands where it stood. A cancelled chooser moves
     it, and the next search or save brings it back.
 
+And the lobby around it, on a network that answers as it is told:
+
+  * its clock is tools/wgproto.py's Clock; a room kept here outlives 15 seconds
+    in which another program held this machine (155.4);
+  * *Back to the Room* with no port to be had: Leave is live, and a refusal can
+    be asked again; the LEAVE goes when the port comes (155.5);
+  * *Reopen Room* does not ask about the other rooms, and Start does (155.1).
+
 What no model shows is the kernel's half: tests/wgroom.py is the guest.
 
-THE FAILING CASES. `--red` holds eight broken copies, each caught.
+THE FAILING CASES. `--red` holds twelve broken copies, each caught.
 """
+import random
 import re
 import struct
 import subprocess
@@ -32,6 +41,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'tools')]
+import wgproto as wg                                            # noqa: E402
 try:
     import unicorn as U
     import unicorn.x86_const as X
@@ -58,7 +69,7 @@ def equ(name):
 DOORS = {equ('OSAPI_' + n): n for n in
          'FILE_HERE FILE_GOTO_QM FILE_READ FILE_WRITE FILE_WRITE_AT FILE_DELETE '
          'FILE_PATH VOL_KIND PKG_START'.split()}
-CELLS = {equ('OSAPI_' + n): n for n in 'FILE_FIND_SEQ FILE_DLG'.split()}
+CELLS = {equ('OSAPI_' + n): n for n in 'FILE_FIND_SEQ FILE_DLG GET_TICKS DRV_CALL'.split()}
 
 
 def build(edit=None):
@@ -107,6 +118,7 @@ class Lobby:
         self.ids = ['']                 # a folder's cluster is its place here
         self.asked, self.docs, self.dlg, self.out = [], [], None, 0
         self.draws = False
+        self.t, self.net = 0, 'ok'
         u = self.u = U.Uc(U.UC_ARCH_X86, U.UC_MODE_16)
         u.mem_map(0, 0x100000)
         u.mem_write(SEG << 4, image)
@@ -269,6 +281,25 @@ class Lobby:
         self.dlg = self.r('DI')
         self.answer(None, 0)
 
+    def do_GET_TICKS(self):
+        self.r('AX', self.t)
+
+    def do_DRV_CALL(self):
+        """ETHER.DRV: a card that hears nobody. net: ok, busy or broken."""
+        verb = self.r('BX') & 255
+        if verb == 18 and self.r('AX') & 255 and self.net != 'ok':
+            return self.answer(2 if self.net == 'busy' else 5)
+        if verb == 10:
+            self.u.mem_write((self.r('ES') << 4) + self.r('DI'), bytes([10, 7, 0, 20]))
+        self.answer(None if verb == 20 else 0, verb == 20)
+
+    def ticks(self, n):
+        for _ in range(n):
+            self.t = self.t + 1 & 0xFFFF
+            self.call('wg_ontimer', si=0x50, es=KRN)
+            if self.get('wg_want') or self.get('cl_armq') or self.get('wg_cfgowed'):
+                self.call('wg_onwake', si=0x50, es=KRN)
+
     # --- the lobby ---------------------------------------------------------------
     def find(self, game):
         del self.asked[:]
@@ -422,7 +453,79 @@ def run(built):
         m.put('wg_dirty', b'\xff')        # (something to draw)
         m.call(proc, si=0x9E8F, es=KRN)
         check(m.r('SI') == 0x9E8F, '%s keeps SI: %04x' % (proc, m.r('SI')))
+    network(lobby, APP, ball)
     return list(fails)
+
+
+def network(lobby, APP, ball):
+    # the clock: the model's, whatever passed
+    m, r = lobby({0: Disk(FLOPPY)}), random.Random(155)
+    clock, same = wg.Clock(), True
+    for _ in range(400):
+        m.t = m.t + r.choice((0, 1, 1, 2, 35, 36, 37, 280, 40000)) & 0xFFFF
+        m.call('wg_tickin')
+        same &= struct.unpack('<H', m.get('wg_now', 2))[0] == clock(m.t) == m.r('DX')
+    check(same, 'the clock is the model\'s')
+
+    def room(t=5000):
+        m = lobby({0: Disk(FLOPPY, ROOT=ball, **{APP: ()})})
+        m.draws, m.t = True, t
+        m.call('ui_init')
+        m.put('wg_want', b'\1')         # (wg_entry's two)
+        m.call('wg_paint', si=0x50, es=KRN)
+        m.ticks(25)
+        m.call('wg_create', 1 | 2 << 8)
+        m.ticks(25)
+        return m
+    AWAY, UP, GAME = 4, 5, 6
+    m = room()
+    check((m.get('cl_state'), m.get('wg_net')) == (wg.ROOM, UP), 'a room on our own machine')
+    for gap in (280, 20000):
+        m.t += gap
+        m.ticks(40)
+        check((m.get('cl_state'), m.get('cl_reason'), m.get('sv_rooms', 3)[2]) == (wg.ROOM, 0, 0),
+              'a room outlives %d ticks without us: state %d, reason %d' % (
+                  gap, m.get('cl_state'), m.get('cl_reason')))
+
+    # Start asks about the other rooms, Reopen Room does not
+    other = 0xA10 | 1
+    size = m.sy['sv_out'] - m.sy['sv_rooms'] >> 3
+    m.put('sv_rooms', struct.pack('<H', other), size)
+    for state, asked in ((wg.OPEN, 1), (wg.PLAYING, 0)):
+        m.put('cl_seat', bytes([state]), 8)
+        m.put('cl_starting', b'\0')
+        m.call('wg_start')
+        check(m.get('cl_starting') != asked, '%s the other rooms' % (
+            'Start asks about' if asked else 'Reopen Room leaves'))
+
+    # back from a match, and no port
+    def flags():
+        m.call('ui_blive')
+        return [not f & 1 for f in struct.unpack('<3H', m.get('ui_bflg', 6))]
+    m = room()
+    m.put('sv_rooms', bytes([wg.PLAYING]), 2)
+    m.put('cl_state', bytes([AWAY]))
+    m.put('wg_net', bytes([GAME]))
+    m.put('ud_blk', b'\0\0', 6)
+    check(flags() == [False, False, True], 'the game is on: Back to the Room alone %r' % flags())
+    m.net = 'busy'
+    m.call('wg_goback')
+    m.ticks(20)
+    check(m.get('cl_state') == AWAY and flags() == [False, True, False],
+          'the port is busy: Leave %r' % flags())
+    m.net = 'broken'
+    m.ticks(20)
+    check(m.get('cl_state') == AWAY and flags() == [False, True, True],
+          'the port is refused: Leave, and Back again %r' % flags())
+    m.call('ui_fire', 1)
+    m.ticks(3)
+    check(m.get('cl_state') == wg.BROWSE and m.get('sv_rooms', 3)[2] == wg.PLAYING,
+          'left, and the server not told yet')
+    m.net = 'ok'
+    m.call('wg_refresh')
+    m.ticks(3)
+    check((m.get('wg_net'), m.get('cl_state'), m.get('sv_rooms', 3)[2]) ==
+          (UP, wg.BROWSE, wg.CLOSING), 'the LEAVE goes when the port comes')
 
 
 RED = [
@@ -437,6 +540,12 @@ RED = [
     ('the settings where the chooser was left', 'a cancelled chooser', 'wgcfg.inc', '    call wl_gohome  ', '    nop  '),
     ('the ticket left out', '...armed', 'wglaunch.inc', '    pop si\n    call cf_put\n    call wl_write',
      '    pop si\n    call wl_write'),
+    ('the clock not held', 'a room outlives', 'wiregames.asm', '    jbe .add\n', '    jmp short .add\n'),
+    ('a question before Reopen Room', 'Reopen Room', 'wiregames.asm', '    je wg_startnow\n', ''),
+    ('a refused port not asked again', 'the port is refused', 'wgui.inc',
+     '    jne .out\n.back:\n', '    jmp short .out\n.back:\n'),
+    ('no Leave while the port is waited for', 'the port is busy', 'wgui.inc',
+     '    mov word [ui_bflg+2], 0     ; for', '    nop     ; for'),
 ]
 
 

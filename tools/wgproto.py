@@ -11,6 +11,8 @@ of 1/18.2 s) and, where one is wanted, a random word.
   Client.take(src, data, tick, card)  the same for the window's half
   Client.tick(tick)
 
+The tick both are given is Clock's, and not the machine's own count.
+
 What goes out goes through `send(address, datagram)`, which answers False when
 it could not (ETHER.DRV's first send to a new address). An address is the six
 bytes ETHER.DRV uses: the IP in dotted order, then the port little-endian.
@@ -38,6 +40,8 @@ WG_SEATGAP = 9          # one SEAT a member in this many
 WG_MINUTE = 1092
 WG_LONG = 240           # minutes: a PLAYING room nobody is heard from
 WG_SPARE = 30           # minutes: ... when its slot is wanted
+WG_STALL = 36           # the most that passes between two looks at the clock
+WG_RENUMBER = 91        # a relayed player quiet this long may have a new port
 WG_ROOMS = 8            # os8088's server; the Python one has 16
 
 SEEK, MAKE, JOIN, STAY, START, LEAVE, GOT = range(1, 8)
@@ -95,6 +99,21 @@ def text(s, n):
 
 def age(now, then):
     return (now - then) & 0xFFFF
+
+
+class Clock:
+    """A machine's tick count as its rooms have it: between two looks at the
+    real one at most WG_STALL pass. A machine that was held up (a program loading,
+    a bracket, a laptop asleep) heard nobody, which is not their silence."""
+
+    def __init__(self, real=0):
+        self.was, self.now = real, 0
+
+    def __call__(self, real):
+        real &= 0xFFFF
+        self.now = self.now + min(age(real, self.was), WG_STALL) & 0xFFFF
+        self.was = real
+        return self.now
 
 
 def newer(a, b):
@@ -310,6 +329,8 @@ class Member:
     def clear(self):
         self.state = M_EMPTY
         self.key, self.addr, self.nick = bytes(4), LOCAL, b' ' * 8
+        self.via = LOCAL                # relay: where his game is. addr is what
+                                        # came with his key, and stays his
         self.heard = 0                  # tick
         self.got = False                # its GOT 0 for this start
         self.owes = {}                  # NO: (reason, type); GO, RUN, SEAT: True
@@ -528,6 +549,7 @@ class Server:
             who = next(x for x in r.members if not x.state)
         who.clear()
         who.state, who.key, who.addr, who.nick = M_HERE, m.key, src, m.nick
+        who.via = src
         who.owes[SEAT] = True
         self.heard(r, who, tick)
         self.log('%s (%s:%d) %s %s, %s' % ((m.nick.decode().rstrip(),) + unaddress(src) + (
@@ -544,13 +566,14 @@ class Server:
         """STAY, START, LEAVE or GOT."""
         r = self.rooms[m.w & 15]
         there = r.rid == m.w and r.state != NONE
-        who = next((x for x in r.members if x.state and x.addr == src and x.key == m.key),
-                   None) if there else None
+        who = next((x for x in r.members if x.state and src in (x.addr, x.via)
+                    and x.key == m.key), None) if there else None
         if who is None:
             if m.kind != LEAVE:
                 self.answer(src, d_no(self.sid, m.w, m.key,
                                       R_SILENT if there and r.live() else R_NOROOM, 0))
             return
+        who.addr = who.via = src        # (with his key: this is he)
         if m.kind == LEAVE:
             return self.leave(r, who, tick)
         if r.state == CLOSING:
@@ -746,15 +769,19 @@ class Server:
         if not 3 <= len(data) <= DGRAM_MAX or data[0] == MAGIC:
             return False
         playing = [r for r in self.rooms if r.state == PLAYING]
-        at = [(r, m) for r in playing for m in r.taken() if m.addr == src]
-        if not at:                      # a router may have renumbered the mapping
+        at = [(r, m) for r in playing for m in r.taken() if src in (m.addr, m.via)]
+        # (his own address before one that was only taken for his)
+        at.sort(key=lambda x: x[1].addr != src)
+        if not at:
+            # a router may have renumbered his mapping. Or this is somebody else
+            # in his house: not while he himself is heard
             at = [(r, m) for r in playing for m in r.taken() if m.addr[:4] == src[:4]]
-            if len(at) != 1:
+            if len(at) != 1 or age(tick, at[0][1].heard) < WG_RENUMBER:
                 return False
         r, m = at[0]
         if not r.relayed:
             return False
-        m.addr = src
+        m.via = src
         while m.passed and age(tick, m.passed[0]) >= 19:
             m.passed.popleft()
         if len(m.passed) >= 40:
@@ -765,10 +792,10 @@ class Server:
         m.passed.append(tick)
         self.heard(r, m, tick)
         self.relayed += 1
-        self.send(other.addr, data)
+        self.send(other.via, data)
         return True
 
-    # -- stopping, and coming back from a match of its own
+    # -- stopping
     def stop_round(self, keep=None):
         """NO 14 to every member of every room but `keep`. Called three times,
         and then stop()."""
@@ -782,13 +809,6 @@ class Server:
             if r is not keep:
                 r.clear()
         self.strangers.clear()
-
-    def resume(self, tick):
-        """The port is ours again after a match on this machine."""
-        self.minute_at = tick
-        for r in self.rooms:
-            for m in r.taken():
-                self.heard(r, m, tick)
 
 
 # --- the client (155.5) -----------------------------------------------------
@@ -913,7 +933,7 @@ class Client:
 
     def leave(self, reason=0):
         """To BROWSE. LEAVE goes on the next three ticks."""
-        if self.state in (ROOM, ARMED):
+        if self.state in (ROOM, ARMED, AWAY):   # (AWAY: once the port is back)
             self.leaving = [self.server, d_leave(self.sid, self.rid, self.key), 3]
         self.browse(reason)
 
