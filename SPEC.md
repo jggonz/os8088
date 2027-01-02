@@ -279703,23 +279703,27 @@ such a byte passed the length check and had its CRC taken over 65,534 bytes. `LK
 ### 155.10 The window
 
 384 pixels wide. Three faces, one at a time: **Browse** (rooms, one line on the one selected, *Join*,
-*Create...*), **Create** (game, room name, seats for WireArena), **Room** (four seats and what each is doing, *Ready*, or
-*Start* for the maker, *Leave*). Six rows of rooms on CGA, ten elsewhere. Menus: *Room*; *Server*
-(*Connect to Address...*, *Local Network*, *Serve Rooms*); *Your Name...*.
+*Create...*, *Locate...*, *Refresh*), **Create** (game, room name, seats for WireArena, *Create*, *Locate...*, *Cancel*), **Room**
+(four seats and what each is doing, *Ready*, or *Start* for the maker, *Leave*, *Back to the Room*). A fourth asks one thing, a
+name or an address. Six rows of rooms on CGA, ten elsewhere, 44 cells each beside a scroll bar. Menus: *Room* (*Create Room...*,
+*Join Room*, *Refresh*, *Your Name...*) and *Server* (*Connect to Address...*, *Local Network*, *Serve Rooms: On* or *Off*).
+A room that cannot be joined is a greyed row. Selected, it is black like any other, and the line under the list says why.
 
 A control that cannot act is greyed and the status line gives the reason (§47):
 
 | the machine | the line |
 |---|---|
 | no driver layer (`kern_small`) | This edition of os8088 has no network. |
-| no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable carries no datagrams. |
+| no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable carries no datagrams. *and then the first* |
 | no system disk | Put the system disk in and press Refresh. |
-| no address | No network address. See Control Panel, Ethernet. |
+| no `ETHER.DRV` on it, no memory for it, or any other refusal | The system disk has no ETHER.DRV. *or* There is not enough memory for the network driver. *or* The network driver could not be started. |
+| no address | Getting a network address..., and after 20 tries (10 seconds) No network address. See Control Panel, Ethernet. |
 | the start file cannot be written | This disk cannot be written. Copy WireGames to one that can. *Ready* is greyed |
 | another program has the port | Another program is using the network. |
 | the room is full, playing, of another revision, or of an unknown game | its own line, on the row selected |
 
-The driver is attached after the first paint, behind *Starting the network...*: that can take 6 seconds.
+The driver is attached after the first paint, behind *Starting the network...*: that can take 6 seconds. No address and a
+busy port are asked for again every nine ticks, which reads no disk. Any other refusal is final until *Refresh*, which does.
 
 `SYSTEM\APPDATA\WIREGAME.CFG`, lines of `key value`, at most 512 bytes: `nick`, `room`, `game`,
 `server` (an address), `sname`, `serve` (1: a standing server from the start, so a link in `\AUTOSTRT` makes a
@@ -279733,10 +279737,67 @@ On a 4.77 MHz 8088 (**estimates** from PERFORMANCE.md's prices until the plan's 
 |---|---|
 | the window idle, polling once a tick | 1.64 ms a verb (§72.18.1): 3% |
 | a beacon that changes nothing | no drawing: a row is compared before it is drawn |
-| a room's row changed | one 46-cell row, 42 ms |
-| the selection moved | two rows and the detail line, 125 ms |
+| a room's row changed | the cells that differ, at most one 44-cell row, 40 ms |
+| the selection moved | two rows, the rule above and below each, and the detail line, 125 ms |
 | a whole list, 10 rows / 6 on CGA | 420 ms / 250 ms |
 | someone is ready | one 30-cell row, 27 ms |
 | serving 8 rooms of 2 | 16 STAY and 16 SEAT a second, about 15% |
 
 The lobby's image and bss are budgeted at 24 KB and its file at 14 KB.
+
+### 155.12 Inside the package
+
+One assembly in eight files. The two halves are written and tested apart, so what one file gives another is **frozen here**: the
+entries, their registers, and the fields each file lists under *read by others*. The files' headers are the detail.
+
+| file | is | calls the OS |
+|---|---|---|
+| `wiregames.asm` | the window's callbacks, the port, the ring, the wake handler's work | yes |
+| `wgproto.inc` | the numbers of 155.3-155.5 and the layout of every shared table. Emits nothing | |
+| `wgwire.inc` | a datagram checked (`pr_env`: 155.6's source and envelope; `pr_rid`, `pr_game`, `pr_text`) and begun (`pr_head`) | no |
+| `wgserv.inc` | the server half, `sv_` | no |
+| `wgclient.inc` | the client half, `cl_` | no |
+| `wglaunch.inc` | finding and starting a game, `wl_` | yes, from the wake handler |
+| `wgcfg.inc` | `WIREGAME.CFG`, `cf_` | `os88data.inc`'s |
+| `wgui.inc` | the faces and every string, `ui_` | drawing only |
+
+**Every entry**: near, `DS` = `ES` = the package, `DF` = 0, and it may change every register but `BP`, `SP` and the segments. Each file
+declares its own bss with `WGV name, bytes`, zero at load. The halves read no clock and draw no random word: both come in registers.
+
+| `sv_` | in | |
+|---|---|---|
+| `sv_init` | `AX` random | once, as the port first comes up |
+| `sv_take` | `SI` a datagram, `CX` its length, `BX` its source's six bytes, `DX` the tick, `AX` random, `DI` 1 off the card or 0 | |
+| `sv_tick` | `DX` the tick | once a tick, after the datagrams |
+| `sv_others` | `AL` a slot not to count, FFh none. Out: `AX` live rooms | before Start |
+| `sv_stopround`, `sv_stop` | `AL` the slot to spare, FFh none | the first on three ticks running, then the second |
+| `sv_resume` | `DX` | the port is back after a match |
+
+| `cl_` | in | |
+|---|---|---|
+| `cl_init`, `cl_tick`, `cl_back` | `DX` | |
+| `cl_take` | as `sv_take` | every datagram that is not the server's, a game's frame too |
+| `cl_make` | `AL` game, `AH` seats, `SI` the name (12), `BX` and `CX` the key, `DX` | |
+| `cl_join` | `AL` a row of `cl_rows`, `BX`, `CX`, `DX` | |
+| `cl_setready`, `cl_armed` | `AL`, `DX` | `cl_armed`: the start file's answer, 0 or a reason |
+| `cl_start` | `DX` | |
+| `cl_leave`, `cl_close`, `cl_refresh` | | |
+| `cl_connect` | `SI` six bytes, or 0 the local network | |
+
+- **Sending** is a hook of the core's: `wg_svsend` and `wg_clsend`, `DI` an address, `SI` a datagram, `CX` its length, CF=1 not sent.
+  An address of zeros goes through the ring. The server's broadcast goes to the card and the ring, the client's to the card alone.
+- **The start file is written between two callbacks.** On a GO of a newer gen the client fills `cl_ticket` and sets `cl_armq`. The wake
+  handler calls `wl_arm` and then `cl_armed`, and only then may a GOT go. RUN sets `cl_state` to AWAY and nothing more: the core
+  sends the server's stop rounds, closes the port until it succeeds, and calls `wl_go`.
+- **Drawing** follows `[wg_dirty]`: whoever changes what the window shows ORs in `WGD_LIST`, `WGD_ROOM` or `WGD_STAT`, and every line is
+  compared with what the glass holds before a cell of it is drawn.
+
+| `wl_` | in | out |
+|---|---|---|
+| `wl_find` | `AL` a game | CF=0, or CF=1 and `AL`: 1 not on any disk, 2 its path is too long, 3 found but the start file cannot be written |
+| `wl_arm` | `AL` a game, `SI` the ticket | `AL` 0, or the reason for the GOT |
+| `wl_go` | | CF=1: `SI` a line that says why |
+| `wl_clean` | | the start file deleted |
+| `wl_locate` | `AL` a game. The gfx lock is held | its completion calls `wg_located`, `AL` the game |
+
+`wl_vol` (a volume's number + 1, 0 not known) and `wl_dir` (24 bytes of folder) hold where each game is, and `WIREGAME.CFG` keeps them.
