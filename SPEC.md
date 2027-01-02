@@ -279787,7 +279787,7 @@ declares its own bss with `WGV name, bytes`, zero at load. The halves read no cl
 - **Sending** is a hook of the core's: `wg_svsend` and `wg_clsend`, `DI` an address, `SI` a datagram, `CX` its length, CF=1 not sent.
   An address of zeros goes through the ring. The server's broadcast goes to the card and the ring, the client's to the card alone.
 - **The start file is written between two callbacks.** On a GO of a newer gen the client fills `cl_ticket` and sets `cl_armq`. The wake
-  handler calls `wl_arm` and then `cl_armed`, and only then may a GOT go. RUN sets `cl_state` to AWAY and nothing more: the core
+  handler calls `wl_arm` and then `cl_armed`, and only then may a GOT go or a RUN be believed. RUN sets `cl_state` to AWAY and nothing more: the core
   sends the server's stop rounds, closes the port until it succeeds, and calls `wl_go`.
 - **Drawing** follows `[wg_dirty]`: whoever changes what the window shows ORs in `WGD_LIST`, `WGD_ROOM` or `WGD_STAT`, and every line is
   compared with what the glass holds before a cell of it is drawn.
