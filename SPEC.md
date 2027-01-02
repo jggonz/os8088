@@ -279366,7 +279366,7 @@ on MartyPC.
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
 and all game state. Art ships inside each package. Lexical can also use
-a serial connection. Checkers, Star Hop and Reef Line can save to their own disk.
+a serial connection. Checkers, Star Hop, Reef Line and Hangman can save to their own disk.
 The close box releases the instance. F2 starts a new
 game. A refusal of a finite sound cue never affects play.
 
@@ -279381,7 +279381,7 @@ game. A refusal of a finite sound cue never affects play.
 
 Lexical has a 600 by 304 logical desktop with labelled rows and columns,
 seven tiles per rack, recent plays, a bonus key and turn controls.
-The two games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
+Mahjong and its illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
@@ -279468,3 +279468,29 @@ Validate before replacing a game. The first nine bytes hold RL, version
 result (0 playing, 1 red, 2 gold, 3 draw). Starting at offset 9 store the
 current round's columns in play order, zero-based. Pad with zeroes up
 to offset 510 and use the check word from §155.2.
+
+### 155.5 Hangman board
+
+A sunset, six stages of the figure, the word and a QWERTY keyboard
+occupy the left side of a 600 by 304 client. Show the round, score,
+misses in order, tries left and selected letter on the right. The
+computer draws five words without replacement. Award 60 points plus 10
+per unused try for a solved word. A loss scores zero. After each round
+Enter continues, starting a new match after round five. F2 starts over.
+
+Type or click a letter, or use Left, Right and Enter. A repeated guess
+costs nothing. Hint (?) reveals a letter once per round. Solve (/)
+accepts a whole word with Enter. An incorrect solution costs one try,
+shown as a question mark. Escape cancels entry. In Duel (F5), mask the
+setter's 3 to 12 letters. Play a fresh duel or return to solo with F5.
+F1 shows help. F3 and F4 save and load a solo match between guesses.
+Never write a player's secret to disk.
+
+HANGMAN.SAV is one aligned 512-byte sector in SYSTEM/APPDATA on the
+package volume (§19.9). Bytes 0 through 11 hold HM, version 1, round
+(1 to 5), score in tens, word index, phase (0 playing, 2 won, 3 lost),
+selection (0 for A), hint used, misses, words left in bag and a reserved
+zero. Store 26 key states (0 unused, 1 hit, 2 miss) at 12, up to six
+misses as ASCII at 38 and remaining bag indices starting at 44. Zero
+unused bytes and use the §155.2 check word at 510. Check all fields
+and word consistency before changing the current game.

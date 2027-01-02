@@ -82,3 +82,14 @@ disk. F3 and F4 use a single sector on the Parlor disk.
 - [ ] Save and resume a match with history and reject damaged records.
 - [ ] Exercise controls, measure an animated drop on an XT and check the
       small kernel and four disk sizes. Replace the PR captures.
+
+## Hangman redesign • §155.5
+
+[Supplied design](../parlor/hangman-reference.png)
+
+- [ ] Show the sunset, six figure stages and readable color and monochrome
+      letter states on the keyboard. Measure a single guess on an XT.
+- [ ] Test five-round scoring, repeated guesses, Hint, Solve and masked duels.
+- [ ] Check solo save and load with a shuffled bag and damaged records.
+- [ ] Test four video adapters, the small kernel and disk sizes. Update
+      the screenshots and show the progression of a round.

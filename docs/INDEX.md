@@ -397,7 +397,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Flipper | `apps/flipper/flipper.asm` | `docs/FLIPPER-SPEC.md` | no |
 | GORILLAS | `apps/gorillas/gorillas.asm` | §99 | yes |
 | HELLO | `apps/hello/hello.asm` | §27 | no |
-| Hangman | `apps/parlor/hangman.asm` |  | yes |
+| Hangman | `apps/parlor/hangman.asm` | §155.5 | yes |
 | IMGTEST | `apps/imgtest/imgtest.asm` |  | no |
 | Input Check | `apps/inputchk/inputchk.asm` | §139 | no |
 | Install | `apps/install/install.asm` | §117 | no |
