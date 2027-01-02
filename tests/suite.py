@@ -10122,6 +10122,19 @@ SOAK = [
         "available. Restart frees the RAM disk and pen worker. A Hercules "
         "primary refuses the driver (SPEC.md 9.17).",
         needs=("marty", "nasm"), wants=("build/os8088-360.img",)),
+    Row("inport", "soak", py("tests/inport.py"), 60.0,
+        "INPORT.DRV on 86Box's Microsoft InPort card (SPEC.md 9.18), the "
+        "machine's only mouse: an XT with the card on IRQ 2 and on 5, a 286 "
+        "where its 2 is IRQ 9, and kern_mega on that 286, attached before "
+        "the switch and serving after it. Each finds the line, moves the "
+        "pointer by exactly the counts sent, shows both buttons, drags a "
+        "menu open and off, and gives the vector back at a restart. An XT "
+        "with no InPort refuses with DRVE_HW and keeps its serial mouse. Red "
+        "with the X and Y reads swapped (pointer stuck) and with line 5 off the "
+        "list (xt5: DRVE_HW)",
+        needs=("86box", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/os8088-360.img",
+               "build/mega.img")),
     Row("usbmouse", "soak", py("tests/usbmouse.py"), 40.0,
         "The CH375 USB mouse (SPEC.md 9.12), the Book8088's. NO EMULATOR HERE "
         "CARRIES A CH375, so `make usbmousetest` builds USBMOUSE.DRV a second "

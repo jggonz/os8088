@@ -1151,6 +1151,17 @@ TOAST_MAX   equ 24
   %endif
 %endif
 
+; ...and SPEC.md 9.18's INPORT BUS MOUSE - INPORT.DRV's drv_tab row. kern_big
+; and kern_mega (it has no worker, so the pen's reason above does not reach
+; it). NOT kern_emu: no browser or hypervisor that kernel is for presents an
+; InPort, and its SYSTEM.CFG bit 5 is the absolute mouse's, which is this
+; row's bit here
+%ifdef KERN_BIG
+  %ifndef KERN_EMU
+    %define DRV_INP 1
+  %endif
+%endif
+
 ; ...and SPEC.md 37.90's RTC LADDER, for a reason that is about the HARDWARE
 ; and not about the bytes (SPEC.md 37.0.1). All four rungs are chips a 128KB
 ; machine cannot have:
