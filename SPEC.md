@@ -242527,7 +242527,7 @@ is remembered as the chosen port for Save.
 
 **Refusals.** Mouse unsettled (2) and busy (1) are retried every 18 ticks
 with a line that says what to do ("Move the mouse once so the OS can tell
-it from the cable"; "Another program is using the serial port"). A missing
+it from the cable"; "Another program has the port"). A missing
 module (8) stops the search with its line; Link → Automatic tries again.
 No candidate left stops it with "No free serial port".
 
@@ -242543,7 +242543,7 @@ opponent that relaunched WireFleet or chose New fleet after linking, which
 otherwise left both PCs refusing each other's frames until both pressed N.
 From turn 1 the §114.6 rule stands: an unexpected peer cannot replace a
 game. After a finished match a HELLO from a new identity is announced as
-"Your opponent started a new match - press N to join".
+"Your opponent began a new match. N joins it.".
 
 **Starting.** When both captains are Ready and linked, the captain whose
 turn it is may fire; the status line reads "Opponent ready" or "Opponent is

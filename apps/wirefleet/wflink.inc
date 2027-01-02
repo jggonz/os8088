@@ -1208,33 +1208,33 @@ wf_crc:
     ret
 
 wf_linkerrors: dw wf_searching,wf_linkbusy,wf_movemouse,wf_mouseport,wf_noport,wf_badbuffer,wf_searching,wf_searching,wf_needsserial,wf_nobios
-wf_searching: db 'Looking for your opponent on the null-modem cable...',0
-wf_linkbusy: db 'Another program is using the serial port. Trying again...',0
+wf_searching: db 'Looking for your opponent on the cable...',0
+wf_linkbusy: db 'Another program has the port. Trying again...',0
 wf_movemouse: db 'Choose Link > Connect COM1/COM2, or move the mouse.',0
-wf_mouseport: db 'That COM port is the mouse. Connect using the other port.',0
-wf_noport: db 'The OS found no UART on that port when it started.',0
-wf_nobios: db 'That port is not in the BIOS list: enable it in SETUP.',0
-wf_badbuffer: db 'Serial lease refused this application buffer.',0
-wf_needsserial: db 'Linking needs SERIAL.DRV: insert the system disk, Link > Automatic.',0
-wf_nofreeport: db 'No free serial port for the cable. Link menu: choose a port.',0
+wf_mouseport: db 'That port is the mouse. Use the other port.',0
+wf_noport: db 'No UART was found on that port at startup.',0
+wf_nobios: db 'Port not in the BIOS list: enable it in SETUP.',0
+wf_badbuffer: db 'Serial lease: bad buffer.',0
+wf_needsserial: db 'Needs SERIAL.DRV: insert the system disk, Link > Automatic.',0
+wf_nofreeport: db 'No free serial port. Link menu: choose one.',0
 wf_stlabel: db 'RX ',0
 wf_sterrlabel: db ', err ',0
 wf_stbitslabel: db ' (bits ',0
 wf_stframelabel: db '), frames ',0
 wf_strefusedlabel: db ', refused ',0
 wf_sthellolabel: db ', hello ',0
-wf_rematch: db 'Your opponent started a new match. Press N to join it.',0
+wf_rematch: db 'Your opponent began a new match. N joins it.',0
 wf_foundplace: db 'Opponent found! Place your fleet, then Ready [Y].',0
-wf_peerreadyline: db 'Opponent is ready and waiting. Place your fleet, then Ready.',0
-wf_waitpeer: db 'Fleet locked. Waiting for your opponent to finish placing.',0
-wf_battlefirst: db 'Battle stations! You fire first: choose a square in enemy waters.',0
+wf_peerreadyline: db 'Opponent is ready. Place your fleet, then Ready [Y].',0
+wf_waitpeer: db 'Fleet locked. Opponent is placing ships.',0
+wf_battlefirst: db 'Battle stations! You fire first: pick an enemy square.',0
 wf_battlesecond: db 'Battle stations! Your opponent fires first.',0
-wf_linkpaused: db 'Link paused. Reconnect to resume; your fleet and turn are kept.',0
+wf_linkpaused: db 'Link paused; fleet and turn kept. Reconnect to resume.',0
 wf_linkrestored: db 'Link restored. Match resumed.',0
-wf_historyerror: db 'Match histories differ. Resume refused; no state was replaced.',0
-wf_shotpending: db 'Shot sent. Waiting for its result; do not fire again.',0
-wf_resultmessage: db 'Shot resolved. One shot per turn, including after a hit.',0
-wf_won: db 'VICTORY! You sank all five enemy ships. Both press N for a new match.',0
-wf_lost: db 'Your fleet is sunk. Both press N for a new match.',0
+wf_historyerror: db 'Match histories differ: not resumed, nothing replaced.',0
+wf_shotpending: db 'Shot sent. Waiting for its result.',0
+wf_resultmessage: db 'Shot resolved. One shot a turn, even after a hit.',0
+wf_won: db 'VICTORY! All five enemy ships sunk. New match: both press N.',0
+wf_lost: db 'Your fleet is sunk. New match: both press N.',0
 wf_peerprefix: db 'Peer: '
 wf_youprefix: db 'You:  '
