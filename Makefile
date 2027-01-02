@@ -12685,6 +12685,64 @@ printworkshost: $(BUILD)/pwhost/t_printwrk
 
 .PHONY: printworks printworksdisk printworkshost
 
+# Parlor games (§155). The desktop and artwork ship inside each package.
+$(eval $(call CC_PACKAGE,lexical,parlor))
+$(eval $(call CC_PACKAGE,checkers,parlor))
+$(eval $(call CC_PACKAGE,starhop,parlor))
+$(eval $(call CC_PACKAGE,reefline,parlor))
+$(eval $(call CC_PACKAGE,hangman,parlor))
+$(eval $(call CC_PACKAGE,mahjong,parlor))
+PARLOR := lexical checkers starhop reefline hangman mahjong
+PARLORFILES := $(BUILD)/lexical.o88 $(BUILD)/checkers.o88 $(BUILD)/starhop.o88 \
+               $(BUILD)/reefline.o88 $(BUILD)/hangman.o88 $(BUILD)/mahjong.o88
+define PARLOR_GAME
+$(BUILD)/$(1).raw.asm: apps/parlor/parlor.h apps/parlor/desktop.h
+$(BUILD)/$(1).bin: apps/parlor/package.inc apps/parlor/paint.inc $(BUILD)/$(1).art.inc
+$(BUILD)/$(1).art.inc: tools/parlor_art.py tools/os88font.py docs/parlor/scenes.png \
+                         fonts/tallx.f8 apps/parlor/$(1).py | $(BUILD)
+	python3 tools/parlor_art.py $(1) $(BUILD)
+$(BUILD)/$(1).host: tests/parlor/$(1).c apps/parlor/$(1).c apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $$@ $$<
+endef
+$(foreach game,$(PARLOR),$(eval $(call PARLOR_GAME,$(game))))
+
+$(BUILD)/checkers.raw.asm: apps/parlor/ckfile.h apps/parlor/boarddesk.h
+$(BUILD)/checkers.bin: apps/parlor/save.inc apps/os88data.inc
+$(BUILD)/checkers.art.inc: docs/parlor/checkers-reference.png
+$(BUILD)/starhop.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/shfile.h apps/parlor/shui.h apps/parlor/shboard.h
+$(BUILD)/starhop.bin: apps/parlor/save.inc apps/os88data.inc
+$(BUILD)/starhop.art.inc: docs/parlor/starhop-reference.png apps/parlor/railbuttons.py
+$(BUILD)/shfile.host: tests/parlor/shfile.c apps/parlor/starhop.c apps/parlor/shfile.h apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $@ $<
+$(BUILD)/reefline.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/rffile.h apps/parlor/rfui.h
+$(BUILD)/reefline.bin: apps/parlor/save.inc apps/os88data.inc
+$(BUILD)/reefline.art.inc: docs/parlor/reefline-reference.png apps/parlor/railbuttons.py
+$(BUILD)/rffile.host: tests/parlor/rffile.c apps/parlor/reefline.c apps/parlor/rffile.h apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $@ $<
+$(BUILD)/hangman.raw.asm: apps/parlor/boarddesk.h apps/parlor/rail.h apps/parlor/hmfile.h apps/parlor/hmui.h apps/parlor/hmscene.h
+$(BUILD)/hangman.bin: apps/parlor/save.inc apps/parlor/hmtype.inc apps/os88data.inc
+$(BUILD)/hangman.art.inc: docs/parlor/hangman-reference.png apps/parlor/railbuttons.py
+$(BUILD)/hmfile.host: tests/parlor/hmfile.c apps/parlor/hangman.c apps/parlor/hmfile.h apps/parlor/parlor.h | $(BUILD)
+	$(CC) -DPARLOR_HOST -o $@ $<
+$(BUILD)/lexical.raw.asm: apps/parlor/lexrules.h apps/parlor/lexui.h apps/parlor/lexlink.h
+$(BUILD)/lexical.host: apps/parlor/lexrules.h
+$(BUILD)/lexical.bin: apps/parlor/lexlink.inc apps/os88cable.inc
+$(BUILD)/lexical.art.inc: docs/parlor/lexical-reference.png
+
+.PHONY: parlordisk parlorhost parlor
+parlor: $(PARLORFILES)
+parlorhost: $(addsuffix .host,$(addprefix $(BUILD)/,$(PARLOR) shfile rffile hmfile))
+	@set -e; for test in $^; do "$$test"; done
+#> [Applications] parlordisk :: Six board and word games in all four floppy geometries
+parlordisk: $(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img
+$(BUILD)/parlor.img: PARLOR_KB=1440
+$(BUILD)/parlor120.img: PARLOR_KB=1200
+$(BUILD)/parlor720.img: PARLOR_KB=720
+$(BUILD)/parlor360.img: PARLOR_KB=360
+$(BUILD)/parlor.img $(BUILD)/parlor120.img $(BUILD)/parlor720.img $(BUILD)/parlor360.img: $(PARLORFILES) apps/parlor/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size $(PARLOR_KB) $(PARLORFILES) apps/parlor/README.TXT --folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify $@
+
 # --- Byteopoly, the vintage-computer trading game, in C (SPEC.md 131) -------
 # One C package, BYTEOPLY.O88: the resident image, an eager embedded overlay
 # (73.14.2) and the art as a lazy part after it (131.10), Breadboard XT's
@@ -20477,7 +20535,7 @@ N1942LIVE := $(BUILD)/1942.o88
 # §145. Include every display edition on the complete media.
 VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
 VOLT_COURSES := $(BUILD)/ferry.vrc $(BUILD)/night.vrc $(BUILD)/washout.vrc
-ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
+ALLAPPSFILES := $(PARLORFILES) apps/parlor/README.TXT $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20500,7 +20558,7 @@ ALLAPPS := $(ALLAPPSFILES) $(PX_SAMPLES_360) $(BUILD)/runcpm-src.stamp tools/get
 # volume's ASSOC.DAT (54.7.1). The LOOM=32 directory slots below are priced
 # by os88allapps.py like every other entry.
 
-ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
+ALLAPPSARGS := $(addprefix PARLOR:,$(PARLORFILES) apps/parlor/README.TXT) BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix BREADXT:,$(BUILD)/breadxt.o88 $(BREADXTFILES)) \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
                                  $(BUILD)/frotz.o88 $(BUILD)/prism.o88 \

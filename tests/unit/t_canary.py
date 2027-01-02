@@ -57,7 +57,7 @@ import struct
 import sys
 from pathlib import Path
 
-from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES, PRISM_MEDIA
+from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES, COMPANIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "build"
@@ -185,8 +185,10 @@ def main():
         trees[sub] = (kf, off, fsec)
         d, data, spt, heads = bpb(img)
         # The head flip being proved must be for the matching drive.
-        if name in PRISM_MEDIA and (BUILD / PRISM_MEDIA[name]).exists():
-            companion = BUILD / PRISM_MEDIA[name]
+        for disk in COMPANIONS.get(name, ()):
+            companion = BUILD / disk
+            if not companion.exists():
+                continue
             if bpb(companion)[2:] != (spt, heads) or companion.stat().st_size != img.stat().st_size:
                 bad.append(f"{name}: {companion.name} is for a different drive geometry")
         raw = img.read_bytes()
