@@ -764,7 +764,7 @@ opens on every machine and finds the others by itself. WireArena takes two to
 four machines, the others two. Each machine needs its own copy of WireGames
 and of the game. Cable play does not need WireGames.
 
-<!-- picture: lobby-vga -->
+![The WireGames lobby on an XT with VGA, in MartyPC](docs/wiregames/lobby-vga.png)
 
 No server is needed: a room lives on the machine of the player who made it, and
 the games talk directly to each other. *Server > Serve Rooms* keeps up to eight
@@ -778,9 +778,9 @@ authentication, so play with people you know, on a network you trust.
 
 `make wiregamesdisk` builds the disks: one with everything at 1.44 MB, 1.2 MB
 and 720 KB, and two at 360 KB, where Cuban Dominoes has a disk of its own. All
-five games have played from a room on QEMU guests with `kern_big`. No real
-card, real router, physical XT or `kern_mega` has run a room match yet, and no
-game has played through the Python server's relay. SPEC.md §155 is the contract
+five games have played from a room on QEMU guests with `kern_big`, and WireFleet
+with `kern_mega`. No real card, real router or physical XT has run a room match
+yet, and no game has played through the Python server's relay. SPEC.md §155 is the contract
 and the [build diary](docs/HOW-WIREGAMES-WAS-BUILT.md) records how it was made.
 
 ### WireChat — chat rooms on the wire

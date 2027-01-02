@@ -112,13 +112,13 @@ unacknowledged event again on every turn and never the next one. The raw-frame
 include had the same line. Both are mended. A guest has run the UDP form since.
 The raw form has not run.
 
-<!-- picture: lobby-vga -->
+![The lobby on an XT with VGA (MartyPC)](wiregames/lobby-vga.png)
 
-<!-- picture: lobby-ega -->
+![The lobby at EGA size (an EGA kernel on QEMU)](wiregames/lobby-ega.png)
 
-<!-- picture: lobby-cga -->
+![The lobby on a 5150 with CGA (MartyPC)](wiregames/lobby-cga.png)
 
-<!-- picture: lobby-hercules -->
+![The lobby on a 5150 with Hercules (MartyPC)](wiregames/lobby-hercules.png)
 
 ## 2027-01-01: The first launch crashed the machine
 
@@ -147,7 +147,7 @@ copies hold those checks.
 After that a room opened each of the five games on two guests, and both players
 came back to the room.
 
-<!-- picture: room-vga -->
+![A room for four, waiting for everyone (MartyPC, VGA)](wiregames/room-vga.png)
 
 ## 2027-01-01: Five games, five stories
 
@@ -160,7 +160,7 @@ with stand-ins of 1.64 ms for the two driver calls: 59.7 frames a second on VGA,
 60.2 on CGA and 51.0 on Hercules, the same as without them. A stand-in of 10 ms
 read 36.4, which shows that the instrument can see a slow card.
 
-<!-- picture: wireball-vga -->
+![WireBall from a room, the maker on the left (QEMU, VGA)](wiregames/wireball-vga.png)
 
 **WireFleet** had 21 bytes free and needed about 700. The plan was to put the
 save buffer in a row buffer. It went into the CGA bracket's buffers instead,
@@ -168,7 +168,7 @@ which no desktop draw reads, so a repaint during the disk write cannot touch the
 record. That and two smaller moves freed 1,241 bytes. Eighteen link messages were
 shortened by another 202 bytes, and none was removed.
 
-<!-- picture: wirefleet-vga -->
+![WireFleet from a room at turn 5 (QEMU, VGA)](wiregames/wirefleet-vga.png)
 
 **WireArena** takes two to four machines. Its probe ran two, four and five
 guests: the match waits for the fourth, starts with three if the maker says so,
@@ -176,7 +176,7 @@ and a fifth machine with another tag is bound by nobody. Its own network play no
 longer falls back to raw frames when another program has the port, which would
 have silenced a lobby on the same machine.
 
-<!-- picture: wirearena-vga -->
+![WireArena from a room, the other player in front (QEMU, VGA)](wiregames/wirearena-vga.png)
 
 **Byteopoly** had a fault that only leaving could show. Its question about
 leaving is an alert, and the answer called for a BYE to the other player. **No
@@ -186,13 +186,13 @@ nothing and reported success. Byteopoly now acts on the answer at its own
 window's next timer tick. The rule is in §155.8 for every game, and the other
 four ask nothing through an alert.
 
-<!-- picture: byteopoly-vga -->
+![Byteopoly from a room (QEMU, VGA)](wiregames/byteopoly-vga.png)
 
 **Cuban Dominoes** greys *Play* until the other player is heard. Its address
 filter matters more than the others': a HELLO with a strange nonce ends a match,
 so without the filter a second pair on the network would end this one.
 
-<!-- picture: dominoes-vga -->
+![Cuban Dominoes from a room, the other computer's turn (QEMU, VGA)](wiregames/dominoes-vga.png)
 
 ## 2027-01-01: One disk overflowed
 
@@ -243,12 +243,12 @@ first four, and Byteopoly's own host test those for the fifth and sixth.
 
 ## What it cost
 
-These are the figures after the review's fixes.
+These are the figures after the last fix below.
 
 | | |
 |---|---:|
-| `WIREGAME.O88`, packed | 14,328 bytes, 8 under its 14 KB budget |
-| its image, unpacked | 19,226 bytes |
+| `WIREGAME.O88`, packed | 14,317 bytes, 19 under its 14 KB budget |
+| its image, unpacked | 19,175 bytes |
 | the starter | 72 bytes |
 | ETHER.DRV, resident | 32 bytes more |
 | the kernel | 0 |
@@ -257,7 +257,21 @@ What each game has left of its 65,024 bytes: WireBall 23,970, Dominoes 20,457,
 WireArena 9,464, WireFleet 330, Byteopoly 99 with 5 more in its overlay.
 Byteopoly's next change has to free bytes first.
 
-The drawing and serving times in §155.11 are still estimates.
+§155.11 has the drawing times, measured on MartyPC. Its two network lines are still estimates.
+
+## 2027-01-01: The rows run for the first time
+
+Eight rows had been written and never run on a guest. Five passed or failed only
+by a mistake of their own. `wgface` found a fault that no review had: **the About
+card never went away.** The lobby drew it and did not remember it, so the next
+room that changed was drawn straight through it. It is a state of one byte now.
+The file had 8 bytes to spare, so eleven lines say the same in fewer letters, and
+the menus are reset by one copy in place of seven stores. Which lines to shorten
+was searched, not guessed: a shorter line often packed worse.
+
+`wgmega` was written last. It runs the lobby in protected mode under Bochs, with a
+player on the host who joins through a forwarded UDP port. Put back the crash of
+the first launches, and Bochs reports it as a #GP. QEMU ran past it.
 
 ## Acceptance
 
@@ -270,16 +284,13 @@ The acceptance pass has not run yet.
   the host only.
 - **A match through the relay.** Two guests once got relayed tickets from the Python
   server's own code, with the launch stood in for. No game has played through it.
-- **An os8088 machine serving other people's rooms.** Its server half has run beside
-  the model on the host, and a guest has served its own player's room. `wgserve`, the
-  test with nine machines, has not run on a guest.
-- **`kern_mega`.** No room match has run on it. Only the scratch launch has, under
-  QEMU.
+- **Four of the games on `kern_mega`.** WireFleet has played a room's match there under
+  QEMU, and opened from a room under Bochs. The others have not been tried.
 - **A physical XT.** No room match has run on an XT at all: MartyPC has no network
   card, and WireBall's rate there is with stand-ins for the driver.
 - **The games' ordinary cable matches** between guests since the change. WireFleet's
   probe did carry a room's match on over the cable. WireBall's, Byteopoly's and
   Dominoes' cable code was run on the host. WireArena's was only read.
 - **Most displays.** The games' probes ran on VGA, and WireFleet's and Dominoes' on
-  CGA too. The lobby was looked at on VGA and CGA, with rooms written into its
-  tables. No probe has run on EGA or Hercules.
+  CGA too. The lobby was looked at on VGA, EGA, CGA and Hercules, with rooms written
+  into its tables. No game's probe has run on EGA or Hercules.

@@ -158,7 +158,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   of 155.11's 24 for W2.1, W2.2 and W2.3 together. Disks: 242 of 354 clusters at 360 KB, 296 for the Dominoes one (`wiregamd360.img`), 523 of 713 at 720 KB. No shipped disk's contents changed.
   Looked at in QEMU, once each, on VGA and on the CGA path (`VIDEO=cga`), with rooms and a seat poked into the tables: `tests/wgroom.py --look`. Not on a Hercules, an EGA, a period machine or `kern_mega`.
   A host run of the built image (Unicorn, not committed): `pr_env` against `wgproto.envelope` over 60,000 datagrams, `pr_head` for every type, the address and number readers,
-  `WIREGAME.CFG` read back from what it wrote and 3,000 damaged files. **`wgnonet` has not run**: it waits for W4.3, `wgnonet --red` once with it.
+  `WIREGAME.CFG` read back from what it wrote and 3,000 damaged files. `wgnonet` and its `--red` have run on a guest since.
 - [x] **W1.4 The C games' bridge.** Byteopoly and Dominoes can open a room's port as port 3, and their cable play is as it was.
   *Owns:* `apps/byteopoly/bp_cable.inc`. `LK_CRCBITS`; `ud_blk` in `lk_sbuf`, `mt_blk` outside it; the seal in `LK_TXB` and not in place, as a 29-byte body sealed in `bpl_tx` runs one byte past it.
   *Host checks:* both packages assemble, and **the bytes Byteopoly has left are written here**: under 150 stops W3.4 until something more is found.
@@ -179,7 +179,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   jumps. The same rooms and the same 35,257 datagrams out, no byte written outside its bss, and ten broken copies each caught. `wgserve --host` walks nine machines through a four-entry ARP
   table, and its two broken copies fail. Counted, not timed: about 760 instructions a tick with eight full rooms, 940 when it sends a SEAT, 100 when off.
   With two members unreachable and four askers by typed address at once, one asker got 2 of its 10 pages in ten seconds. The model does the same: it is the contract's limit of four places.
-  **`wgserve` has not run on a guest**: it waits for W4.3, `wgserve --red` once with it.
+  `wgserve` has passed on guests since; `wgserve --red` waits for W4.3.
 - [x] **W2.2 The client half.** Rooms appear by themselves; I make, join, ready, start and leave.
   *Owns:* `wgclient.inc` (the same shape: `cl_take`, `cl_tick`), `wgui.inc` from W1.3 on. `wgface` runs on MartyPC, which has no card, so the row also writes the lobby's *port is up* byte.
   *Host checks:* `wgengine_cl`. *Rows:* new `wglan`, `wgsrv`, `wgface`.
@@ -188,7 +188,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   no byte written outside its bss, every instruction run. Six broken copies are each caught.
   Two QEMU guests and the Python server's own loop, once, with the launch stood in for and **`ud_send` corrected in a private copy**: an address typed, a room made on the server, a LEAVE lost, joined, ready,
   started direct and relayed with the right tickets, back to the room, the server stopped.
-  `wglan`, `wgsrv`, `wgface`, `wgfacecga` and `wgfaceherc` are written and **have not run** as they stand: they wait for W2.3 and W4.3.
+  `wglan`, `wgsrv`, `wgface`, `wgfacecga` and `wgfaceherc` have all passed on guests since. `wgface --red` was caught; `wglan --red` and `wgsrv --red` wait for W4.3.
   *The two halves together* (the integration, one QEMU guest on VGA with `wl_find` made to find the game, since W2.3 is not in): *Create* made a room served in memory, the Room face showed it with
   *Waiting for players.*, it was still there 21 seconds later, *Leave* closed it, and the beacon went out 22 times in those 21 seconds and nothing else did.
   **The package is now 18,429 bytes of image and 4,613 of bss: 1,534 left of 155.11's 24 KB. Its file is 13,723 bytes: 613 left of 14 KB, which is about 800 bytes of code.** W2.3 has to fit both or find bytes in the other files.
@@ -235,7 +235,7 @@ SPEC section says so. Each records the packed size and the free clusters of `app
   *Result (§128.7):* `tests/wgprobe_arena.py` passes on two, four and five QEMU guests (`kern_big`, VGA): a player walked on each of four machines is seen on the others, the match waits for the
   fourth and starts with three when the maker says so, a fifth with another tag is bound by nobody, a stranger's HELLO and SNAP do nothing, silence and recovery, and beside a lobby no raw
   frame goes out. `--red` fails all six broken copies. It is the first guest run of the mended `ud_send` (§155.9), on UDP. Image 38,964, bss 16,587, **9,473 left**. WIRERENA.O88 60,354 bytes (+560).
-  Not proved: cable play after the change (read, not run), `kern_mega`, other displays, the speed on an XT, a relayed room.
+  Since proved: cable play (`wirefleetlink`) and a room's match on `kern_mega`. Not proved: other displays, the speed on an XT, a relayed room.
 - [x] **W3.4 Byteopoly.** `apps/byteopoly/` but for `bp_cable.inc`, §131, `tests/wgprobe_byteo.py`. A fourth name in `su_ports`, the status line's *COM0* digit, Reconnect on port 3.
   New text is resident even from the overlay, so it is counted first.
   *Rows:* `wgbyteo`; `byteopolyhost byteopolylink`.
@@ -260,7 +260,7 @@ The `--red` runs and `wgfleetcga` are the stories' own, from before the merge. N
 
 ### Wave 4: together
 
-- [ ] **W4.1 Pictures and figures.** Screenshots on VGA, EGA, CGA and Hercules, measured
+- [x] **W4.1 Pictures and figures.** Screenshots on VGA, EGA, CGA and Hercules, measured
   figures in place of §155.11's estimates.
 - [ ] **W4.2 The papers.** `README.md`, the lobby's `README.TXT`, `docs/HOW-WIREGAMES-WAS-BUILT.md`, the guide's page and the five games' re-stamped ones.
 - [ ] **W4.3 Acceptance.** The union of the rows above, once, then `make test-full`. Orphans swept.
@@ -283,12 +283,13 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 | `wgserve` | an os8088 standing server and five clients, more than the four-entry ARP table, two of which then stop answering ARP | owed answers are sent once and forgotten; the turn never passes a dead member |
 | `wgball` `wgfleet` `wgbyteo` `wgdomino` | `tests/wgprobe_<game>.py`: room to a move seen on the other side, seat 0 first, a third machine's frames refused, silence and recovery, the port free after | the address filter is off; the seat bit in `mt_ident` is flipped |
 | `wgarena` | four guests in one match, a fifth with another tag kept out; a lobby open beside WireArena's own network play | the count gate is off: two start without the others; the address filter is on for four |
+| `wgmega` | Bochs, one `kern_mega` guest and a player on the host: join, start, WireFleet by its link, back | the lobby keeps the kernel's ES after the launch |
 | `wglanmega` `wgfleetmega` | `wglan` and `wgfleet` on `kern_mega` (QEMU) | as above |
 | `wgface` | MartyPC, rooms written into the lobby's tables: the glass at VGA, CGA and Hercules; `flicker()` and the cost of a selection, a changed row and an unchanged beacon | the compare before a row is drawn is removed |
 
 ## 4. Risks, the least sure first
 
-1. **No room match has run on `kern_mega`**, and no cable match has run on guests since wave 3.
+1. **Only WireFleet's room match has run on `kern_mega`.** The other four games' have not.
 2. **Byteopoly has 99 bytes, 5 in its overlay, and WireFleet 330.** A defect the soak finds there has little room for its mending.
 3. **Task 0's stack at the launch** (W0). WIN16's wake ran 246 bytes deep inside a link and its file reads another 168.
 4. **WireBall's frame rate and stack with a card polled in the bracket.** MartyPC cannot carry a card, so the rate is a stub's and the stack is QEMU's.

@@ -12970,6 +12970,17 @@ SOAK = [
         needs=("qemu", "nasm"),
         wants=("build/wiregame.o88", "build/wireflet.o88", "build/mega.img",
                "build/megak/kernel.map"), timeout=900),
+    Row("wgmega", "soak", py("tests/wgmega.py"), 33.0,
+        "WIREGAMES IN PROTECTED MODE UNDER BOCHS (§155): the lobby and ETHER.DRV "
+        "on kern_mega, a player on the host who joins over a forwarded UDP "
+        "port, the start, WireFleet opened by the link with its ticket and "
+        "holding the port, and the room again after; no FAULT or CLOSED "
+        "line. `--red`: the lobby keeps the kernel's ES after the launch, a "
+        "#GP here that QEMU does not show.",
+        needs=("bochs",),
+        wants=("build/mega.img", "build/megak/kernel.map", "build/megarun.o88",
+               "build/wiregame.o88", "build/wiregame.map", "build/wireflet.o88",
+               "build/wireflet.map"), timeout=400),
     Row("wgfleetmega", "soak", py("tests/wgprobe_fleet.py", "--mega"), 110.0,
         "WIREFLEET FROM A WIREGAMES ROOM ON KERN_MEGA (§114.12): wgfleet with "
         "both machines in protected mode. QEMU, as wglanmega.",
