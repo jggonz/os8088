@@ -156,9 +156,17 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
 - [ ] **W2.1 The server half.** My machine serves my room, or eight of other people's.
   *Owns:* `apps/wiregames/wgserv.inc`. It is `sv_take` (source, datagram) and `sv_tick`, both **given the tick and a random word**, and a send hook that can fail. It calls nothing of the OS, so a host can run it and the Python model can answer the same.
   *Host checks:* `wgengine` against the Python server. *Rows:* new `wgserve`.
-- [ ] **W2.2 The client half.** Rooms appear by themselves; I make, join, ready, start and leave.
+- [x] **W2.2 The client half.** Rooms appear by themselves; I make, join, ready, start and leave.
   *Owns:* `wgclient.inc` (the same shape: `cl_take`, `cl_tick`), `wgui.inc` from W1.3 on. `wgface` runs on MartyPC, which has no card, so the row also writes the lobby's *port is up* byte.
   *Host checks:* `wgengine`. *Rows:* new `wglan`, `wgsrv`, `wgface`.
+  *Result:* `wgclient.inc`, 2,424 bytes of code and 854 of bss. The package with it and the other two halves still stubs: 15,752 of image, 3,194 of bss, an 11,638-byte file.
+  `tests/wgengine_cl.py` ran it beside the model's `Client` for 84,000 steps, and 750,000 more on three other seeds: every datagram, the seat, the lists and the ticket equal,
+  no byte written outside its bss, every instruction run. Six broken copies are each caught.
+  Two QEMU guests and the Python server's own loop, once, with the launch stood in for and **`ud_send` corrected in a private copy**: an address typed, a room made on the server, a LEAVE lost, joined, ready,
+  started direct and relayed with the right tickets, back to the room, the server stopped. The client's own room on an os8088 server needs W2.1.
+  **`ud_send` in `apps/os88udp.inc` answers CF = 1 to a send that worked** (`cmp ax, NETE_BUSY` with `AX` = 0), so each datagram goes three times and a typed server's pages are never asked for. It has to be
+  mended before `wgsrv` can pass.
+  `wglan`, `wgsrv`, `wgface`, `wgfacecga` and `wgfaceherc` are written and **have not run** as they stand: they wait for W2.1, W2.3 and W4.3.
 - [ ] **W2.3 The launch.** Start opens the game on every machine; *Back to the Room* returns me to it.
   *Owns:* `apps/wiregames/wglaunch.inc`: finding the game, *Locate...*, the link and its trial write, the starter, the port let go until it is let go.
   *Rows:* `wglan`, then every row of wave 3.

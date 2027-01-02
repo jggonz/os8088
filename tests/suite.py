@@ -12842,6 +12842,59 @@ SOAK = [
         "it up by itself. `--red` has ud_open return bare DRVE_* numbers.",
         needs=("qemu", "nasm"),
         wants=("build/wiregame.img", "build/os8088.img"), timeout=420),
+    Row("wgengine_cl", "soak", py("tests/wgengine_cl.py"), 11.0,
+        "WIREGAMES' CLIENT HALF IS THE MODEL'S (§155.5, 155.12), host only: "
+        "apps/wiregames/wgclient.inc under Unicorn beside tools/wgproto.py's "
+        "Client through 84,000 datagrams, ticks, presses and failed sends. "
+        "Every datagram sent, the seat, the lists and the ticket agree, it "
+        "writes only its own bss, and every instruction runs. `--red` holds "
+        "six broken copies, each caught.",
+        needs=("nasm",), wants=()),
+    Row("wglan", "soak", py("tests/wglan.py"), 240.0,  # secs NOT MEASURED: no
+        # run yet (WIREGAMES-PLAN W2.2). Put the figure of the first one here
+        "WIREGAMES, TWO MACHINES AND NO SERVER (§155.1, 155.5): a room found "
+        "with nothing typed, joined, started, played and come back to; a "
+        "LEAVE lost; the maker cut off, and the maker leaving. `--red`: SEEK "
+        "not sent, a room that outlives its maker.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
+        timeout=900),
+    Row("wgsrv", "soak", py("tests/wgsrv.py"), 240.0,  # secs NOT MEASURED whole
+        # (WIREGAMES-PLAN W2.2). Put the figure of the first whole run here
+        "WIREGAMES AND THE PYTHON SERVER ACROSS A ROUTER (§155.2, 155.4): no "
+        "broadcast passes, the address is typed, a LEAVE lost and another "
+        "room made, tickets direct and then relayed, the server stopped. "
+        "`--red` names the other player in a relayed GO.",
+        needs=("qemu", "nasm"),
+        wants=("build/wiregame.o88", "build/wireflet.o88", "build/os8088.img"),
+        timeout=900),
+    Row("wgface", "soak", py("tests/wgface.py", "--machine", "os8088_xt_vga"), 90.0,
+        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+        "WIREGAMES' WINDOW ON AN XT'S VGA (§155.10, 155.11): a selection, a room's "
+        "count and a player ready redraw their own lines and no others, "
+        "nothing is drawn twice, a beacon that changes nothing draws "
+        "nothing, and the glass is a whole repaint's. `--red` takes the "
+        "comparison out of ui_line.",
+        needs=("marty",),
+        wants=("build/wiregame360.img", "build/os8088-360.img")),
+    Row("wgfacecga", "soak", py("tests/wgface.py", "--machine", "os8088_5150_cga_gla"), 90.0,
+        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+        "WIREGAMES' WINDOW ON A 5150'S CGA (§155.10, 155.11): a selection, a room's "
+        "count and a player ready redraw their own lines and no others, "
+        "nothing is drawn twice, a beacon that changes nothing draws "
+        "nothing, and the glass is a whole repaint's. `--red` takes the "
+        "comparison out of ui_line.",
+        needs=("marty",),
+        wants=("build/wiregame360.img", "build/os8088-360.img")),
+    Row("wgfaceherc", "soak", py("tests/wgface.py", "--machine", "os8088_5150_herc_gla"), 90.0,
+        # secs NOT MEASURED: no run yet (WIREGAMES-PLAN W2.2)
+        "WIREGAMES' WINDOW ON A 5150'S HERCULES (§155.10, 155.11): a selection, a room's "
+        "count and a player ready redraw their own lines and no others, "
+        "nothing is drawn twice, a beacon that changes nothing draws "
+        "nothing, and the glass is a whole repaint's. `--red` takes the "
+        "comparison out of ui_line.",
+        needs=("marty",),
+        wants=("build/wiregame360.img", "build/os8088-360.img")),
     Row("walink4ip", "soak", py("tests/walink4.py", "--ip"), 31.0,
         "WIREARENA, THREE JOINED BY ADDRESS (WIREARENA-NET-PLAN 6.1): "
         "walink4's relay dropping every broadcast to WireArena's port; B "

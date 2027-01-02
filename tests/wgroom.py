@@ -15,9 +15,9 @@ Cable   walink's NetCable, a hub with a DHCP server, on a port given to it. It
 Lobby   a guest with the shipped system disk, an NE2000 on the cable (or none)
         and build/wiregame.img in B:, WIREGAME.O88 opened by a double-click.
 
-`--look` is the plan's look at the window: it pokes rooms and a seat into the
-client half's tables, whose layout SPEC.md 155.12 freezes, and photographs each
-face. `--video cga` (or herc, ega) builds that adapter's kernel in a tree of
+`--look` is the plan's look at the window: it puts a server's datagrams into
+the lobby's own ring (`ring`), as if this machine kept the rooms, and
+photographs each face. `--video cga` (or herc, ega) builds that adapter's kernel in a tree of
 its own (tools/os88build.py) and looks there: the code path, on QEMU's VGA.
 """
 import json
@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # tools/ FIRST: wgproto is the protocol there and its test here
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
+import wgproto as wg                                            # noqa: E402
 
 PORT = 30155
 SRV_IP = bytes([10, 7, 0, 1])
@@ -224,15 +225,50 @@ def machine():
     return Lobby
 
 
-# --- fixtures in the frozen tables ---------------------------------------------
-def record(rid, game, taken, seats, state, srv, name, nick, rev=1):
-    return struct.pack('<H6B', rid, game, rev, taken, seats, state, srv) + \
-        name.ljust(12).encode() + nick.ljust(8).encode()
+# --- a server's datagrams, without one ------------------------------------------
+SID, KEY, RID = 0xBEEF, b'\x11\x22\x33\x44', 0x5A41
 
 
 def poke(m, name, data, off=0):
+    if hasattr(m, 'poke'):              # (tests/wgface.py's, on MartyPC)
+        return m.poke(name, data, off)
     m.sy['wg_poke'] = m.sy[name] + off
     m.put([('wg_poke', int.from_bytes(data, 'little'), len(data))])
+
+
+def ring(m, data):
+    """A datagram to the client half from this machine's own server (155.1),
+    taken at the next tick. The ring has to be empty: `m.byte('wg_rn')`."""
+    poke(m, 'wg_ring', struct.pack('<H', len(data)) + data, 66 * m.byte('wg_rhead'))
+    poke(m, 'wg_rn', b'\x01')
+
+
+def rooms():
+    """A HERE and eight LIST pages: fifteen rooms, one full, one playing, one of
+    a game and one of a revision this lobby does not know."""
+    rows = [(2, 1, 1, 2, 0, 'FLEET NIGHT', 'JORGE'), (3, 1, 2, 4, 0, 'ARENA', 'ANA'),
+            (1, 1, 2, 2, 0, 'FIRST TO 11', 'DENISE'), (4, 1, 1, 2, 2, 'LONG GAME', 'RICK'),
+            (5, 1, 1, 2, 0, 'DOUBLE NINE', 'PAPO'), (9, 1, 1, 2, 0, 'FUTURE', 'EVE'),
+            (2, 2, 1, 2, 0, 'OLD RULES', 'SAM')]
+    rows += [(1 + i % 5, 1, 1, 2, 0, 'ROOM %d' % i, 'P%d' % i) for i in range(8)]
+    recs = [wg.list_record(0x5A30 + i, *x) for i, x in enumerate(rows)]
+    return [wg.d_here(SID, 0x7FFF, 'DEN PC', 15, 16, 3, 8)] + [
+        wg.d_list(SID, 0x7FFF, recs[i:i + 2]) for i in range(0, 15, 2)]
+
+
+def seat(you):
+    """The room of 155.10's second picture, from seat `you`."""
+    return wg.d_seat(SID, RID, 0, 3, 4, you, 'ARENA',
+                     [('ANA', 1), ('JORGE', 1), ('DENISE', 2), ('', 0)], 1, 0, KEY)
+
+
+def sit(m):
+    """ASKING, as if Create had been pressed: the next SEAT is ours."""
+    poke(m, 'cl_ask', b'\xB7\x47\x01\x02')
+    poke(m, 'cl_ask', KEY, 8)
+    poke(m, 'cl_server', bytes(6) + struct.pack('<H', SID))
+    poke(m, 'cl_rmain', b'\0', 2)       # (and nothing is asked)
+    poke(m, 'cl_state', b'\x01')
 
 
 def look(m, out, tag):
@@ -252,53 +288,35 @@ def look(m, out, tag):
                 print('      %d %s' % (a, t))
         print('      %s' % {k: v[0] for k, v in m.buttons().items()}, flush=True)
 
+    def tell(*data):
+        for d in data:
+            m.until(lambda: m.byte('wg_rn') == 0, 'an empty ring')
+            ring(m, d)
+
     def dirty():
         """...once nothing is being drawn, which would clear the bits after."""
         Q.acted(m, lambda: m.byte('wg_dirty') == 0, secs=3, what='a redraw')
         poke(m, 'wg_dirty', b'\x07')
 
     shot('empty')
-    rows = [record(0x5A30, 2, 1, 2, 0, 0, 'FLEET NIGHT', 'JORGE'),
-            record(0x5A41, 3, 2, 4, 0, 0, 'ARENA', 'ANA'),
-            record(0x5A52, 1, 2, 2, 0, 0, 'FIRST TO 11', 'DENISE'),
-            record(0x5A63, 4, 1, 2, 2, 0, 'LONG GAME', 'RICK'),
-            record(0x5A74, 5, 1, 2, 0, 0, 'DOUBLE NINE', 'PAPO'),
-            record(0x5A85, 9, 1, 2, 0, 0, 'FUTURE', 'EVE'),
-            record(0x5A96, 2, 1, 2, 0, 0, 'OLD RULES', 'SAM', rev=2)]
-    rows += [record(0x6000 + i, 1 + i % 5, 1, 2, 0, 0, 'ROOM %d' % i, 'P%d' % i)
-             for i in range(8)]
-    poke(m, 'cl_srv', bytes([10, 7, 0, 1]) + struct.pack('<HHHH', PORT, 0xBEEF,
-         0, 0xFF) + b'DEN PC'.ljust(12) + b'\x03\x04')
-    poke(m, 'cl_rows', b''.join(rows))
-    poke(m, 'cl_nrows', struct.pack('<H', len(rows)))
-    dirty()
+    tell(*rooms())
     shot('browse')
     Q.sendkey(m.path, 'down')
     Q.sendkey(m.path, 'down')
     shot('full-room')
-    poke(m, 'cl_nrows', b'\0\0')
+    m.press('Create...')
+    Q.sendkey(m.path, 'down')
+    Q.sendkey(m.path, 'down')
+    shot('create')
+    poke(m, 'wg_gst', bytes([equ('WLE_NOGAME') + 1]), 2)
     dirty()
-    Q.pace(m, .5)
-    if m.buttons()['Create...'][0]:
-        m.press('Create...')
-        Q.sendkey(m.path, 'down')
-        Q.sendkey(m.path, 'down')
-        shot('create')
-        m.press('Create')               # (W1.3: the finder finds nothing)
-        shot('not-here')
-        m.press('Cancel')
-    seat = (b'\xB7\x47\x01\x12\xEF\xBE\x41\x5A' + bytes([0, 3, 4, 1]) +
-            b'ARENA'.ljust(12) + b'ANA     \x01' + b'JORGE   \x01' +
-            b'DENISE  \x02' + b'        \0' + b'\x01\0\x11\x22')
-    poke(m, 'cl_seat', seat)
-    poke(m, 'cl_state', b'\x02')
-    dirty()
+    shot('not-here')
+    m.press('Cancel')
+    sit(m)
+    tell(seat(1))
     shot('room-guest')
-    poke(m, 'cl_seat', seat[:11] + b'\0' + seat[12:])
-    dirty()
+    tell(seat(0))
     shot('room-maker')
-    poke(m, 'cl_state', b'\0')
-    dirty()
 
 
 def host():
@@ -325,9 +343,9 @@ def host():
     assert c.heard()[0][2] == b'\xB7\x47all' and [k for k, _ in sent] == [1], \
         'a broadcast goes to the server and the others'
     c.srv.close()
-    for name in ('UIC', 'US_ST', 'ROW_SIZE', 'SRV_SIZE', 'NW_BAD'):
+    for name in ('UIC', 'US_ST', 'WLE_NOGAME', 'NW_BAD'):
         equ(name)
-    assert len(record(1, 1, 1, 2, 0, 0, 'A', 'B')) == equ('ROW_SIZE')
+    assert len(rooms()) == 9 and len(seat(0)) == 64
     print('wgroom: ok - the network, on the host')
 
 
