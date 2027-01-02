@@ -116,3 +116,16 @@ A check of the prompt pixels failed before the fix and passed on all four
 adapters afterwards. The [final word](../parlor/shots/hangman-vga-won.png)
 and [winning disk](../parlor/shots/reefline-vga-won.png) both offer a
 fresh match. Enter resets the score.
+
+## Mahjong redesign • §155.6
+
+[Supplied design](../parlor/mahjong-reference.png)
+
+- [ ] Show a framed green table, carved suit and honour tiles, mountain
+      pavilion and two matching previews on four adapters.
+- [ ] Play a deal to completion, undo a match, replay and recover with
+      Shuffle. Check the 100-point score and elapsed time.
+- [ ] Restore a saved game including its remaining path and undo history.
+      Reject damaged records without touching the board.
+- [ ] Verify keyboard, mouse, timer fallback and four floppy geometries.
+      Measure the XT redraw and replace the PR gallery and play kit.

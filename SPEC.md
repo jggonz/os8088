@@ -279366,7 +279366,7 @@ on MartyPC.
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
 and all game state. Art ships inside each package. Lexical can also use
-a serial connection. Checkers, Star Hop, Reef Line and Hangman can save to their own disk.
+a serial connection. The other five games can save to their own disk.
 The close box releases the instance. F2 starts a new
 game. A refusal of a finite sound cue never affects play.
 
@@ -279381,7 +279381,7 @@ game. A refusal of a finite sound cue never affects play.
 
 Lexical has a 600 by 304 logical desktop with labelled rows and columns,
 seven tiles per rack, recent plays, a bonus key and turn controls.
-Mahjong and its illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
+All six windows use the same logical dimensions. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
@@ -279494,3 +279494,33 @@ zero. Store 26 key states (0 unused, 1 hit, 2 miss) at 12, up to six
 misses as ASCII at 38 and remaining bag indices starting at 44. Zero
 unused bytes and use the §155.2 check word at 510. Check all fields
 and word consistency before changing the current game.
+
+### 155.6 Mahjong solitaire
+
+On a 600 by 304 desktop, put the 144 tiles on a green table beside a
+landscape, score, elapsed time, remaining tile count and two previews.
+Four copies of each of 36 faces fill three aligned levels. Centre each
+row on a twelve-column grid. From back to front the row lengths are
+8 8 10 12 12 10 8 8, then 0 6 8 10 10 8 6 0 and 0 0 4 6 6 4 0 0.
+Only an uncovered tile with its left or right side open at that height
+can be selected. One equal pair earns 100 points. Undo removes the point
+award. Stop the clock at the last match. Where window timers are refused,
+update elapsed time on input and paint.
+
+Click two free twins to preview them. Match with Enter, the Match button
+or a second click on a marked twin. Tab and Left or Right visit free
+tiles, Space or Enter picks one, Escape clears the selection. H offers
+a legal pair. U restores a removed pair. R replays the deal. F1 shows
+help and F2 deals again. F5 reshuffles the remaining faces into a
+solvable position, retaining score and time. Undo stops at a shuffle.
+Every new deal has a complete path of 72 pairs.
+
+F3 and F4 write and read SYSTEM/APPDATA/MAHJONG.SAV (§19.9). The aligned
+512-byte record starts with MJ, version 1, pairs removed, undo floor,
+one reserved zero and elapsed seconds as a little-endian word. Bytes 8
+through 151 are the 72 solution pairs of zero-based cells in row order.
+Store their 72 face indices starting at 152. Starting at 224 store two
+cell indices per removed pair in order. The first undo-floor pairs are
+the corresponding prefix of the solution. Pad with zeroes to byte 510
+and use the §155.2 check word. Validate the deal and replay the history
+before replacing a position. Clear transient selections on load.

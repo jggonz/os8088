@@ -408,7 +408,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | MINES | `apps/mines/mines.asm` | §23 | yes |
 | MISSILE | `apps/missile/missile.asm` | §48 | yes |
 | MODPLUG | `apps/modplug/modplug.asm` | §56 | **retired** |
-| Mahjong | `apps/parlor/mahjong.asm` |  | yes |
+| Mahjong | `apps/parlor/mahjong.asm` | §155.6 | yes |
 | Mixer | `apps/mixer/mixer.asm` | §34.15 | yes |
 | Music Wire | `apps/muswire/muswire.asm` | §147 | no |
 | NOTEPAD | `apps/notepad/notepad.asm` | §27 | yes |
