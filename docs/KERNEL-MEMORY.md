@@ -49,6 +49,12 @@ so both stay at `KERN_SIZE` 94,720, with 34 and 29 bytes left. kern_mega
 carries no pen row (§9.17) and stays at 61,440 resident after the switch.
 The pen is absent from kern_small.
 
+The optional InPort bus mouse (§9.18) is a driver row on kern_big and
+kern_mega and a 1KB claim when loaded, with no worker. Against main
+`038f20240` `.text` grew 39 bytes on both: the row, its name, and the SS half
+of `osapi_mouse_feed`'s stack switch, which kern_emu takes as well. No rung
+moved. kern_small has neither.
+
 The mode-6 desktop ink (§39.6) adds 54 bytes to resident text on each
 kernel. The hardware setter must be available after fullscreen programs
 return. Its chooser and colour names live in the on-demand Control Panel.

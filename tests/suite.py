@@ -3938,6 +3938,20 @@ SOAK = [
         "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
+    Row("textfuzz", "soak", py("tests/text.py", "--fuzz"), 35.0,
+        "teXT (§154) on the host, six displays: after each random edit, move and scroll the "
+        "text, counts and undo agree with a model and the glass equals a fresh paint",
+        needs=("nasm", "unicorn"), wants=("build/text.bin",)),
+    Row("textvga", "soak", py("tests/text.py", "--play", "os8088_xt_vga"), 12.0,
+        "teXT (§154) on an XT with VGA: type, wrap, cut, paste, undo, save, reopen, close",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textherc", "soak", py("tests/text.py", "--play", "os8088_5150_herc_gla"), 12.0,
+        "teXT (§154) on a 5150 with Hercules: the same walk in the one-bit face",
+        needs=("marty", "nasm"), wants=("build/text360.img", "build/os8088-360.img")),
+    Row("textsmall", "soak", py("tests/text.py", "--play", "os8088_5150_cga_gla", "--small"), 12.0,
+        "teXT (§154) on kern_small and CGA: no window timer, so every key is drawn at once",
+        needs=("marty", "nasm"),
+        wants=("build/text360.img", "build/small360.img", "build/smallk/kernel.bin")),
     Row("prismhost", "soak", py("tests/prismhost.py"), 14.0,
         "Prism (§152) raster clipping, 30 distinct studies in colour and mono, "
         "progressive bands, CPU detail, page boundaries and knot closure",
@@ -10098,6 +10112,19 @@ SOAK = [
         "available. Restart frees the RAM disk and pen worker. A Hercules "
         "primary refuses the driver (SPEC.md 9.17).",
         needs=("marty", "nasm"), wants=("build/os8088-360.img",)),
+    Row("inport", "soak", py("tests/inport.py"), 60.0,
+        "INPORT.DRV on 86Box's Microsoft InPort card (SPEC.md 9.18), the "
+        "machine's only mouse: an XT with the card on IRQ 2 and on 5, a 286 "
+        "where its 2 is IRQ 9, and kern_mega on that 286, attached before "
+        "the switch and serving after it. Each finds the line, moves the "
+        "pointer by exactly the counts sent, shows both buttons, drags a "
+        "menu open and off, and gives the vector back at a restart. An XT "
+        "with no InPort refuses with DRVE_HW and keeps its serial mouse. Red "
+        "with the X and Y reads swapped (pointer stuck) and with line 5 off the "
+        "list (xt5: DRVE_HW)",
+        needs=("86box", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/os8088-360.img",
+               "build/mega.img")),
     Row("usbmouse", "soak", py("tests/usbmouse.py"), 40.0,
         "The CH375 USB mouse (SPEC.md 9.12), the Book8088's. NO EMULATOR HERE "
         "CARRIES A CH375, so `make usbmousetest` builds USBMOUSE.DRV a second "

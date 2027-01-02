@@ -101,6 +101,8 @@ ROWS = [
     # SPEC.md 9.15's PC1 mouse: another DRVC_POINT row after all optional rows
     ("PC1 Mouse", "DRVM_PC1", "DRVM_IMG_PC1", "pc1mouse.drv"),
     ("CGA Light Pen", "DRVM_PEN", "DRVM_IMG_PEN", "lightpen.drv"),
+    # SPEC.md 9.18's InPort bus mouse: DRVC_POINT, kern_big and kern_mega
+    ("InPort Mouse", "DRVM_INP", "DRVM_IMG_INP", "inport.drv"),
     # SPEC.md 137's game port: DRVC_JOY, on every big build but kern_emu
     ("Joystick", "DRVM_JOY", "DRVM_IMG_JOY", "joystick.drv"),
     # SPEC.md 138's ZIP.DRV: DRVC_ZIP, the last row on every big build

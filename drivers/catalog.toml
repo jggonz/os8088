@@ -102,6 +102,15 @@ description = [
   "pen on a CGA monitor.",
 ]
 
+["INPORT.DRV"]
+category = "INPUT"
+icon = "C_INP"
+name = "InPort Bus Mouse"
+description = [
+  "Microsoft InPort bus mouse on its own card,",
+  "or the mouse SoftPC gives a PC on a Mac.",
+]
+
 ["PC1MOUSE.DRV"]
 category = "INPUT"
 icon = "C_INP"
