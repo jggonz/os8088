@@ -1,71 +1,145 @@
-/* Test the guest rules plus every layout path through the host stubs. */
+/* Exercise the same match, duel and keyboard inputs as the desktop. */
 #include "../../apps/parlor/hangman.c"
 
 static void type_keys(const char *s)
 {
     while (*s) {
         game_key(*s++,0);
+        assert(!note || strlen(note)<=18);
         game_draw(0);
     }
 }
 
-static void letter_click(char c)
-{
-    int i=c-'A';
-    game_click(28+24*(i%13),206+28*(i/13));
-    game_draw(0);
-}
-
 static void bank(void)
 {
+    static char *past[BANK];
     int i,j;
-    char *past[BANK];
     assert(BANK<=256 && BANK==PER_TOPIC*sizeof(topics)/sizeof(topics[0]));
-    for (i=0;i<BANK;++i) {
-        game_new();
-        game_draw(1);
+    assert(!strcmp(topics[1],"Retro Tech"));
+    game_new();
+    for (i=0;i<(int)BANK;++i) {
+        if (i) type_keys("\r");
+        assert(round_no==1+i%5 && score==120*(round_no-1));
         assert(phase==PICK && length>=3 && length<=LIMIT);
+        assert(answer==words[word_id] && topic==topics[word_id/PER_TOPIC]);
+        assert(selection==24 && left_in_bag==BANK-1-i);
         for (j=0;j<length;++j) assert(answer[j]>='A' && answer[j]<='Z');
         for (j=0;j<i;++j) assert(strcmp(answer,past[j])!=0);
         past[i]=answer;
         type_keys(answer);
-        assert(phase==WON && wins==i+1 && streak==wins && !misses);
+        assert(phase==WON && wins==(unsigned)i+1 && streak==wins && !misses);
+        assert(score==120*round_no && !remaining);
     }
     assert(!left_in_bag);
     type_keys("\r");
-    assert(phase==PICK && left_in_bag==BANK-1);
+    assert(phase==PICK && left_in_bag==BANK-1 && round_no==1 && !score);
+    game_new();
+    assert(left_in_bag==BANK-2);
+    left_in_bag=4;                     /* early restart near the bag boundary */
+    game_new();
+    assert(left_in_bag==BANK-1);
+}
+
+static void match(void)
+{
+    int i;
+    game_new();
+    for (i=0;i<2;++i) {
+        type_keys("/");
+        type_keys(answer);
+        type_keys("\r\r");
+    }
+    assert(round_no==3 && score==240);
+    for (i=1;i<=6;++i) {
+        type_keys("/X\r");
+        assert(misses==i && errors[i-1]=='?' && !keys['X'-'A']);
+    }
+    assert(phase==LOST && !streak && score==240 && guesses==6);
+    type_keys("ABC/?");
+    assert(phase==LOST && guesses==6 && !solving && !hint_used);
+    type_keys("\r");
+    assert(round_no==4 && !guesses && !misses);
+    for (i=0;i<LIVES;++i) assert(!errors[i]);
+    for (i=0;i<5;++i) type_keys("/X\r");
+    type_keys(answer);
+    assert(phase==WON && score==310);
+    type_keys("\r");
+    assert(round_no==5 && score==310);
+    type_keys(answer);
+    assert(phase==WON && score==430);
+    type_keys("\r");
+    assert(round_no==1 && !score && phase==PICK);
+}
+
+static void keyboard(void)
+{
+    int i,x,y;
+    game_button(3);
+    assert(solving);
+    game_click(15,182); game_click(16,181);
+    game_click(48,182); game_click(16,210);
+    game_click(392,214); game_click(72,274);
+    assert(!entry_len);
+    for (i=0;i<26;++i) {
+        x=i<10 ? 16+40*i : i<19 ? 32+40*(i-10) : 72+40*(i-19);
+        y=i<10 ? 182 : i<19 ? 214 : 246;
+        game_click(x,y);
+        game_click(x+31,y+27);
+        assert(entry_len==2 && entry[0]==layout[i] && entry[1]==layout[i]);
+        type_keys("\b\b");
+    }
+    type_keys("\r");
+    assert(solving && !misses);
+    type_keys("ABC\033");
+    assert(!solving && !entry_len && !guesses);
+    game_key(0,77);
+    assert(selection==25);
+    game_key(0,77);
+    assert(!selection);
+    game_key(0,75);
+    type_keys("\r\r");
+    assert(selection==25 && guesses==1 && keys[25]);
 }
 
 static void duel(void)
 {
+    int i,prior=left_in_bag;
     unsigned previous=wins;
-    game_button(2);
+    game_key(0,63);
     type_keys("BI\r");
-    assert(phase==SETTING && length==2);
+    assert(duel_mode && phase==SETTING && length==2);
     type_keys("\bANAN");
-    letter_click('A');
-    assert(!strcmp(secret,"BANANA"));
-    assert(!guesses && drawn_letters[0]=='*');
+    game_click(32,214);
+    assert(!strcmp(secret,"BANANA") && !guesses && selection==24);
+    for (i=0;i<26;++i) assert(!keys[i]);
     type_keys("\r");
-    assert(phase==PICK && remaining==6 && !drawn_letters[0]);
-    game_click(15,192); game_click(328,206);
-    game_click(40,191); game_click(40,248);
-    assert(!guesses);
-    letter_click('A');
-    assert(remaining==3 && drawn_letters[1]=='A' && drawn_letters[3]=='A');
+    assert(phase==PICK && remaining==6 && answer==secret);
+    game_click(32,214);
+    assert(remaining==3 && keys[0]==1);
     type_keys("AAZZ");
-    assert(guesses==2 && misses==1 && remaining==3 && drawn_misses==1);
+    assert(guesses==2 && misses==1 && remaining==3 && errors[0]=='Z');
     game_button(1);
     assert(hint_used && guesses==3 && remaining>0 && remaining<3);
-    game_button(1);
-    assert(guesses==3);
+    type_keys("?");
+    assert(guesses==3 && misses==1);
     type_keys("BNC");
-    assert(wins==previous+1 && phase==WON && misses==1);
+    assert(wins==previous+1 && phase==WON && score==110);
     type_keys("\r");
-    assert(phase==PICK && !drawn_misses && !hint_used);
+    assert(phase==SETTING && round_no==1 && !score && !misses && !hint_used);
+    assert(!secret[0] && !length && left_in_bag==prior);
+    type_keys("KEYBOARD\rKEBADINST");
+    assert(!note && remaining==3 && misses==4 && !memcmp(errors,"INST",4));
+    assert(selection==24);
+    type_keys("\r");
+    assert(keys[24]==1 && remaining==2);
+    type_keys("/KEYBOARX\bD\r");
+    assert(phase==WON && !remaining && guesses==12 && score==80);
+    game_key(0,63);
+    assert(!duel_mode && !score && !solving && left_in_bag==prior-1);
+    for (i=0;i<=LIMIT;++i) assert(!secret[i] && !entry[i]);
 }
 
-static void loss(void)
+static void solutions(void)
 {
     unsigned previous=wins;
     game_button(2);
@@ -73,33 +147,30 @@ static void loss(void)
     assert(phase==PICK && length==12);
     type_keys("MMNOPQ");
     assert(misses==5 && phase==PICK);
-    letter_click('Z');
-    assert(phase==LOST && drawn_misses==6 && !streak && wins==previous);
-    assert(!memcmp(drawn_letters,"ABCDEFGHIJKL",12));
-    type_keys("ABCDEFGHIJKL");
-    assert(phase==LOST && remaining==12 && guesses==6);
+    type_keys("/ABCDEFGHIJK\r");
+    assert(phase==LOST && !streak && wins==previous);
+    assert(!memcmp(errors,"MNOPQ?",6) && !score && guesses==6);
+    type_keys("\rBANANA\rA/BANANAS\r");
+    assert(!solving && misses==1 && guesses==2 && remaining==3);
+    type_keys("/BANANA\r");
+    assert(phase==WON && score==110 && guesses==4 && !remaining);
+    type_keys("\rZZZ\r?");
+    assert(phase==WON && streak==2 && guesses==1 && score==120);
+    type_keys("\rABC\rA");
+    game_new();
+    assert(!streak && !guesses && !duel_mode && !score);
     game_button(2);
     type_keys("ABC\033");
-    assert(phase==PICK && answer!=secret);
-}
-
-static void repeated_word(void)
-{
-    game_button(2);
-    type_keys("ZZZ\r?");
-    assert(phase==WON && streak==1 && guesses==1 && !misses);
-    game_button(2);
-    type_keys("ABC\rA");
-    game_new();                          /* Abandoning a round ends a streak. */
-    assert(!streak && !guesses);
+    assert(phase==PICK && answer!=secret && !duel_mode);
 }
 
 int main(void)
 {
     bank();
+    match();
+    keyboard();
     duel();
-    loss();
-    repeated_word();
-    puts("Hangman: all words, categories, replay, duel, mouse, streak, hint and loss passed.");
+    solutions();
+    puts("Hangman: all 240 words, rounds, scoring, QWERTY, duel, hints and solutions passed.");
     return 0;
 }
