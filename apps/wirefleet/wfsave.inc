@@ -61,7 +61,10 @@ wf_filedone:
     jne .bad
     call wf_snapshot_check
     jc .bad
+    cmp byte [mt_blk+MT_ON], 0
+    jne .room                   ; 155.8: a room match stays on the network
     call wf_disconnect
+.room:
     call wf_fx_cancel           ; 114.11: no flight outlives the old match
     call wf_soundquiet
     push ds
@@ -93,7 +96,7 @@ wf_filedone:
     mov [wf_linkopen], al
     dec ax
     mov [wf_lastout], al        ; 0xff
-    call wf_autostart           ; the saved port first (114.9)
+    call wf_autostart           ; the saved port first (114.9), or the room's
     xor ax, ax                  ; (wf_autostart returns the tick count in AX)
     mov [wf_chatmode], al
     mov [wf_abon], al

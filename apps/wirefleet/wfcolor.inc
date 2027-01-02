@@ -661,6 +661,8 @@ wf_c_lampcolour:
     jne .out
     cmp byte [wf_linkmode], 1
     je .out
+    cmp byte [mt_blk+MT_ON], 1  ; a room's port, still wanted
+    je .out
     mov al, CLRED
 .out:
     ret
@@ -1057,6 +1059,9 @@ wf_c_status:
     rep stosw
     mov byte [di], 0
     mov di, wf_statbuf
+    mov si, wf_stroom
+    cmp byte [mt_blk+MT_ON], 0
+    jne .left
     mov si, wf_stnolink
     cmp byte [wf_linkopen], 0
     je .left
@@ -1071,6 +1076,8 @@ wf_c_status:
     mov si, wf_stlooking
     cmp byte [wf_linkopen], 0
     jne .who
+    cmp byte [mt_blk+MT_ON], 1
+    je .right
     mov si, wf_stoff
     jmp short .right
 .who:
@@ -1204,6 +1211,7 @@ wf_evsank: db ': sunk yours!',0
 wf_evsunk: db ': SUNK!',0
 wf_stnolink: db 'No serial port open',0
 wf_stcom: db 'COM',0
+wf_stroom: db 'Room match',0
 wf_stbaud: db '  2400 baud 8N1',0
 wf_stlooking: db 'Looking for opponent',0
 wf_stoff: db 'Link off - Link menu',0

@@ -242579,7 +242579,7 @@ is remembered as the chosen port for Save.
 
 **Refusals.** Mouse unsettled (2) and busy (1) are retried every 18 ticks
 with a line that says what to do ("Move the mouse once so the OS can tell
-it from the cable"; "Another program is using the serial port"). A missing
+it from the cable"; "Another program has the port"). A missing
 module (8) stops the search with its line; Link → Automatic tries again.
 No candidate left stops it with "No free serial port".
 
@@ -242595,7 +242595,7 @@ opponent that relaunched WireFleet or chose New fleet after linking, which
 otherwise left both PCs refusing each other's frames until both pressed N.
 From turn 1 the §114.6 rule stands: an unexpected peer cannot replace a
 game. After a finished match a HELLO from a new identity is announced as
-"Your opponent started a new match - press N to join".
+"Your opponent began a new match. N joins it.".
 
 **Starting.** When both captains are Ready and linked, the captain whose
 turn it is may fire; the status line reads "Opponent ready" or "Opponent is
@@ -242788,7 +242788,13 @@ ms on VGA; 13-37 ms and 14-18 ms on Hercules - about one tick a frame.
 
 **What it cost.** The image went from 39,703 to 44,170 bytes and the bss
 from 20,713 to 20,854: **65,024 of the segment's 65,536**, so the next
-feature here is a part or a module, not more image. The file is 26,553 ->
+feature here is a part or a module, not more image. (Three buffers
+have since come to share, and 1,241 bytes of bss with them. The record of
+Save and Load and the validator's fleet lie in the CGA bracket's own
+buffers, `wf_font` to `wf_fscacheptr`, which are filled again on each entry
+and which **no desktop draw reads**: the window may be repainted while the
+disk is written. The title bar's band lies in `wf_rowbuf`; both are
+composed and put up in one call.) The file is 26,553 ->
 47,943 bytes (the stamps pack 13,824 -> 5,310, the clips 12,304 -> 11,591).
 At run time the stamp bank is a 14KB claim from window open
 (plus the 9KB planar copy on a colour window), and the clips a 13KB DMA
@@ -242847,6 +242853,37 @@ routines keep their shift (`tools/os88rdiff.py --hot`, 359 identical at even
 shifts). `tests/ringmove.py --app wirefleet` is the gate; it injects the
 launch cue, there being no clip to be had without a link partner.
 
+### 114.12 A WireGames room
+
+Opened by a WireGames ticket (§155.7), WireFleet plays over the network through
+`apps/os88match.inc` (§155.8). A datagram is one §114.6 frame, its 64 bytes with
+the CRC and without the 7Eh framing and escapes. The receiver, the protocol and
+the beat are the same code for both. Nothing in §114.6 or §114.7 changes, and
+with no ticket none of this runs.
+
+- **Nothing is pressed to link.** `wf_tick`, never the bracket, asks for the port;
+  the two find each other by HELLO as on the cable. No COM port is leased or
+  searched. The status bar says *Room match* where it would name the port.
+- **The room's maker is captain 0.** `wf_link_new` takes its identity from
+  `mt_ident`, in every New fleet too.
+- **The cable and the room are never up together.** `[mt_blk+MT_ON]` is 0 whenever
+  a port may be leased, which is what lets `ud_blk` lie in the lease's ring.
+  `[wf_linkopen]` is either one being up.
+- **Link > Automatic, COM1 and COM2** let the room's port go and use the cable.
+  The match is kept: both captains do it and go on with the same turn. Only
+  the lobby leads back. If another program stays inside the driver the room is
+  kept and the line says *The network is busy. Try again.*
+- **Link > Disconnect** lets the port go and the room's match stays. *Connect*, which
+  114.2's face has in battle, asks for it again, and so does Load.
+- **A save loaded in a room match stays on the network.** Both captains load theirs.
+- **The CGA bracket waits for the port** (§53.7): F while it is still wanted is refused
+  with *Room match: waiting for the network. Fullscreen waits too.* The native
+  fullscreen of the other displays is no bracket, and does not wait.
+- **Link > Statistics** counts datagrams as *RX* and those of another length, or
+  with a bad CRC, as *refused*. What the address filter drops is not counted.
+
+After it the image is 45,174 bytes and the bss 19,500: **350 free** of 65,024.
+`tests/wgprobe_fleet.py` plays it on two QEMU guests, VGA and the CGA bracket.
 
 ## 115. Desktop serial lease (`kernel/serial.inc`, `SERIAL.DRV`)
 

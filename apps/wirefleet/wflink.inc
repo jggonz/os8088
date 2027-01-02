@@ -29,10 +29,18 @@ wf_entropy:
 
 wf_link_new:
     call wf_fx_cancel           ; 114.11: no flight outlives the old match
+    cmp byte [mt_blk+MT_ON], 0
+    jne .room
     call OSAPI_RAND
     mov [wf_identity], ax
     call wf_entropy
     or ax, 1
+    jmp short .identity
+.room:
+    call mt_ident               ; 155.8: seat 0's is the lower, so it is
+    mov [wf_identity], ax       ; captain 0 and fires first
+    xchg ax, dx
+.identity:
     mov [wf_identity+2], ax
     xor ax, ax
     mov [wf_peer], ax
@@ -96,14 +104,92 @@ wf_connect:
     call wf_leaseerror
     jmp wf_update
 
-; Link -> Automatic, and the window's first tick: search both ports.
+; --- a WireGames room (SPEC.md 155.8) -----------------------------------------
+; The cable and the room are never up together: [mt_blk+MT_ON] is 0 whenever a
+; port may be leased, and only then. So ud_blk lies in the lease's ring.
+; [wf_linkopen] is either one being up. Everything above wf_packet_take and
+; below wf_encode is one code for both: a datagram is a frame's 64 bytes.
+%include "netpkg.inc"
+%define MT_REOPEN
+ud_blk equ wf_serialbuf
+%include "os88match.inc"
+%if UD_SIZE > SER_BUFFER_SIZE
+  %error "ud_blk does not fit the lease's ring"
+%endif
+
+; The entry proc's: a ticket for two, or an ordinary launch.
+wf_room:
+    call mt_arg
+    cmp byte [mt_blk+MT_N], 2
+    je .out
+    mov byte [mt_blk+MT_ON], 0
+.out:
+    ret
+
+; wf_tick's alone, never the bracket's: it may attach a driver (53.7).
+wf_roomtick:
+    cmp byte [mt_blk+MT_ON], 1
+    jne .out
+    call mt_tick
+    cmp byte [mt_blk+MT_ON], 2
+    jb .out                     ; no address yet, or the network is busy
+    je wf_autostart.room
+    mov ax, wf_roomlost         ; refused for good
+    jmp wf_say
+.out:
+    ret
+
+; The room's port, as a datagram: CL = its length. wf_poll makes ES = DS.
+mt_take:
+    inc word [wf_strx]
+    cmp cl, WF_PACKET
+    jne .bad
+    mov di, wf_rxbuf
+    mov cx, WF_PACKET/2
+    rep movsw
+    inc word [wf_stframes]
+    jmp wf_packet_take
+.bad:
+    jmp wf_packet_take.bad
+
+; The room left for the cable. Keeps AL. CF=1: the card stayed busy.
+wf_leave:
+    cmp byte [mt_blk+MT_ON], 0
+    je .out
+    push ax
+    call wf_disconnect
+    pop ax
+    jc .out
+    mov byte [mt_blk+MT_ON], 0
+.out:
+    ret
+
+; Link -> Automatic, and the window's first tick: search both ports. In a
+; room match (Load, Connect) the room's port again, and no COM port.
 wf_autostart:
+    cmp byte [mt_blk+MT_ON], 0
+    jne .room
     mov byte [wf_linkmode], 1
     mov byte [wf_cands], 3
     mov byte [wf_heard], 0
     call OSAPI_GET_TICKS
     mov [wf_retry], ax          ; due now
+.out:
     ret
+.room:
+    call mt_open                ; (nothing when it is wanted or up)
+    mov ax, wf_roomwait
+    cmp byte [mt_blk+MT_ON], 2
+    jne .say
+    mov byte [wf_linkopen], 1
+    mov byte [wf_dirty], 1
+    cmp byte [wf_connected], 0
+    jne .out
+    cmp word [wf_message], wf_loadedmessage
+    je .out                     ; (it keeps saying what it waits for)
+    mov ax, wf_roomlook
+.say:
+    jmp wf_say
 
 ; AL=port, bit 7 set when the user chose it. Opens, or MOVES a lease this
 ; instance already holds (115.1). CF=refused with AX=error and the lease
@@ -166,6 +252,7 @@ wf_leaseerror:
     shl ax, 1
     mov bx, ax
     mov ax, [wf_linkerrors+bx]
+wf_say:
     mov [wf_message], ax
     mov byte [wf_dirty], 1
     ret
@@ -313,14 +400,30 @@ wf_hexbyte:
     stosb
     ret
 
+; The lease or the room's port let go. CF=1 a room's alone: another task has
+; stayed inside the driver, and the port is still ours.
 wf_disconnect:
+    cmp byte [mt_blk+MT_ON], 0
+    je .cable
+    mov cx, 8
+.again:
+    call mt_close
+    jnc .closed
+    call OSAPI_TASK_YIELD       ; that task's turn to come out
+    loop .again
+    mov ax, wf_netbusy
+    call wf_say
+    stc
+    ret
+.cable:
     cmp byte [wf_linkopen], 0
     je .out
     mov al, 1
     call OSAPI_SERIAL
+    OS88_REGION_MOVABLE
+.closed:
     mov byte [wf_linkopen], 0
     mov byte [wf_connected], 0
-    OS88_REGION_MOVABLE
     mov word [wf_message], wf_linkpaused
     mov byte [wf_dirty], 1
 .out:
@@ -328,6 +431,7 @@ wf_disconnect:
 
 wf_tick:
     push si
+    call wf_roomtick
     call wf_poll
     cmp byte [wf_abon], 0
     jne .timer
@@ -352,6 +456,14 @@ wf_poll:
     call wf_autolink
     cmp byte [wf_linkopen], 0
     je .out
+    cmp byte [mt_blk+MT_ON], 0
+    je .cable
+    push ds
+    pop es
+    mov cx, 4
+    call mt_poll
+    jmp short .schedule
+.cable:
     mov byte [wf_rxwork], 128
 .rx:
     mov al, 2
@@ -492,6 +604,11 @@ wf_encode:
     call wf_crc
     mov [wf_frame+62], ax
     mov si, wf_frame
+    cmp byte [mt_blk+MT_ON], 0
+    je .cable
+    mov cl, WF_PACKET           ; not sent (no ARP answer yet, a busy card):
+    jmp mt_send                 ; the next beat says it again
+.cable:
     mov di, wf_txbuf
     mov al, 0x7e
     stosb
@@ -1208,33 +1325,37 @@ wf_crc:
     ret
 
 wf_linkerrors: dw wf_searching,wf_linkbusy,wf_movemouse,wf_mouseport,wf_noport,wf_badbuffer,wf_searching,wf_searching,wf_needsserial,wf_nobios
-wf_searching: db 'Looking for your opponent on the null-modem cable...',0
-wf_linkbusy: db 'Another program is using the serial port. Trying again...',0
+wf_searching: db 'Looking for your opponent on the cable...',0
+wf_linkbusy: db 'Another program has the port. Trying again...',0
 wf_movemouse: db 'Choose Link > Connect COM1/COM2, or move the mouse.',0
-wf_mouseport: db 'That COM port is the mouse. Connect using the other port.',0
-wf_noport: db 'The OS found no UART on that port when it started.',0
-wf_nobios: db 'That port is not in the BIOS list: enable it in SETUP.',0
-wf_badbuffer: db 'Serial lease refused this application buffer.',0
-wf_needsserial: db 'Linking needs SERIAL.DRV: insert the system disk, Link > Automatic.',0
-wf_nofreeport: db 'No free serial port for the cable. Link menu: choose a port.',0
+wf_mouseport: db 'That port is the mouse. Use the other port.',0
+wf_noport: db 'No UART was found on that port at startup.',0
+wf_nobios: db 'Port not in the BIOS list: enable it in SETUP.',0
+wf_badbuffer: db 'Serial lease: bad buffer.',0
+wf_needsserial: db 'Needs SERIAL.DRV: insert the system disk, Link > Automatic.',0
+wf_nofreeport: db 'No free serial port. Link menu: choose one.',0
+wf_netbusy: db 'The network is busy. Try again.',0
+wf_roomwait: db 'Room match: waiting for the network. Fullscreen waits too.',0
+wf_roomlook: db 'Room match: looking for your opponent. Link menu: use a cable.',0
+wf_roomlost: db 'Room match: no network. Link menu: use a cable.',0
 wf_stlabel: db 'RX ',0
 wf_sterrlabel: db ', err ',0
 wf_stbitslabel: db ' (bits ',0
 wf_stframelabel: db '), frames ',0
 wf_strefusedlabel: db ', refused ',0
 wf_sthellolabel: db ', hello ',0
-wf_rematch: db 'Your opponent started a new match. Press N to join it.',0
+wf_rematch: db 'Your opponent began a new match. N joins it.',0
 wf_foundplace: db 'Opponent found! Place your fleet, then Ready [Y].',0
-wf_peerreadyline: db 'Opponent is ready and waiting. Place your fleet, then Ready.',0
-wf_waitpeer: db 'Fleet locked. Waiting for your opponent to finish placing.',0
-wf_battlefirst: db 'Battle stations! You fire first: choose a square in enemy waters.',0
+wf_peerreadyline: db 'Opponent is ready. Place your fleet, then Ready [Y].',0
+wf_waitpeer: db 'Fleet locked. Opponent is placing ships.',0
+wf_battlefirst: db 'Battle stations! You fire first: pick an enemy square.',0
 wf_battlesecond: db 'Battle stations! Your opponent fires first.',0
-wf_linkpaused: db 'Link paused. Reconnect to resume; your fleet and turn are kept.',0
+wf_linkpaused: db 'Link paused; fleet and turn kept. Reconnect to resume.',0
 wf_linkrestored: db 'Link restored. Match resumed.',0
-wf_historyerror: db 'Match histories differ. Resume refused; no state was replaced.',0
-wf_shotpending: db 'Shot sent. Waiting for its result; do not fire again.',0
-wf_resultmessage: db 'Shot resolved. One shot per turn, including after a hit.',0
-wf_won: db 'VICTORY! You sank all five enemy ships. Both press N for a new match.',0
-wf_lost: db 'Your fleet is sunk. Both press N for a new match.',0
+wf_historyerror: db 'Match histories differ: not resumed, nothing replaced.',0
+wf_shotpending: db 'Shot sent. Waiting for its result.',0
+wf_resultmessage: db 'Shot resolved. One shot a turn, even after a hit.',0
+wf_won: db 'VICTORY! All five enemy ships sunk. New match: both press N.',0
+wf_lost: db 'Your fleet is sunk. New match: both press N.',0
 wf_peerprefix: db 'Peer: '
 wf_youprefix: db 'You:  '
