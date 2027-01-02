@@ -149,7 +149,7 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   A host model (Unicorn, not committed) ran the bridge inside both built packages against a fake lease and a fake driver. The cable made the same calls, bytes and answers as
   before over 25 random sessions of 400 calls a game. The room's ticket, sending, filter, 4,000 damaged datagrams, busy card and changes between cable and room are right, and seven broken copies fail it,
   **but only with `ud_send` corrected**: in `apps/os88udp.inc` it answered CF=1 for a datagram that *was* sent, since `cmp ax, NETE_BUSY` with `AX` = 0 sets the carry and `jne .out`
-  returned it. It had been so since WireArena, which ignores the answer. **Mended at the integration** (§155.9), in `os88raw.inc`'s `rw_send` too, and no size changed. No guest has run the bridge.
+  returned it. It had been so since WireArena, whose events alone read the answer (§155.9). **Mended at the integration** (§155.9), in `os88raw.inc`'s `rw_send` too, and no size changed. No guest has run the bridge.
 
 ### Wave 2: the lobby (2.1 and 2.2 share only `wgproto.inc`, which W1.3 freezes)
 

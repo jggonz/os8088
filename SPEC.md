@@ -279699,7 +279699,9 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
   driver gone the port is gone too: CF=0. Who hands the port to another program calls it until it succeeds. At a window's close the kernel's `NETV_GONE` frees it anyway.
 - `ud_poll` drops a datagram under 3 bytes. `UD_PORT` may be a memory operand.
 - **`ud_send` answers CF=0 for a datagram that was sent.** It compared `AX` with `NETE_BUSY`, and the 0 of a success borrowed:
-  every send read as refused. `os88raw.inc`'s `rw_send` had the same. WireArena reads neither answer.
+  every send read as refused. `os88raw.inc`'s `rw_send` had the same. **This changes WireArena on a card, in both forms**: `wa_lkevent` reads the
+  answer, so it sent the oldest unacknowledged event again on every turn and never the next one. Now it sends each once and all of them again after
+  `WL_RESEND` 20 ticks, as on the cable. No guest has run that yet.
 
 **`apps/os88cable.inc`**: `lk_frame` refuses a length under 3. A type with no body has length 0 in `lk_lens`, so an empty datagram after
 such a byte passed the length check and had its CRC taken over 65,534 bytes. `LK_CRCBITS` defined takes the CRC bit by bit, with no 512-byte
