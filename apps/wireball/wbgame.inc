@@ -121,6 +121,10 @@ wb_joy:
 wb_tick:
     mov byte [wv_legacytick], 1
     mov byte [wb_joytick], 1
+    cmp byte [wb_room], 0
+    je .sound
+    or byte [wb_nettick], 2      ; the card's turn is the loop AFTER the stick's
+.sound:
     call wb_sound_tick
     mov al, 0x32                 ; release re-arms the M toggle
     call OSAPI_KEY_DOWN
@@ -875,6 +879,9 @@ wb_hudmake:
     mov si, wb_brand
     call wb_hudstr
     mov di, wb_hud+12
+    mov si, wb_roomsearch
+    cmp byte [wb_room], 0
+    jne .serial
     mov si, wb_search
     cmp word [wb_ports+WP_BASE], 0
     jne .ports
@@ -892,16 +899,30 @@ wb_hudmake:
     mov si, wb_handshake
     cmp byte [wb_phase], 2
     jne .status
+    cmp byte [wb_room], 0
+    jne .lan
     mov si, wb_lefttext
     cmp byte [wb_side], 0
     je .status
     mov si, wb_righttext
+    jmp .status
+.lan:
+    mov si, wb_roomleft
+    cmp byte [wb_side], 0
+    je .status
+    mov si, wb_roomright
 .status:
     call wb_hudstr
     cmp byte [wb_phase], 2
     jne .write
     cmp byte [wb_practice], 0
     jne .score
+    cmp byte [wb_room], 0
+    je .com
+    mov word [wb_hud+36], 'LA'
+    mov byte [wb_hud+38], 'N'
+    jmp .score
+.com:
     mov byte [wb_hud+36], 'C'
     mov byte [wb_hud+37], 'O'
     mov byte [wb_hud+38], 'M'
@@ -984,6 +1005,9 @@ wb_noport: db 'No COM1/COM2 UART found.',0
 wb_handshake: db 'Opponent found - linking...',0
 wb_lefttext: db 'LEFT - serial linked',0
 wb_righttext: db 'RIGHT - serial linked',0
+wb_roomsearch: db 'Room match: calling...',0
+wb_roomleft: db 'LEFT - room match',0
+wb_roomright: db 'RIGHT - room match',0
 wb_practicetext: db 'Practice - you are LEFT',0
 wb_rally: db 'Rally!',0
 wb_ready: db 'Get ready...',0

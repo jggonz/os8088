@@ -71,7 +71,39 @@ wb_frontgeom:
     je .out
     mov word [wb_blabels+6], wb_soundofflabel
 .out:
+; What a WireGames room changes on the splash (SPEC.md 109.8): the line that
+; asks for a cable, the first button and its key, and while the port is still
+; wanted neither that button nor Practice may act.
+wb_roomface:
+    mov bl, [mt_blk+MT_ON]
+    xor bh, bh
+    shl bx, 1
+    mov ax, [wb_roomlines+bx]
+    mov [wb_frontnormal+4], ax
+    mov [wb_frontcompact+4], ax
+    mov dx, wb_local
+    mov cx, OS88UI_FILL
+    or bx, bx
+    jnz .room
+    mov word [wb_frontcompact+4], wb_compactlink
+    mov al, 's'
+    jmp .set
+.room:
+    mov word [wb_blabels], wb_roomlabel
+    mov al, 'r'
+    cmp bl, 2
+    jne .set
+    mov dx, wb_localoff
+    inc cx                      ; OS88UI_DIS
+.set:
+    mov [wb_btnkeys+1], al
+    mov [wb_items+2], dx
+    mov [wb_bflags], cx
+    mov [wb_bflags+2], cx
     ret
+%if OS88UI_DIS != 1 || (OS88UI_FILL & 1)
+  %error "wb_roomface greys a button with one inc"
+%endif
 
 wb_paint:
     push ax
@@ -343,6 +375,10 @@ wb_frontbody:
     cmp word [wb_arth], WB_ART_H
     jne .out
     mov si, wb_frontfooter
+    cmp byte [mt_blk+MT_ON], 0
+    je .footer
+    mov si, wb_roomfooter
+.footer:
     mov dx, [wb_fronth]
     sub dx, 15
     call wb_frontline
@@ -382,6 +418,11 @@ wb_frontupdate:
     call wb_frontgeom
     call wb_frontbody
 .out:
+    ret
+
+wb_roomupdate:                  ; the room's news, unless About covers it: its
+    cmp byte [wb_abon], 0       ; dismissal paints everything
+    je wb_frontupdate
     ret
 
 wb_frontsoundupdate:
@@ -429,6 +470,8 @@ wb_onkey:
     je .practice
     cmp al, 'm'
     je .sound
+    cmp al, 'r'
+    je .room
     cmp al, 'h'
     jne .out
 .help:
@@ -443,6 +486,14 @@ wb_onkey:
 .sound:
     call wb_sound_toggle
     jmp wb_frontsoundupdate
+.room:
+    cmp byte [mt_blk+MT_ON], 2
+    jb .out                     ; no room, or its port is being asked for
+    mov al, 2
+    je wb_launch
+    call mt_open                ; refused: asked for again
+    call wb_arm
+    jmp wb_frontupdate
 
 wb_buttonup:
     mov bx, wb_btrec            ; the rects are wb_place's, laid out at the
@@ -502,4 +553,10 @@ wb_mutesc: db 'M: sound on / off   Esc: return to desktop',0
 wb_linktext: db 'Choose Serial Match on BOTH computers.',0
 wb_compactgoal: db 'First to 11. Up/Down or W/S: paddle.',0
 wb_compactlink: db 'Connect COM1/COM2. Press S on both to link.',0
+wb_roomlabel: db 'Room Match [R]',0
+wb_roomlines: dw wb_setuptext,wb_roomwait,wb_roomup,wb_roomdown
+wb_roomwait: db 'Room match: waiting. S: the cable instead',0
+wb_roomup: db 'Room match: R to play on. S: the cable instead',0
+wb_roomdown: db 'Room match: no network. R: try again. S: cable',0
+wb_roomfooter: db 'Room match - linked by WireGames',0
 wb_frontfooter: db 'COM1 / COM2 - automatic opponent discovery',0

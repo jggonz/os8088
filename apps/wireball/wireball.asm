@@ -1,6 +1,8 @@
-; WireBall (SPEC.md 109): one court, two computers, a null modem.
+; WireBall (SPEC.md 109): one court, two computers, a null modem - or the
+; network, from a WireGames room (109.8).
 ; The serial lifetime and UART rate callback are wholly inside FSX.
 %include "os88api.inc"
+%include "netpkg.inc"
     OS88_HEADER 'WIREBALL', wb_entry, 1, OS88_HIGH | OS88_HIGHMEM
     OS88_ICON16
     dw 0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff,0xffff
@@ -43,6 +45,7 @@ WP_QUEUE equ WP_QERR+1
 WP_SIZE equ WP_QUEUE+128
 
 wb_entry:
+    call mt_arg                 ; a WireGames room's ticket (109.8), or none
     mov si, wb_tpl
     call OSAPI_WM_CREATE
     jc .out
@@ -60,14 +63,77 @@ wb_entry:
     mov bx, wb_btrec
     mov dx, wb_onclick
     call os88ui_btninit
+    cmp byte [mt_blk+MT_ON], 1
+    jne .ready
+    call wb_arm                 ; the port on the first tick, then the court
+    jnc .ready
+    mov byte [mt_blk+MT_ON], 0  ; (kern_small: no window timer, no network)
+.ready:
     mov bx, [wb_win]             ; loader success returns the window, not the button record
     clc
 .out:
     ret
 
+wb_arm:                         ; wb_ontimer in a tick. CF = 1: no timer here
+    mov bx, [wb_win]
+    mov ax, 1
+    call OSAPI_WM_TIMER
+    ret
+
+; wb_ontimer - only while the room's port is wanted, or is being let go for
+; the cable. Up, the court opens by itself (SPEC.md 109.8). SI is the kernel's
+wb_ontimer:
+    push si
+    xor al, al
+    xchg al, [wb_leave]
+    or al, al
+    jnz .cable
+    cmp byte [mt_blk+MT_ON], 1
+    jne .out
+    call mt_tick
+    cmp byte [mt_blk+MT_ON], 2
+    ja .face                    ; refused: said on the splash
+    mov al, 2
+    je .play
+    call wb_arm                 ; no address yet, or the port is busy
+    jmp .out
+.cable:
+    xor al, al
+.play:
+    call wb_launch
+    jnc .out
+.face:
+    call wb_roomupdate
+.out:
+    pop si
+    ret
+
 wb_oncmd:                       ; Game menu: serial (0), practice (1)
-wb_launch:
+wb_launch:                      ; ...or the room's match (2). CF = 1: not run
+    cmp byte [mt_blk+MT_ON], 0
+    je .go                      ; no room: nothing below was ever bound
+    cmp al, 1
+    ja .go
+    je .local
+    call mt_close               ; the cable: out of the room, the port first
+    mov al, 0
+    jnc .left
+    mov byte [wb_leave], 1      ; the card was busy: again in a tick
+    jmp wb_arm
+.left:
+    mov [mt_blk+MT_ON], al
+    jmp .go
+.local:
+    cmp [mt_blk+MT_ON], al      ; no bracket while the port is wanted: mt_tick
+    jne .go                     ; may not run in one (SPEC.md 155.8)
+    ret
+.go:
+    mov ah, al
+    and al, 1
+    shr ah, 1
     mov [wb_practice], al
+    mov [wb_room], ah
+    mov word [wb_btrec+OS88UI_BT_N], 4 ; (About, if it was up, is gone)
     mov byte [wb_abon], 0
     call joy_find                ; BEFORE the bracket (SPEC.md 53.7, 109.7)
     mov al, 0
@@ -126,6 +192,11 @@ wb_main:
     jmp .clock
 .serial:
     mov word [wb_width], 156*4
+    cmp byte [wb_room], 0
+    je .uarts
+    call wb_clearports          ; no UART is touched: both records say none
+    jmp .clock
+.uarts:
     call wb_openports
 .clock:
     mov ax, [wv_clock]
@@ -139,6 +210,11 @@ wb_main:
     cmp byte [wb_practice], 0
     jne .keys
     call wb_service
+    shr byte [wb_nettick], 1    ; the card once an OS tick, and here alone:
+    jnc .schedule               ; its verb is deep and slow (109.8)
+    mov cx, 1
+    call mt_poll
+.schedule:
     call wb_schedule
 .keys:
     call wb_joy
@@ -193,6 +269,8 @@ wb_main:
     ; Queue a bounded farewell, while still polling both ports.
     cmp byte [wb_bound], 0
     je .close
+    cmp byte [wb_room], 0
+    jne .bye
     mov byte [wb_packet+3], WB_BYE
     mov si, [wb_port]
     call wb_packet_make
@@ -210,7 +288,24 @@ wb_main:
     sub ax, [wb_last]
     cmp ax, 6
     jb .drain
+    jmp .close
+.bye:                           ; a datagram may be lost: three, a tick apart
+    mov byte [wb_nettick], 3
+.byeone:
+    call wb_packet_make
+    mov byte [wb_packet+3], WB_BYE
+    call wb_netput
+    call OSAPI_GET_TICKS
+    mov [wb_last], ax
+.byewait:
+    call OSAPI_GET_TICKS
+    cmp ax, [wb_last]
+    je .byewait
+    dec byte [wb_nettick]
+    jnz .byeone
 .close:
+    cmp byte [wb_room], 0       ; (the room's port is the window's)
+    jne .out
     call wb_closeports
 .out:
     call wv_leave
@@ -223,7 +318,8 @@ wb_tpl:
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS wb_cls, WF_OWNBG, PAINT, wb_paint, ONKEY, wb_onkey, \
                ONCLICK, os88ui_btnclick, ABOUT, wb_about, \
-               ONMOUSEUP, wb_buttonup, ONDRAG, wb_buttondrag
+               ONMOUSEUP, wb_buttonup, ONDRAG, wb_buttondrag, \
+               ONTIMER, wb_ontimer
     OS88_MENUSET wb_menus, wb_title, wb_oncmd
         OS88_MENU wb_game, wb_items, 2
     OS88_MENUSET_END wb_menus
@@ -231,6 +327,7 @@ wb_items: dw wb_serial,wb_local
 wb_game: db 'Game',0
 wb_serial: db 'Serial match',0
 wb_local: db 'Practice',0
+wb_localoff: db MENU_DIS,'Practice',0
 wb_title: db 'WireBall',0
 wb_ablines: dw wb_a1,wb_a2,wb_a3,wb_a4,wb_a5,wb_a6,0
 wb_a1: db 'WireBall for os8088',0
@@ -249,6 +346,8 @@ wb_a6: db 'Jorge Gonzalez',0
 %include "wireball/wbsound.inc"
 %include "wireball/wbvideo.inc"
 %include "os88joy.inc"
+%define MT_REOPEN
+%include "os88match.inc"
 
 ; No worker, no absolute segment into our own region, no IRQ vector.
 %assign WB_BSS 0
@@ -351,6 +450,11 @@ WB_VAR wb_soundhz,2
 WB_VAR wb_soundnotes,2
 WB_VAR wb_soundactive,1
 WB_VAR wb_monodone,1          ; 1bpp title strip row phases rebuilt, a bit each
+WB_VAR wb_room,1              ; this bracket plays over the room's port (109.8)
+WB_VAR wb_nettick,1           ; bit 0: poll the card now. Bit 1: next time round
+WB_VAR wb_leave,1             ; the room is being left for the cable
+WB_VAR mt_blk,MT_SIZE
+WB_VAR ud_blk,UD_SIZE
 ; Byte pairs cleared or set with one word store must stay adjacent.
 %macro WB_PAIR 2
     times -((%2)-(%1)-1)*((%2)-(%1)-1) db 0
