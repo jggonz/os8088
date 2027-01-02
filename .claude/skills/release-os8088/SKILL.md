@@ -405,8 +405,9 @@ make printworksdisk robochesdisk      # printwrk*.img, roboches*.img
 make deskcalc deskmix deskcd          # the Sticky Apps only The Wire carries:
                                       # in no zip, and step 4's release.py
                                       # refuses without them
-make zepton voxelcop                  # the same: Zepton, and VoxelCopter after
-                                      # `make mega` (it is a kern_mega package)
+make zepton domino voxelcop           # the same: Zepton, Cuban Dominoes, and
+                                      # VoxelCopter after `make mega` (it is a
+                                      # kern_mega package)
 make doomhdd                          # doomhdd.img, PROGRAMS/DOOM; needs clang
 make apple2rom && make apple2disk     # apple2*.img -- apple2rom fetches the
                                       # ROM once; `make clean` spares it

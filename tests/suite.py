@@ -4026,11 +4026,11 @@ SOAK = [
         "Cuban Dominoes (§153.4): two QEMU guests on a null modem that damages bytes and is pulled once - port "
         "search, deal, a hand as rivals with both tables alike at every count, a peer that starts again",
         needs=("qemu", "nasm"), timeout=240,
-        wants=("build/domino.img", "build/domino.bin", "build/domino.gen.asm", "build/os8088.img")),
+        wants=("build/domino360.img", "build/domino.bin", "build/domino.gen.asm", "build/os8088.img")),
     Row("dominolinkmega", "soak", py("tests/domino_link.py", "--mega"), 80.0,
         "Cuban Dominoes (§153.4): dominolink with kern_mega on both guests",
         needs=("qemu", "nasm"), timeout=240,
-        wants=("build/domino.img", "build/domino.bin", "build/domino.gen.asm", "build/mega.img", "build/megak/kernel.bin")),
+        wants=("build/domino360.img", "build/domino.bin", "build/domino.gen.asm", "build/mega.img", "build/megak/kernel.bin")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,
         "WireBall 8088 physics: center/end contact, paddle motion, ball extent, "
         "rally acceleration, swept end contact and remaining substep motion (SPEC.md 109)",

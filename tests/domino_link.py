@@ -46,7 +46,7 @@ class Machine(W.Machine):
 
     def __init__(self, directory, index):
         super().__init__(directory, index, app='domino', filename='DOMINO.O88',
-                         disk=str(D.BUILD / 'domino.img'), prefix='_')
+                         disk=str(D.BUILD / 'domino360.img'), prefix='_')
 
     def get(self, name, off=0, n=2):
         return int.from_bytes(self.readseg(self.seg, MAP[name] + off, n), 'little')

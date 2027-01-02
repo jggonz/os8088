@@ -153,7 +153,7 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
 OPTIONAL_DATA = [*PAIRED_MEDIA,
-            "domino.img", "domino120.img", "domino720.img", "domino360.img",
+                 "domino360.img",
                  "text.img", "text120.img", "text720.img", "text360.img",
                  "zepton.img", "zepton120.img", "zepton720.img", "zepton360.img",
                  "volt.img", "volt120.img", "volt720.img", "volt360.img",

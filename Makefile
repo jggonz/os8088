@@ -25683,18 +25683,13 @@ $(eval $(call CC_PACKAGE,domino,domino,,$(DOMINO_PARTS)))
 $(BUILD)/domino.raw.asm: $(wildcard apps/domino/*.c) apps/domino/dm.h
 $(BUILD)/domino.bin: $(wildcard apps/domino/*.inc) apps/byteopoly/bp_cable.inc apps/os88cable.inc \
                      apps/os88data.inc apps/os88ui.inc
-DOMINO_DISKS := $(addprefix $(BUILD)/,domino.img domino360.img domino720.img domino120.img)
 .PHONY: domino dominodisk dominohost
-#> [Applications] domino :: Cuban Dominoes, double nine for one or two players (SPEC.md 153)
+#> [Applications] domino :: Cuban Dominoes, double nine for one to four players (Wire-downloadable, SPEC.md 153)
 domino: $(BUILD)/domino.o88
-#> [Applications] dominodisk :: Cuban Dominoes' own disk in all four floppy geometries
-dominodisk: $(DOMINO_DISKS)
-$(BUILD)/domino.img: DOMINO_SIZE = 1440
-$(BUILD)/domino120.img: DOMINO_SIZE = 1200
-$(BUILD)/domino720.img: DOMINO_SIZE = 720
-$(BUILD)/domino360.img: DOMINO_SIZE = 360
-$(DOMINO_DISKS): $(BUILD)/domino.o88 apps/domino/README.TXT tools/os88disk.py
-	python3 tools/os88disk.py --size $(DOMINO_SIZE) -o $@ $(BUILD)/domino.o88 apps/domino/README.TXT $(APPDATAFOLDER)
+#> [Applications] dominodisk :: Cuban Dominoes' own 360KB disk, for local use: no release carries it
+dominodisk: $(BUILD)/domino360.img
+$(BUILD)/domino360.img: $(BUILD)/domino.o88 apps/domino/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/domino.o88 apps/domino/README.TXT $(APPDATAFOLDER)
 #> [Test] dominohost :: Cuban Dominoes' rules and its cable protocol, on the host
 dominohost: | $(BUILD)
 	@set -e; for t in rules link; do \
