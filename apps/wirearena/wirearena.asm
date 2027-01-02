@@ -7410,7 +7410,13 @@ WA_VAR wa_saddr6,6
 WA_VAR wa_snfld,OS88LINE_SZ        ;   the nick's field and its text
 WA_VAR wa_snick,WS_NKMAX
 WA_VAR ud_blk,UD_SIZE              ; UDP (os88udp.inc)
-WA_VAR wa_lkwant,1                 ; a network wanted: 2 local, 3 by address
+WA_VAR wa_udport,2                 ; ...its port: WL_PORT, or a room's MT_PORT
+WA_VAR mt_blk,MT_SIZE              ; the room's ticket (os88match.inc)
+WA_VAR wa_rmgate,1                 ; 1: its match waits for all its players
+WA_VAR wa_lkshut,1                 ; 1: the UDP port is still to be let go
+WA_VAR wa_lkbusy,1                 ; ticks somebody else has had it (18 at most)
+WA_VAR wa_lkwant,1                 ; a network wanted: 2 local, 3 by address,
+                                   ; 4 a room's (wa_splay's numbers)
 WA_VAR wa_lktries,2                ; ...ticks it has been asked
 WA_VAR rw_blk,RW_SIZE              ; the card (os88raw.inc)
 WA_VAR wa_lknet,1                  ; 1: linking on the card, not the cable

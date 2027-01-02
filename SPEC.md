@@ -268577,7 +268577,38 @@ typed bodies:
 - **UDP**: `apps/os88udp.inc` on ETHER.DRV's UDP verbs (§72.24), port
   **30088**. HELLO is broadcast to 255.255.255.255 and also sent to a typed
   address. Play's `Local Network` takes UDP and falls back to raw frames
-  when there is no address.
+  when there is no address in 90 ticks, or no UDP at all, after `ud_close`
+  has given the port back. **The port in another program's hands**
+  (`NETE_BUSY`: a WireGames lobby or server on this machine) is not that:
+  the raw claim would silence the other program. WireArena asks again each
+  tick for as long as it takes, and from the 18th refusal running says
+  *Another program is using the network.*
+
+**A WireGames room** (§155.7, §155.8). `wa_lkinit` reads the ticket with
+`mt_arg`, and `[mt_blk+MT_ON]` is then 1 until the player leaves the room for
+a carrier of his own. The match is the one above, on UDP, with these
+differences:
+
+- The port is `MT_PORT` 30155 (`wa_udport`), asked for from the window's
+  first tick. In a room it is UDP or nothing, as it is by address.
+- Play shows a fifth item, `Room Match` (`WA_SROOM`), which is in the list
+  only then. Row 0 says *Room match: waiting. Link menu: play by cable.* and,
+  once somebody is bound, *Room match, players here: 2 of 3*.
+- The identity is `mt_ident`'s: its high word is the room's tag, and the
+  maker's is the lowest, so seat 0 is slot 0 and the host.
+- HELLO goes to the ticket's address, and is never broadcast. The maker of
+  three or four has no address and only listens. PEERS does the rest.
+- **The filter.** A HELLO or a PEERS entry whose identity's high word is not
+  the tag makes no record (`wa_rmtag`). In a room of two, a datagram from any
+  address but the other's is dropped before it is read (`ud_take`).
+- **It is Ready by itself**, and the maker draws the match tag once *players* - 1
+  are bound and Ready (`wa_rmwait`, `wa_rmgate`). With some of them here and some not,
+  the maker's button says Ready, and it starts the match without the rest
+  (`wa_rmshort`). Only the room's first match is like that. After it the
+  window is the ordinary linked one, where each player presses Ready.
+- The Link menu's commands and Play's other items leave the room: nobody
+  bound, not ready, a new identity, and the port let go, from the tick if the
+  card is busy (`wa_lkshutq`).
 
 **A body**: byte 0 is the TYPE. The last two bytes are CRC-16/CCITT-FALSE
 (initial FFFFh, polynomial 1021h) over the bytes before them. Each type has
@@ -268649,7 +268680,8 @@ another tag is dropped.
   Hercules, `wamono`.
 - The link, on QEMU (no NIC on MartyPC, and two machines): `walink`,
   `walinknet`, `walinkudp`, `walinkip`, `walink4`, `walink4ip`,
-  `wactflink`, `wamodeslink`; with kern_mega at both ends, `walinkmega`,
+  `wactflink`, `wamodeslink`, and from a WireGames room `wgarena`
+  (`tests/wgprobe_arena.py`); with kern_mega at both ends, `walinkmega`,
   `walinkmeganet`, `walinkmegaudp` and `walinkmegaip`.
 - kern_mega's ports (`tests/megaport.txt`): `mega-walift`, `mega-wamodes`,
   `mega-waroutes`, `mega-wabots` and `mega-wabotarms` on Bochs, and

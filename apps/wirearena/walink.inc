@@ -81,8 +81,14 @@ WL_COLS     equ (WS_RM - 8) / 8
 %include "os88cable.inc"
 RW_ETYPE    equ 0x88B5          ; IEEE 802's local experimental EtherType
 %include "os88raw.inc"          ; ...and over the card (LINK-PLAN 12)
-UD_PORT     equ 30088           ; WireArena's UDP port (NET-PLAN 3)
+WL_PORT     equ 30088           ; WireArena's UDP port (NET-PLAN 3), and a
+%define UD_PORT [wa_udport]     ; room's MT_PORT (SPEC.md 155.8)
 %include "os88udp.inc"          ; ...or on UDP, by broadcast and by address
+%define MT_TICKETONLY
+%include "os88match.inc"        ; A WIREGAMES ROOM's ticket: [mt_blk+MT_ON] is
+                                ; 1 in a room's match, until the player leaves
+                                ; the room for a carrier of his own
+WA_SROOM    equ 4               ; ...and what Play says then: Room Match
 
 ; wa_lkup - ZF = 0 when a carrier is up: the cable's lease, the card's raw
 ; claim, or the UDP port. Keeps every register
@@ -117,6 +123,9 @@ wa_lksend:
     or ax, [wa_lkpmac]
     or ax, [wa_lkpmac+2]
     jnz .to                     ; (bound, or a PEERS named it: to it)
+    mov di, mt_blk+MT_PEER      ; (in a room: to its maker)
+    cmp byte [wa_splay], WA_SROOM
+    je .to
     mov di, wa_saddr6
     cmp byte [wa_splay], 3      ; (by address)
     je .to
@@ -147,9 +156,24 @@ wa_lkpoll:
 
 ; rw_take, ud_take - a body off the card (os88raw.inc, os88udp.inc): SI, CL
 ; its length, BX its source - which a HELLO's binding keeps - then checked
-; as the cable's are
-rw_take:
+; as the cable's are. IN A ROOM OF TWO a datagram from any address but the
+; other's is dropped; three or four link to each other, and the tag is what
+; each of them checks (wa_rmtag; SPEC.md 155.8)
 ud_take:
+    cmp byte [mt_blk+MT_ON], 0
+    je rw_take
+    cmp byte [mt_blk+MT_N], 2
+    jne rw_take
+    mov ax, [bx]
+    cmp ax, [mt_blk+MT_PEER]
+    jne wa_rmtag.out
+    mov ax, [bx+2]
+    cmp ax, [mt_blk+MT_PEER+2]
+    jne wa_rmtag.out
+    mov ax, [bx+4]
+    cmp ax, [mt_blk+MT_PEER+4]
+    jne wa_rmtag.out
+rw_take:
     push si
     push di
     mov si, bx
@@ -164,6 +188,81 @@ ud_take:
     pop di
     pop si
     jmp lk_frame
+
+; wa_rmtag - AX = an identity's high word: ZF = 1 when it may be one of ours,
+; which in a room's match is when it is the room's tag (mt_ident puts it
+; there). Keeps every register
+wa_rmtag:
+    cmp byte [mt_blk+MT_ON], 0
+    je .out
+    cmp ax, [mt_blk+MT_TAG]
+.out:
+    ret
+
+; wa_rmwait - ZF = 0 while a room's match waits for players who are not here
+; yet: fewer than its others bound, and its maker has not said to go on
+; without them (wa_lkready). Keeps every register
+wa_rmwait:
+    cmp byte [wa_rmgate], 0
+    je wa_rmtag.out
+    push ax
+    call wa_lkbcount
+    inc ax
+    cmp al, [mt_blk+MT_N]
+    sbb al, al                  ; (FFh: fewer)
+    and al, al
+    pop ax
+    ret
+
+; wa_rmshort - ZF = 0 when this is the room's maker, somebody is here, and
+; somebody is not: what Ready then means is START WITHOUT THEM. Keeps every
+; register
+wa_rmshort:
+    push ax
+    cmp byte [mt_blk+MT_SEAT], 1
+    sbb al, al
+    and al, [wa_lkst]           ; (0: not the maker, or not ready himself)
+    jz .out
+    call wa_lklinked
+    jz .out
+    call wa_rmwait
+.out:
+    pop ax
+    ret
+
+; wa_rmleave - the room's match left for a carrier of the player's own, if
+; this was one: nobody bound, not ready, an identity of no room's. The port
+; is wa_lkshutq's
+wa_rmleave:
+    cmp byte [mt_blk+MT_ON], 0
+    je .out
+    xor ax, ax
+    mov [mt_blk+MT_ON], al
+    mov [wa_rmgate], al
+    mov [wa_lkpn], al
+    mov [wa_lkst], al
+    mov [wa_lktag], al
+    cmp byte [wa_splay], WA_SROOM ; (the Link menu: a cable. Play has put
+    jne .id                     ; its own pick there already)
+    inc ax
+    mov [wa_splay], al
+.id:
+    jmp wa_lknewid
+.out:
+    ret
+
+; wa_lkshutq - the UDP port, if it is still to be let go: CF = 1 not yet
+; (another task is in the driver: again next tick). Gone, the next one
+; asked for is WireArena's own. Keeps all but AX
+wa_lkshutq:
+    cmp byte [wa_lkshut], 0
+    je .out                     ; (CF = 0)
+    call ud_close
+    jc .out
+    mov word [wa_udport], WL_PORT
+    mov byte [wa_lkshut], 0     ; (CF = 0 still)
+.out:
+    ret
 
 ; wa_lknetgo - Play: local network (AL = 2) or internet (3): the cable let
 ; go; the card is the window's tick's to open (wa_lknettry), as UDP waits
@@ -180,8 +279,13 @@ wa_lknetgo:
 
 ; wa_lknettry - the window's tick, a network wanted and not up: UDP, once
 ; the stack has an address; on the local network, raw frames if no address
-; comes in ~5 s (no DHCP, no static address: NET-PLAN 1)
+; comes in ~5 s (no DHCP, no static address: NET-PLAN 1). In a room, or by
+; address, UDP or nothing. THE PORT TAKEN (a WireGames lobby or server on
+; this machine) is asked for again for as long as it takes, and said: the
+; raw claim would silence whoever has it (SPEC.md 155.9)
 wa_lknettry:
+    call wa_lkshutq
+    jc .out
     cmp byte [wa_lkwant], 0
     je .out
     call ud_open
@@ -191,28 +295,38 @@ wa_lknettry:
     mov word [lk_blk+LK_MSG], wa_lm_udp
 .out:
     ret
+.busy:
+    mov word [wa_lktries], 0    ; (the wait for an address is from when the
+    inc byte [wa_lkbusy]        ; port is ours)
+    cmp byte [wa_lkbusy], 18    ; (a moment's: another task in the driver)
+    jb .out
+    dec byte [wa_lkbusy]
+    mov word [lk_blk+LK_MSG], wa_lm_busy
+    ret
 .not:
+    cmp ax, NETE_BUSY
+    je .busy
+    mov byte [wa_lkbusy], 0
     cmp ax, NETE_NOLINK         ; REFUSED (no card, no driver): said once,
     jne .stop                   ; not asked again a tick - each ask loads
-    inc word [wa_lktries]       ; the driver off the disk again
-    cmp byte [wa_lkwant], 3     ; (by address: UDP or nothing)
-    je .out
+    mov word [lk_blk+LK_MSG], wa_lm_addr ; the driver off the disk again
+    inc word [wa_lktries]
+    cmp byte [wa_lkwant], 2     ; (by address or in a room: UDP or nothing)
+    jne .out
     cmp word [wa_lktries], 90
     jb .out
-    mov byte [wa_lkwant], 0
-    call rw_open
-    jc .none
-    mov byte [wa_lknet], 1
-    mov word [lk_blk+LK_MSG], wa_lm_neth
-    ret
+    jmp .raw
 .stop:
-    cmp byte [wa_lkwant], 3     ; (local: raw frames may still be had)
-    mov byte [wa_lkwant], 0
-    jne .raw
+    cmp byte [wa_lkwant], 2     ; (local: raw frames may still be had)
+    je .raw
 .none:
+    mov byte [wa_lkwant], 0
     mov word [lk_blk+LK_MSG], wa_lm_nonet
     ret
 .raw:
+    call ud_close               ; (the port is ours from the first try on, an
+    jc .out                     ; address or none: given back first, or asked
+    mov byte [wa_lkwant], 0     ; again next tick)
     call rw_open
     jc .none
     mov byte [wa_lknet], 1
@@ -277,14 +391,22 @@ wa_pstore:
 ; card; on the cable, the one there is), AL = its index, CF = 0. One not in
 ; the table yet takes a free record (its address set, the rest zero) - by
 ; a HELLO in the window, never in a match (a stranger's would hold the
-; event queue: nobody would ack); CF = 1 when it may not, or none is free.
-; Keeps all but AX
+; event queue: nobody would ack); CF = 1 when it may not, or none is free, or
+; the HELLO (SI) is not one of our room's. Keeps all but AX
 wa_pfind:
     push bx
     push cx
     push si
     push di
     mov ah, al
+    cmp al, WL_HELLO
+    jne .room
+    push ax
+    mov ax, [si+6]              ; (its identity's high word)
+    call wa_rmtag
+    pop ax
+    jne .full
+.room:
     xor al, al
     cmp byte [wa_lknet], 0
     jne .card
@@ -347,18 +469,22 @@ wa_pfind:
     pop bx
     ret
 
-; wa_lkcable - back to the cable (or nothing): the card given back
+; wa_lkcable - back to the cable (or nothing): the card given back, and the
+; room left
 wa_lkcable:
+    call wa_rmleave
     call rw_close
-    call ud_close
     mov byte [wa_lknet], 0
     mov byte [wa_lkwant], 0
-    ret
+    mov byte [wa_lkshut], 1     ; (now if it can be, else from the tick)
+    jmp wa_lkshutq
 
 ; --- the window -------------------------------------------------------------
 
 ; wa_lkinit - the window is open: an identity, Automatic, the timer
 wa_lkinit:
+    mov word [wa_udport], WL_PORT
+    call mt_arg                 ; (the ticket, SPEC.md 155.7: entry proc only)
     call wa_lknewid
     call lk_crcinit             ; (the CRC's table: both carriers' - it was
     mov byte [wa_lkfull], 1     ; built only when a serial port opened)
@@ -366,14 +492,33 @@ wa_lkinit:
     mov byte [wa_lkdiff], 1     ; may change all three)
     mov byte [wa_lkbots], WA_NFIG ; (alone: all three; linked, two)
     mov word [lk_blk+LK_MSG], wa_ms_setup ; (no carrier until Play says so:
-    call wa_sinit               ; the match setup, NET-PLAN 2)
+    cmp byte [mt_blk+MT_ON], 0  ; the match setup, NET-PLAN 2)
+    je .setup
+    mov al, WA_SROOM            ; A ROOM'S MATCH: its port, asked for from the
+    mov [wa_splay], al          ; first tick on; Ready by itself, and started
+    mov [wa_lkwant], al         ; once everyone is here
+    mov word [lk_blk+LK_MSG], wa_lm_addr
+    mov word [wa_udport], MT_PORT
+    mov byte [wa_lkbots], 2     ; (linked: two at most)
+    mov byte [wa_lkst], 1
+    mov byte [wa_rmgate], 1
+.setup:
+    call wa_sinit
     mov bx, [wa_win]
     mov ax, 1
     call OSAPI_WM_TIMER
     ret
 
-; wa_lknewid - a fresh nonzero identity (the clock and the generator)
+; wa_lknewid - a fresh nonzero identity (the clock and the generator; in a
+; room the seat and the tag, so that its maker's is the lowest)
 wa_lknewid:
+    cmp byte [mt_blk+MT_ON], 0
+    je .own
+    call mt_ident
+    mov [wa_lkid], ax
+    mov [wa_lkid+2], dx
+    ret
+.own:
     call OSAPI_RAND
     mov [wa_lkid], ax
     call pit_now
@@ -539,6 +684,16 @@ wa_lkhello:
     cmp byte [wa_lkpn], 0
     jne .out
 .room:
+    cmp byte [mt_blk+MT_ON], 0  ; (a room's: to its maker, until all are here;
+    je .all                     ; the maker of three or four, who has no
+    mov al, [wa_lkpn]           ; address to ask, only listens)
+    inc ax
+    cmp al, [mt_blk+MT_N]
+    jae .out
+    mov ax, [mt_blk+MT_PEER]
+    or ax, [mt_blk+MT_PEER+2]
+    jz .out
+.all:
     push ds                     ; the HELLO to everyone: bound to nobody
     pop es
     mov di, wa_pc
@@ -621,8 +776,11 @@ wa_lkpeersin:
     ret
 
 ; wa_lkpeer1 - SI = a PEERS entry (identity, address): a record for it
-; unless it is us or one we have. Keeps SI
+; unless it is us, one we have or (in a room) not of its match. Keeps SI
 wa_lkpeer1:
+    mov ax, [si+2]
+    call wa_rmtag
+    jne .out
     mov ax, [si]
     cmp ax, [wa_lkid]
     jne .other
@@ -888,6 +1046,8 @@ wa_lkstart:
 .all:
     cmp byte [wa_lktag], 0
     jne .tagged
+    call wa_rmwait              ; (a room's: not before they are all here)
+    jnz .out
     call OSAPI_RAND
     or al, al
     jnz .t
@@ -952,6 +1112,7 @@ wa_phost:
 ; wa_lkplay - into the match: the host's arena, our width
 wa_lkplay:
     mov byte [wa_lkst], 2
+    mov byte [wa_rmgate], 0     ; (the next one: whoever presses Ready)
     mov word [wa_lkbeat], 0     ; (HELLOs saying 2, now)
     sub word [wa_lkbeat], WL_BEAT
     call wa_lkhello
@@ -982,6 +1143,12 @@ wa_lkplay:
 ; wa_lkcmd - the Link menu: AL = Automatic, COM1, COM2, Disconnect (the
 ; rest is the setup's: NET-PLAN 9.9)
 wa_lkcmd:
+    cmp al, 3                   ; (Disconnect in a room: Offline)
+    jne .in
+    cmp byte [wa_splay], WA_SROOM
+    jne .in
+    mov byte [wa_splay], 0
+.in:
     push ax
     call wa_lkcable             ; (Automatic, COM1, COM2, Disconnect: the
     pop ax                      ; card's claim given back)
@@ -998,8 +1165,14 @@ wa_lkcmd:
 .off:
     jmp lk_disconnect
 
-; wa_lkready - Ready, toggled (the setup's button, Space or Enter)
+; wa_lkready - Ready, toggled (the setup's button, Space or Enter) - or, by a
+; room's maker with some of its players not here, started without them
 wa_lkready:
+    call wa_rmshort
+    jz .toggle
+    mov byte [wa_rmgate], 0
+    ret
+.toggle:
     xor byte [wa_lkst], 1
     and byte [wa_lkst], 1
     jnz .r
@@ -1375,12 +1548,32 @@ wa_lkline:
     mov si, [lk_blk+LK_MSG]     ; row 0: what the link is doing
     call wa_lklinked
     jnz .linked
+    cmp byte [mt_blk+MT_ON], 0  ; (in a room, up: who is waited for, not
+    je .lone                    ; where we are)
+    cmp si, wa_lm_udp
+    jne .copy
+    mov si, wa_lm_room
+.lone:
     cmp si, wa_lm_udp           ; (on the network: where, for a host to
     jne .copy                   ; give out to players joining by address)
     call wa_lkcpy
     mov si, ud_blk+UD_IP
     jmp wa_lkip
 .linked:
+    cmp byte [mt_blk+MT_ON], 0
+    je .carrier
+    mov si, wa_lt_room
+    call wa_lkcpy
+    call wa_lkbcount            ; "2 of 3"
+    add al, '1'
+    stosb
+    mov si, wa_lt_of
+    call wa_lkcpy
+    mov al, [mt_blk+MT_N]
+    add al, '0'
+    stosb
+    ret
+.carrier:
     cmp byte [wa_lknet], 0
     je .com
     mov si, wa_lt_onet
@@ -1471,6 +1664,9 @@ wa_lkrow:
 .o3:
     ret
 .hint:
+    mov si, wa_lt_hroom
+    call wa_rmwait
+    jnz .h
     mov si, wa_lt_hhost
     call wa_lkhost
     jnz .h
@@ -1604,6 +1800,11 @@ wa_lm_addr:     db 'Asking the network for an address...', 0
 wa_lm_udp:      db 'On the network at ', 0
 wa_lm_neth:     db 'Looking on Ethernet...', 0
 wa_lm_nonet:    db 'No Ethernet card (ETHER.DRV)', 0
+wa_lm_busy:     db 'Another program is using the network.', 0
+wa_lm_room:     db 'Room match: waiting. Link menu: play by cable.', 0
+wa_lt_room:     db 'Room match, players here: ', 0
+wa_lt_of:       db ' of ', 0
+wa_lt_hroom:    db 'Waiting for the rest. Host: Ready starts now.', 0
 wa_lt_you:      db 'YOU', 0
 wa_lt_host:     db '(host)', 0
 wa_lt_st:       dw wa_lt_s0, wa_lt_s1, wa_lt_s2
