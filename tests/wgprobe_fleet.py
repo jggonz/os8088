@@ -223,7 +223,7 @@ def match(d, game, sy, picture=None, red=False, cga=False):
     net, ms, uart = L.wire(2), [], None
     try:
         P = L.player()
-        for k, nick in enumerate(('JORGE', 'ANA')):
+        for k, nick in enumerate(('PEDRO', 'ANA')):
             ms.append(P(d, k, net, disk(d, k, nick, game)))
             ms[k].up()
         wrote = [x[0] for x in G.together(ms[0], ms[1], GAME)]

@@ -57,7 +57,7 @@ import walift                                                   # noqa: E402
 sys.argv = ARGV
 
 GAME = 3
-NAMES = ('JORGE', 'ANA', 'RICK', 'DENISE', 'EVE')
+NAMES = ('PEDRO', 'ANA', 'RICK', 'DENISE', 'EVE')
 MEM = '1M'                      # the least a QEMU PC of ours boots with
 STRANGER = bytes([10, 7, 0, 99])
 WL_PORT = 30088

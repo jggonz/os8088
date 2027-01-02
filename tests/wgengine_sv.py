@@ -308,7 +308,7 @@ def start(p, who, game=2, tag=TAG, rid=RID):
             p.put(a, wg.d_join(SID, rid, k, 'P%d' % i, game, 1), card=card)
             p.put(a, wg.d_stay(SID, rid, k, True, 1), card=card)
         else:
-            p.put(a, wg.d_make(SID, k, 'JORGE', game, 1, 'FLEET', max(2, len(who))), rid, card)
+            p.put(a, wg.d_make(SID, k, 'PEDRO', game, 1, 'FLEET', max(2, len(who))), rid, card)
     p.tick(12)
     a, k = who[0]
     p.put(a, wg.d_start(SID, rid, k, 1), tag, a != wg.LOCAL)

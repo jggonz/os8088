@@ -212,7 +212,7 @@ def match(d, pkg, sy, shot=None):
     net, ms = L.wire(2), []
     try:
         P = L.player()
-        for k, nick in enumerate(('JORGE', 'ANA')):
+        for k, nick in enumerate(('PEDRO', 'ANA')):
             ms.append(P(d, k, net, disk(d, k, nick, pkg)))
             ms[k].up()
         a, b = ms

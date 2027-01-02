@@ -279735,14 +279735,14 @@ file, 11 a machine did not answer, 12 you were silent too long, 13 the server re
 14 the server stopped, 15 players too far apart for this game, 16 only the maker starts,
 17 the game is not on that machine.
 
-**One start, byte for byte.** Server sid `BEEFh`, room `5A30h` in slot 0, maker JORGE, ANA at key
+**One start, byte for byte.** Server sid `BEEFh`, room `5A30h` in slot 0, maker PEDRO, ANA at key
 `11 22 33 44`, tag `C0DEh`, the maker at 10.7.0.20. These are `wgproto`'s first vectors. `..` is zeros to the type's length.
 
 ```
 HERE  B7 47 01 10 EF BE 01 00 44 45 4E 20 50 43 20 20 20 20 20 20 01 08 01 01 ..
 JOIN  B7 47 01 03 EF BE 30 5A 11 22 33 44 41 4E 41 20 20 20 20 20 02 01 ..
 SEAT  B7 47 01 12 EF BE 30 5A 00 02 02 01 46 4C 45 45 54 20 20 20 20 20 20 20
-      4A 4F 52 47 45 20 20 20 01 41 4E 41 20 20 20 20 20 01 (18 of 00) 01 00 11 22
+      50 45 44 52 4F 20 20 20 01 41 4E 41 20 20 20 20 20 01 (18 of 00) 01 00 11 22
 STAY  B7 47 01 04 EF BE 30 5A 11 22 33 44 01 01 00 00
 GO    B7 47 01 14 EF BE 30 5A 11 22 33 44 DE C0 01 02 02 00 0A 07 00 14 CB 75 02 00 00 00
 GOT   B7 47 01 07 EF BE 30 5A 11 22 33 44 00 00 DE C0

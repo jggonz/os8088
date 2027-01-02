@@ -9,7 +9,7 @@ QEMU, for tests/wgroom.py's reason. tools/wiregames_server.py's own loop
 socket. No broadcast reaches anybody, either way, as through a router:
 
   1. With nothing typed neither machine finds a room.
-  2. JORGE types 10.7.0.1 with Connect to Address. ANA's is in WIREGAME.CFG.
+  2. PEDRO types 10.7.0.1 with Connect to Address. ANA's is in WIREGAME.CFG.
   3. He makes a room, which is put there and not on his own machine, leaves it
      with every LEAVE lost, and makes another: the server has one room.
   4. ANA joins it. Started, each has a ticket for the other's address.
@@ -121,7 +121,7 @@ def routed(d, pkg, played=lambda m: m.played(), look=lambda m, name: None):
     pc = Server(net)
     try:
         P = L.player()
-        for k, cfg in enumerate((['nick JORGE', 'room FLEET NIGHT'],
+        for k, cfg in enumerate((['nick PEDRO', 'room FLEET NIGHT'],
                                  ['nick ANA', 'server 10.7.0.1'])):
             ms.append(P(d, k, net, L.disk(d, k, cfg + ['game %d' % L.GAME], pkg)))
         a, b = ms
@@ -135,14 +135,14 @@ def routed(d, pkg, played=lambda m: m.played(), look=lambda m, name: None):
         check(True, 'the server, by its address')
         look(a, 'found')
         a.create()
-        check(a.mem('cl_server', 6) == SERVER and pc.rooms() == [('JORGE', 1, 0)],
+        check(a.mem('cl_server', 6) == SERVER and pc.rooms() == [('PEDRO', 1, 0)],
               'the room is on the server: %r' % pc.rooms())
         net.lose = lambda k, to, data: to == L.ALL or data[3:4] == bytes([wg.LEAVE])
         a.act('Leave')
         a.pace(1)
         was = len(pc.rooms())
         a.create()
-        check(was == 1 and pc.rooms() == [('JORGE', 1, 0)],
+        check(was == 1 and pc.rooms() == [('PEDRO', 1, 0)],
               'a LEAVE lost and a new room: one room, %r' % pc.rooms())
         net.lose = lambda k, to, data: to == L.ALL
         rid = pc.table.live_rooms()[0].rid.to_bytes(2, 'little')

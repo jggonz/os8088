@@ -73,7 +73,7 @@ class Rig:
 
     # the usual room
     def room(self, game=2, seats=2, others=((B, KB, 'ANA'),), ready=True):
-        self.put(A, wg.d_make(SID, KA, 'JORGE', game, 1, 'FLEET', seats))
+        self.put(A, wg.d_make(SID, KA, 'PEDRO', game, 1, 'FLEET', seats))
         for a, k, n in others:
             self.put(a, wg.d_join(SID, RID, k, n, game, 1))
         if ready:
@@ -129,7 +129,7 @@ def vectors():
     v = spec_vectors()
     eq(sorted(v), sorted(('HERE', 'JOIN', 'SEAT', 'STAY', 'GO', 'GOT', 'RUN', 'ticket')), 'vectors')
     rig = Rig(slots=8)
-    rig.put(A, wg.d_make(SID, KA, 'JORGE', 2, 1, 'FLEET', 2))
+    rig.put(A, wg.d_make(SID, KA, 'PEDRO', 2, 1, 'FLEET', 2))
     rig.run(1)
     here = [d for a, d in rig.out if a == wg.BROADCAST]
     eq(here, [v['HERE']], 'HERE')
@@ -137,7 +137,7 @@ def vectors():
     ana = wg.Client('ANA', lambda a, d: sent.append((a, d)) or True)
     ana.take(A, v['HERE'], 0)
     eq((ana.servers[0].name, ana.servers[0].flags), (b'DEN PC      ', 1), 'HERE read')
-    page = wg.d_list(SID, 1, [wg.list_record(RID, 2, 1, 1, 2, 0, 'FLEET', 'JORGE')])
+    page = wg.d_list(SID, 1, [wg.list_record(RID, 2, 1, 1, 2, 0, 'FLEET', 'PEDRO')])
     ana.take(A, page, 0)
     ana.join(ana.rows[0], KB, 0)
     ana.tick(0)
@@ -276,7 +276,7 @@ def rooms():
     eq(len(r.taken()), 2, '... and no other')
     rig.put(B, wg.d_join(SID, RID, KC, 'ANA', 2, 1))
     eq((len(r.taken()), r.members[1].key), (2, KC), 'a new key: the old seat left first')
-    rig.put(A, wg.d_make(SID, KD, 'JORGE', 1, 1, 'OTHER', 2), rnd=0x7770)
+    rig.put(A, wg.d_make(SID, KD, 'PEDRO', 1, 1, 'OTHER', 2), rnd=0x7770)
     eq((r.state, rig.s.rooms[1].state), (CLOSING, OPEN), 'the maker makes another')
     eq([no_of(d) for a, d in rig.run(1) if a == B], [(7, 0)], 'and his guest is told')
 
@@ -436,7 +436,7 @@ def rooms():
 
     # the local player, and stopping
     rig = Rig(takes=False)
-    rig.put(wg.LOCAL, wg.d_make(SID, KA, 'JORGE', 2, 1, 'FLEET', 2), card=False)
+    rig.put(wg.LOCAL, wg.d_make(SID, KA, 'PEDRO', 2, 1, 'FLEET', 2), card=False)
     far = wg.address('82.1.2.3', 40000)
     rig.put(far, wg.d_join(SID, RID, KB, 'ANA', 2, 1))
     rig.put(far, wg.d_stay(SID, RID, KB, True, 1))
@@ -585,10 +585,10 @@ def client():
             c.tick(t & 0xFFFF)
         return [d[3] for _, d in out]
     here = wg.d_here(SID, 1, 'DEN PC', 1, 8, 1, 1)
-    row = wg.d_list(SID, 1, [wg.list_record(RID, 2, 1, 1, 2, 0, 'FLEET', 'JORGE')])
+    row = wg.d_list(SID, 1, [wg.list_record(RID, 2, 1, 1, 2, 0, 'FLEET', 'PEDRO')])
 
     def seat(gen=1, reason=0, state=0, key=KB):
-        return wg.d_seat(SID, RID, state, 2, 2, 1, 'FLEET', [('JORGE', 1), ('ANA', 1)],
+        return wg.d_seat(SID, RID, state, 2, 2, 1, 'FLEET', [('PEDRO', 1), ('ANA', 1)],
                          gen, reason, key)
 
     def goes(gen=2, tag=TAG, to=A, flags=(False, False)):
@@ -1141,7 +1141,7 @@ def process():
         home = wg.address('127.0.0.1', int(m[1]))
         began = time.monotonic()
         cs = []
-        for n in ('JORGE', 'ANA'):
+        for n in ('PEDRO', 'ANA'):
             s = udp()
             socks.append(s)
             c = wg.Client(n, lambda a, d, s=s: s.sendto(d, wg.unaddress(a)) > 0)

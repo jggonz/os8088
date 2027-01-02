@@ -4,7 +4,7 @@
 ; SYSTEM\APPDATA\WIREGAME.CFG (SPEC.md 155.10), through apps/os88data.inc:
 ; lines of `key value`, 512 bytes at most.
 ;
-;   nick JORGE
+;   nick PEDRO
 ;   room FLEET NIGHT
 ;   game 2                 the game Create offers first
 ;   server 10.7.0.1        what Connect to Address holds

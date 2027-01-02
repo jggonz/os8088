@@ -254,7 +254,7 @@ def ring(m, data):
 def rooms():
     """A HERE and eight LIST pages: fifteen rooms, one full, one playing, one of
     a game and one of a revision this lobby does not know."""
-    rows = [(2, 1, 1, 2, 0, 'FLEET NIGHT', 'JORGE'), (3, 1, 2, 4, 0, 'ARENA', 'ANA'),
+    rows = [(2, 1, 1, 2, 0, 'FLEET NIGHT', 'PEDRO'), (3, 1, 2, 4, 0, 'ARENA', 'ANA'),
             (1, 1, 2, 2, 0, 'FIRST TO 11', 'DENISE'), (4, 1, 1, 2, 2, 'LONG GAME', 'RICK'),
             (5, 1, 1, 2, 0, 'DOUBLE NINE', 'PAPO'), (9, 1, 1, 2, 0, 'FUTURE', 'EVE'),
             (2, 2, 1, 2, 0, 'OLD RULES', 'SAM')]
@@ -267,7 +267,7 @@ def rooms():
 def seat(you):
     """The room of 155.10's second picture, from seat `you`."""
     return wg.d_seat(SID, RID, 0, 3, 4, you, 'ARENA',
-                     [('ANA', 1), ('JORGE', 1), ('DENISE', 2), ('', 0)], 1, 0, KEY)
+                     [('ANA', 1), ('PEDRO', 1), ('DENISE', 2), ('', 0)], 1, 0, KEY)
 
 
 def sit(m):
@@ -426,7 +426,7 @@ def rooms_for(games, pkg, out=None):
         d = Path(d)
         try:
             P = L.player()
-            for k, nick in enumerate(('JORGE', 'ANA')):
+            for k, nick in enumerate(('PEDRO', 'ANA')):
                 ms.append(P(d, k, net, pair_disk(d, k, nick, pkg)))
                 ms[k].up()
             a, b = ms

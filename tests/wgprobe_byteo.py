@@ -185,7 +185,7 @@ def probe(d, pkg, syms, out=None):
         return who
     try:
         P = L.player()
-        for k, nick in enumerate(('JORGE', 'ANA')):
+        for k, nick in enumerate(('PEDRO', 'ANA')):
             ms.append(P(d, k, net, disk(d, k, nick, pkg)))
             ms[k].up()
         got = G.together(ms[0], ms[1], GAME)

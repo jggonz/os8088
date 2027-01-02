@@ -4,21 +4,21 @@
     python3 tests/wglan.py              # the row
     python3 tests/wglan.py --red        # the failing cases (below)
 
-QEMU, for tests/wgroom.py's reason. JORGE's machine and ANA's, each with a
+QEMU, for tests/wgroom.py's reason. PEDRO's machine and ANA's, each with a
 card, the shipped system disk and a WireGames disk whose WIREGAME.CFG holds a
 name and a game (WireFleet, which plays in a window). In order:
 
   1. Each says SEEK by itself as it opens.
-  2. JORGE presses Create... and Create: a room on his own machine. ANA's list
+  2. PEDRO presses Create... and Create: a room on his own machine. ANA's list
      shows it with nothing typed; she joins; each sees the other's name.
   3. Start is greyed until ANA presses Ready. Start: both go AWAY with a ticket
      for the other's address, both let the port go, and WireFleet opens on both.
   4. The game closed, Back to the Room on both: the room is open again with the
      same two in it.
   5. ANA leaves and every LEAVE is lost: her seat empties after 273 ticks.
-  6. She joins again and JORGE's machine is cut off the wire: she is back in
+  6. She joins again and PEDRO's machine is cut off the wire: she is back in
      Browse with *No answer.* and an empty list.
-  7. The wire mended, she joins once more and JORGE leaves: the room goes from
+  7. The wire mended, she joins once more and PEDRO leaves: the room goes from
      her list at once and she is told why.
 
 Not here: the game's own use of the port with the system disk out, which is
@@ -222,7 +222,7 @@ def lan(d, pkg):
     net, ms = wire(2), []
     try:
         P = player()
-        for k, nick in enumerate(('JORGE', 'ANA')):
+        for k, nick in enumerate(('PEDRO', 'ANA')):
             ms.append(P(d, k, net, disk(d, k, ['nick ' + nick, 'room FLEET NIGHT',
                                                'game %d' % GAME], pkg)))
         a, b = ms
@@ -232,11 +232,11 @@ def lan(d, pkg):
         check(all(any(s == (k, ALL, wg.d_seek()) for s in net.said) for k in (0, 1)),
               'each asks who is there')
         a.create()
-        check(a.members() == [('JORGE', 1)] and a.mem('cl_server', 6) == wg.LOCAL,
+        check(a.members() == [('PEDRO', 1)] and a.mem('cl_server', 6) == wg.LOCAL,
               'a room on his own machine')
         b.until(lambda: b.rooms() == [('FLEET NIGHT', 1, 2, 0)], 'ANA sees it', 10)
         b.join()
-        both = [('JORGE', 1), ('ANA', 1)]
+        both = [('PEDRO', 1), ('ANA', 1)]
         a.until(lambda: a.members() == both, 'he sees her', 10)
         check(b.members() == both, 'two in the room')
         check(not a.buttons()['Start'][0], 'Start is greyed: %s' % a.status())

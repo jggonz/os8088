@@ -179,7 +179,7 @@ def run(machine, disk, sy):
         lob.rest(2)
         check(lob.byte('cl_state') == wg.ROOM, 'the Room face')
         there = bytearray(G.seat(0))
-        there[24 + 9 + 8] = 2           # JORGE is ready: Start comes alive too
+        there[24 + 9 + 8] = 2           # PEDRO is ready: Start comes alive too
         px = priced(lob, 'someone ready', says(bytes(there)), says(G.seat(0)), (2,))
         check(px > 0, '...and it shows')
 
