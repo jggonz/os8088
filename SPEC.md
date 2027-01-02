@@ -279366,7 +279366,7 @@ on MartyPC.
 Six independent movable C packages (§73) on one on-demand Parlor disk
 (§24, all four geometries). Each owns an ordinary desktop window (§11)
 and all game state. Art ships inside each package. Lexical can also use
-a serial connection. Checkers and Star Hop can save to their own disk.
+a serial connection. Checkers, Star Hop and Reef Line can save to their own disk.
 The close box releases the instance. F2 starts a new
 game. A refusal of a finite sound cue never affects play.
 
@@ -279375,13 +279375,13 @@ game. A refusal of a finite sound cue never affects play.
 | LEXICAL | Two people play crossing words locally or across a null modem. The 15 by 15 board has letter and word multipliers. Players judge spelling. |
 | CHECKERS | English draughts on 8 by 8, compulsory jumps, multiple captures, crowning and loss when blocked. |
 | STARHOP | Chinese checkers on a 121-hole star. Move one space or chain hops to race into the opposite camp. |
-| REEFLINE | Original reef game. Drop shells or pearls into seven columns. Four in a straight line wins. A filled field without a line draws. |
+| REEFLINE | Drop red and gold disks in seven columns. Four in a straight line wins a round. The first player to win three rounds wins the match. |
 | HANGMAN | Guess letters from the keyboard or the on-screen alphabet. Repeated guesses are free. Reveal the answer on a loss. |
 | MAHJONG | Mahjong solitaire. Remove matching uncovered tiles free on at least one horizontal side. Support hints and recovery from blocked positions. |
 
 Lexical has a 600 by 304 logical desktop with labelled rows and columns,
 seven tiles per rack, recent plays, a bonus key and turn controls.
-The three games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
+The two games with an illustrated panel use 352 by 256 for play and a 192-wide control strip. A 200-line desktop halves vertical
 distances. Inspect the window display and content on each paint. Color
 and monochrome sprites are built at host time. Paint exposed content on
 demand and invalidate changed positions on input. No idle redraw loop.
@@ -279444,3 +279444,27 @@ store up to 32 undo entries, oldest first, as source and destination
 indices (1 through 121, both zero for a pass). Pad with zeroes to
 offset 510 and use the check word from §155.2. Do not mix histories
 between different modes.
+
+### 155.4 Reef Line board
+
+The 600 by 304 client has seven columns of six holes, a numbered selector,
+a landing guide, the last three moves and a best-of-five scoreboard.
+Distinguish the disks by pattern on monochrome displays. During a fall
+repaint the vacated and newly occupied holes. On timer refusal, settle
+immediately. Red starts each round. A full board with no line scores
+nothing. Enter after a result starts the next round, or a new match
+after the third win. M switches between the computer and a local second
+player and starts a fresh match.
+
+Use arrows to select, Enter or Space to drop, or go directly to a column
+by clicking or typing 1 through 7. H suggests a column. U undoes one
+local move or a human decision and its computer reply in the current
+round, including any point awarded. F1 toggles help and F2 resets the match.
+
+F3 and F4 write and read SYSTEM/APPDATA/REEFLINE.SAV (§19.9), one
+aligned 512-byte sector on the package volume. Save settled positions.
+Validate before replacing a game. The first nine bytes hold RL, version
+1, local flag, red wins, gold wins, move count, selected column, and
+result (0 playing, 1 red, 2 gold, 3 draw). Starting at offset 9 store the
+current round's columns in play order, zero-based. Pad with zeroes up
+to offset 510 and use the check word from §155.2.

@@ -70,3 +70,15 @@ The [eleven-round replay](../parlor/shots/starhop.gif) ends with a jump
 over Aqua. In the 4.77 MHz VGA test the Tab handler took 101,417 cycles,
 including the board update. The final package occupies 19,561 bytes on
 disk. F3 and F4 use a single sector on the Parlor disk.
+
+## Reef Line redesign • §155.4
+
+[Supplied design](../parlor/reefline-reference.png)
+
+- [ ] Fit seven columns, a landing guide and the score rail on four displays.
+      Inspect disk patterns and action labels on monochrome screens.
+- [ ] Play and undo scoring drops, draws and a best-of-five match. Verify
+      hints, local and computer turns, and the timer refusal path.
+- [ ] Save and resume a match with history and reject damaged records.
+- [ ] Exercise controls, measure an animated drop on an XT and check the
+      small kernel and four disk sizes. Replace the PR captures.

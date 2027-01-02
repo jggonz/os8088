@@ -427,7 +427,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | REDLINE | `apps/redline/redline.asm` | §103 | yes |
 | RLAPPLY | `apps/rlapply/rlapply.asm` | §103.6.5 | yes |
 | RUNCPM | `apps/runcpm/runcpm.asm` | §74 | yes |
-| Reef Line | `apps/parlor/reefline.asm` |  | yes |
+| Reef Line | `apps/parlor/reefline.asm` | §155.4 | yes |
 | Regulus Run | `apps/regulus/regulus.asm` | `docs/REGULUS-SPEC.md` | no |
 | RobotChess | `apps/roboches/roboches.asm` | §142 | yes |
 | SCRIBE | `apps/scribe/scload.asm` | §95 | no |
