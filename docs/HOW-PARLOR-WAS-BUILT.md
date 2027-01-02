@@ -3,25 +3,25 @@
 [Plan](plans/PARLOR-PLAN.md) · [ImageGen prompts](parlor/prompts.md)
 
 We started with a sheet of six mockups and a separate atlas of illustrations.
-Three finished games use a scene beside the board. We redesigned Lexical,
-Checkers and Star Hop using the supplied references.
+We redesigned five games using supplied references. Mahjong retains its
+illustrated panel from the original atlas.
 The design sheet is a sketch. The live boards follow the rules in §155.
 
 ![Concepts, before implementation](parlor/design.png)
 
 ## From images to a window
 
-Reef Line, Hangman and Mahjong have a 352 by 256 play surface.
-Their illustrated titles are 192 by 132 sprites, each with four colour
-planes, a monochrome image and a half-height CGA band. A turn leaves the
+Mahjong has a 352 by 256 play surface. Its 192 by 132 title sprite has
+four colour planes, a monochrome image and a half-height CGA band. A turn leaves the
 illustration alone. The blitter can walk overlapping window clips. When
 a display declines the native blit the fallback unpacks one row at a time.
 Live text uses the system face. The panel compares each line against its
 previous value to avoid drawing unchanged glyphs.
 
 The larger boards in [Lexical](parlor/lexical-reference.png),
-[Checkers](parlor/checkers-reference.png) and
-[Star Hop](parlor/starhop-reference.png) each use
+[Checkers](parlor/checkers-reference.png),
+[Star Hop](parlor/starhop-reference.png), [Reef Line](parlor/reefline-reference.png)
+and [Hangman](parlor/hangman-reference.png) each use
 600 by 304 logical pixels. We packed portraits and small objects from
 the supplied artwork alongside the game pieces. A 200-line screen halves
 the vertical coordinates. The package contains its own pictures, including
@@ -29,7 +29,7 @@ the separate one-bit artwork, and opens without an art disk.
 
 ## The first renderer
 
-Before either redesign we timed the opening S in the word-game prototype
+Before the redesigns we timed the opening S in the word-game prototype
 on a 4.77 MHz MartyPC VGA XT. The first implementation used generated C
 for its status comparisons and sprite dispatch. The handler took 192,470
 cycles (40.33 ms). Replacing those loops with small 8086 routines brought
@@ -46,8 +46,9 @@ scanlines and 1,058 string transitions including empty and full strings.
 Each game had its own worktree and a host harness around the same C file
 that runs on the 8088. We kept the layout, display selection, sound and
 window callbacks in the common package. The rules and pictures travel in
-the executable. Checkers and Star Hop need the game disk
-for their save slots.
+the executable. Checkers, Star Hop, Reef Line and solo Hangman use the
+same single-sector disk routine with a separate file per game. Leave a
+writable Parlor disk in the drive for F3 and F4.
 
 | Game | What to try | How a move is drawn |
 |---|---|---|
@@ -60,7 +61,7 @@ for their save slots.
 
 ![A diagonal win in Reef Line on the VGA XT](parlor/shots/reefline.gif)
 
-The animation uses 54 captures from the running VGA game. The test samples
+The animation uses 58 captures from the running VGA game. The test samples
 every two display frames during later drops and holds each distinct picture
 for 95 ms in the GIF. Playback is slowed down to show the path of a piece.
 The guest uses a timer for motion. If a timer is unavailable the piece lands
@@ -125,12 +126,55 @@ saved, undid all six moves, reloaded the same marbles and switched to local
 play. A host test also tries invalid holes, broken undo entries and bad
 checksums. A failed load leaves the game intact.
 
+### Reef Line on a seven-column board
+
+![The third round against the computer](parlor/shots/reefline-vga.png)
+
+The [design](parlor/reefline-reference.png) shows a tied match and the next
+landing in column four. We played two complete rounds against the computer,
+then twenty more drops to reach a legal position with that same score and
+guide. The player inputs were `1362354`, `11377` and `1257345372`, pressing
+Enter between rounds. In the local replay above, Undo takes back the winning
+point and Hint finds the diagonal again. Loading a save reconstructs the
+columns in scratch space, rejecting drops above a full column or after a win.
+
+On the first pass the opening 1 took 246,308 cycles (51.61 ms). The final
+build stamps the old heading and its empty arrow area together. A direct
+drop in another column skips a new landing preview, and the side token
+updates on the next timer tick. The first callback took 177,888 cycles
+(37.27 ms), 27.8% fewer. Motion normally changes just the two adjacent holes.
+Red has an open centre and gold a solid one in [mono](parlor/shots/reefline-herc.png).
+
+### Hangman at sunset
+
+![Guessing a word in Retro Tech](parlor/shots/hangman.gif)
+
+The [reference](parlor/hangman-reference.png) provides the desert, portrait,
+arrows and letter shapes. We split the sky behind the figure into its own
+strip. A miss adds one part and a new round restores the strip. All 49
+transitions between zero and six misses matched a full repaint in host
+checks. The first four miss keys use the large keyboard artwork. Five and
+six use a closer spacing to keep every miss visible.
+
+Each letter costs 48 bytes for the tall and half-height one-bit masks.
+A small 8086 routine tints one letter at a time into a reusable 176-byte
+tile. This saves 3,328 bytes of stored colour planes. The full game fits
+a 128 KB PC with the small kernel. Five solo rounds draw from 240 words
+across 12 categories. The score includes a bonus for unused tries. A duel
+masks the setter's input and never saves the secret.
+
+To reproduce the illustration, `--showcase` stages a disposable disk with
+a valid third-round save. The game loads it using F4, then the test enters
+the letters by keyboard and mouse. The word is KEYBOARD, the score is
+240 and I, N, S and T are the four misses. The normal disk contains no
+prefilled save. The seven frames in the animation are settled guest screens.
+
 ## Final measurements
 
 On the redesigned Lexical board we timed P in PIXEL. Sampling the following
 I with `flicker()` showed three changing frames and at most 37 transient
 pixels before the screen settled. On the second Reef Line drop, `pace()`
-saw 14 changing frames, the last at index 17 of 55.
+saw 16 changing frames, the last at index 19 of 55.
 
 These are single measurements on MartyPC's 4.77 MHz VGA XT. The interval
 starts at the C keyboard callback and ends at its return. It includes game
@@ -141,9 +185,9 @@ computer turns and floppy access are outside that interval.
 |---|---|---:|---:|---:|
 | Lexical | P | 137,717 | 28.85 | 15,202 |
 | Checkers | Tab | 159,467 | 33.41 | 16,364 |
-| Star Hop | Tab | 101,417 | 21.25 | 19,561 |
-| Reef Line | 1, begin drop | 106,143 | 22.24 | 20,102 |
-| Hangman | S in SHERIFF | 114,079 | 23.90 | 19,698 |
+| Star Hop | Tab | 101,417 | 21.25 | 19,574 |
+| Reef Line | 1, begin drop | 177,888 | 37.27 | 16,625 |
+| Hangman | K in KEYBOARD | 144,525 | 30.28 | 29,367 |
 | Mahjong | H | 231,885 | 48.59 | 17,646 |
 
 ## Repeating the checks
@@ -154,7 +198,7 @@ The [on-disk guide](../apps/parlor/README.TXT) lists the controls.
 
 ```sh
 python3 tests/parlor_play.py --bench --shots build/evidence
-python3 tests/parlor_play.py --bench --showcase --shots build/evidence starhop
+python3 tests/parlor_play.py --bench --showcase --shots build/evidence starhop reefline hangman
 python3 tests/parlor_play.py --adapter cga --shots build/evidence
 python3 tests/parlor_play.py --adapter herc --shots build/evidence
 OS88_EMU=86box python3 tests/parlor_play.py --adapter ega --shots build/evidence
@@ -197,7 +241,7 @@ The two game rows passed. The fast tier passed 59 checks and skipped
 The full suite passed 83 rows with the same optional skip. All four
 kernel budgets passed. Physical hardware remains untested.
 
-A clean compile after integrating teXT reproduced all six compressed
+A clean compile after integrating InPort support reproduced all six compressed
 packages byte for byte. We also used a temporary host harness to send
 150,000 mixed inputs across all six Star Hop modes. It checked that
 every team retained ten marbles. Across 9,359 save and reload pairs,
