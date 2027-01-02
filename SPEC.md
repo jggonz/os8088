@@ -242736,7 +242736,13 @@ ms on VGA; 13-37 ms and 14-18 ms on Hercules - about one tick a frame.
 
 **What it cost.** The image went from 39,703 to 44,170 bytes and the bss
 from 20,713 to 20,854: **65,024 of the segment's 65,536**, so the next
-feature here is a part or a module, not more image. The file is 26,553 ->
+feature here is a part or a module, not more image. (Three buffers
+have since come to share, and 1,241 bytes of bss with them. The record of
+Save and Load and the validator's fleet lie in the CGA bracket's own
+buffers, `wf_font` to `wf_fscacheptr`, which are filled again on each entry
+and which **no desktop draw reads**: the window may be repainted while the
+disk is written. The title bar's band lies in `wf_rowbuf`; both are
+composed and put up in one call.) The file is 26,553 ->
 47,943 bytes (the stamps pack 13,824 -> 5,310, the clips 12,304 -> 11,591).
 At run time the stamp bank is a 14KB claim from window open
 (plus the 9KB planar copy on a colour window), and the clips a 13KB DMA

@@ -762,7 +762,6 @@ WF_VAR wf_filename,13
 WF_VAR wf_filemode,1
 WF_VAR wf_filesizelo,2
 WF_VAR wf_filesizehi,2
-WF_VAR wf_checkboard,100
 WF_VAR wf_checkship,1
 WF_VAR wf_checkplaced,1
 WF_VAR wf_nativefull,1
@@ -778,6 +777,11 @@ WF_VAR wf_fsi,FSI_SIZE
 WF_VAR wf_fontfirst,1
 WF_VAR wf_fontlast,1
 WF_VAR wf_fontbase,2
+; wf_font to wf_fscacheptr is the CGA bracket's alone: wf_fontcopy fills the font
+; before each bracket, the line cache is stored whole by its first draw, and no
+; desktop draw reads any of it. A save or a load runs on the desktop, so its
+; buffers lie here (the end of this file).
+%assign WF_FSAT WF_BSS
 WF_VAR wf_font,768
 WF_VAR wf_fsstart,2
 WF_VAR wf_fsxbyte,2
@@ -789,6 +793,7 @@ WF_VAR wf_fsglyph,2
 WF_VAR wf_fstextscan,1
 WF_VAR wf_fscache,240
 WF_VAR wf_fscacheptr,2
+%assign WF_FSLEN WF_BSS-WF_FSAT
 WF_VAR wf_bannerbuf,76
 WF_VAR wf_headershown,75
 WF_VAR wf_rostershown,5
@@ -844,7 +849,11 @@ WF_VAR wf_evbuf,74
 WF_VAR wf_evshown,74
 WF_VAR wf_statbuf,75
 WF_VAR wf_statshown,74
-WF_VAR wf_band,38*16
+wf_band equ wf_rowbuf           ; the title bar's caption, composed and put up in
+                                ; one call, as a board's row is: never both
+%if 38*16 > 2880
+  %error "wf_band does not fit wf_rowbuf"
+%endif
 WF_VAR wf_musicoff,1
 WF_VAR wf_cueq,1
 WF_VAR wf_fxleft,1
@@ -889,7 +898,15 @@ WF_VAR wf_fxtmp,24
 WF_VAR wf_fxrows,4
 WF_VAR wf_fxpseg,2
 WF_VAR wf_fxptried,1
-wf_savepad equ (512-((os88_image_end-$$+WF_BSS)&511))&511
-wf_savebuf equ os88_image_end+WF_BSS+wf_savepad
-    OS88_BSS WF_BSS+wf_savepad+512
+; The 512-byte record of Save and Load on a 512-byte base (SPEC.md 12.8), and
+; the validator's fleet in the longer of the two ends beside it. W_PAINT may
+; run while the disk does (a swap prompt uncovers the window): nothing it
+; draws with is here.
+%if WF_FSLEN < 1023
+  %error "no 512-byte base is certain in the bracket's buffers"
+%endif
+wf_savepad equ (512-((os88_image_end-$$+WF_FSAT)&511))&511
+wf_savebuf equ wf_font+wf_savepad
+wf_checkboard equ wf_font+(1-wf_savepad/256)*(wf_savepad+512)
+    OS88_BSS WF_BSS
     OS88_IMAGE_END
