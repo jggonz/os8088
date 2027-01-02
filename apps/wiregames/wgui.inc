@@ -877,7 +877,11 @@ ui_seat:
     push bx
     mov bl, [si+SEAT_MST]
     mov cx, WG_NICKN
+    or bl, bl                   ; (nobody: the name there is zeros, made `?`)
+    jz .nobody
     rep movsb
+.nobody:
+    add di, cx
     inc di
     inc di
     xor bh, bh
@@ -1469,15 +1473,14 @@ ui_acts:
     dw ui_go, cl_leave, wg_goback, 0
     dw ui_ok, ui_cancel, 0, 0
 
-; ui_hush - a press takes the last message away. Keeps every register
+; ui_hush - a press takes the last message away, in a room too, or why the last
+; start failed would stand over `Press Ready` for good. Keeps every register
 ui_hush:
     cmp word [ui_notep], 0
     je .reason
     mov word [ui_notep], 0
     or byte [wg_dirty], WGD_STAT
 .reason:
-    cmp byte [cl_state], CLS_BROWSE
-    jne .out
     cmp byte [cl_reason], 0
     je .out
     mov byte [cl_reason], 0
