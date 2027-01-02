@@ -218,6 +218,8 @@ def free_ports():
             for m in machines:
                 assert m.read(W.S('mou_port'),1)==b'\4','PS/2 pointer did not win'
                 m.wait_for(lambda m=m:m.v('connected')==1,'automatic link over two free ports',secs=40)
+                # (the search settles on that port a tick after the link is up)
+                m.wait_for(lambda m=m:m.v('cands')!=3,'the search over',secs=5)
             for m in machines:
                 assert m.v('curport')==m.linkport+1 and m.v('cands')==m.linkport+1,m.state()
                 assert m.v('linkmode')==1
