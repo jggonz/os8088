@@ -394,6 +394,13 @@ int    bp_ckpt_damaged(int role);                 /* slot files that exist but f
 #define BP_L_RESYNC     7       /* snapshot transfer in progress */
 extern BPState bp_game;         /* THE canonical match; only the session mutates it */
 extern BPByte  bp_mode;         /* BP_MODE_* */
+extern BPWord  bp_room;         /* 1 while the link is a WireGames room (155.8), not a cable */
+/* a text line, or in a room (r 1) the one after it in its tx-*.txt */
+#ifdef BP_HOST
+#define BPT_ROOM(t, r) (t)
+#else
+#define BPT_ROOM(t, r) ((t) + (r))
+#endif
 extern BPByte  bp_here;         /* this machine's index: 0 host/local, 1 client */
 void   bp_sess_local(void);                       /* local mode, no link */
 int    bp_sess_new(const BPSetup *su);            /* local/host: start the match */
@@ -403,7 +410,7 @@ int    bp_sess_mine(int seat);                    /* seat is played on this mach
 int    bp_sess_busy(void);                        /* a transaction is outstanding */
 int    bp_link_state(void);
 const char *bp_link_msg(void);                    /* one line for the status box */
-int    bp_link_host(int port);                    /* port 0 automatic, 1 COM1, 2 COM2 */
+int    bp_link_host(int port);                    /* port 0 automatic, 1 COM1, 2 COM2, 3 the room */
 int    bp_link_join(int port);
 void   bp_link_leave(void);                       /* explicit abandon */
 int    bp_lobby_set(const BPSetup *su);           /* host proposes roster/rules */
@@ -419,7 +426,9 @@ int    bp_sess_load_local(const BPState *loaded); /* local mode: adopt a validat
  * whole protocol run in the host harness. Frames are apps/os88cable.inc's:
  * byte 0 the type, at most BP_CK_MAX body bytes before its CRC. */
 #define BP_CK_MAX       30
-int    bp_ck_open(int port);                      /* 0 auto, 1 COM1, 2 COM2; BP_OK or BP_EIO */
+#define BP_CK_ROOM  3                             /* the port that is a WireGames room (155.8) */
+int    bp_ck_match(void);                         /* 0, or the seat + 1 in a room; os88_main asks first */
+int    bp_ck_open(int port);                      /* 0 auto, 1 COM1, 2 COM2, 3 the room; BP_OK or BP_EIO */
 void   bp_ck_close(void);
 void   bp_ck_tick(void);                          /* the port search, UI task */
 int    bp_ck_heard(void);                         /* tell the search a peer answered */

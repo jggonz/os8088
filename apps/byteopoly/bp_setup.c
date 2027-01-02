@@ -35,15 +35,16 @@ static void ovl_bp_ap_started(void);
 
 static BPSetup su_cfg;
 static BPByte su_tab, su_foc, su_port, su_edit, su_en, su_ready, su_sent, su_fresh;
+static BPByte su_np = 3;                /* ports to choose from: 4 with a room's ticket */
 static char su_eb[BP_NAMELEN + 2];
 static char su_msg[41];
 static char su_tb[104];
-static const char *su_sv[25];
+static const char *su_sv[26];
 static int su_iv[27], su_sc, su_ox, su_oy;
 static BPRect su_rc;
 
 static const char *su_toks[] = {TS_FLOPPY, TS_MOUSE, TS_JOYSTICK, TS_CASSETTE};
-static const char *su_ports[] = {TS_PORT_AUTO, TS_PORT_COM1, TS_PORT_COM2};
+static const char *su_ports[] = {TS_PORT_AUTO, TS_PORT_COM1, TS_PORT_COM2, TS_PORT_ROOM};
 static const char *su_hints[] = {TS_TAB_NEXT, TS_ARROWS_CHANGE, TS_ENTER_EDIT,
     TS_S_START, TS_ESC_BACK, 0};
 
@@ -306,7 +307,7 @@ static void ovl_su_act(int id, int dir)
         ovl_su_dt(SUT_RULES, 3);
         ovl_su_push();
     } else if (id == SU_PORT) {
-        su_port = (BPByte)((su_port + 1) % 3);
+        su_port = (BPByte)((su_port + 1) % su_np);
         ovl_su_dt(SUT_LINK, 3);
     } else if (id == SU_LINK) {
         ovl_su_link();
@@ -354,8 +355,9 @@ static int ovl_su_cycler(int id)
 
 static int ovl_su_key(int ascii, int scan)
 {
+    int i;
     if (su_edit) {
-        if (ascii == 27) { su_edit = 0; ovl_su_dt(SU_NAME + 1, 0); ovl_su_dt(SU_NAME + 2, 0); ovl_su_dt(SU_NAME + 3, 0); ovl_su_dt(SU_NAME + 4, 0); }
+        if (ascii == 27) { su_edit = 0; for (i = SU_NAME + 1; i <= SU_NAME + BP_SEATS; i++) ovl_su_dt(i, 0); }
         else if (ascii == 13) { ovl_su_endedit(1); ovl_su_push(); }
         else if (ascii == 8) { if (su_en) su_en--; su_fresh = 0; }
         else if (ascii >= 32 && ascii < 127) {
@@ -419,7 +421,7 @@ static char *ovl_su_cat(char *p, const char *s)
 
 static void ovl_su_slots(void)
 {
-    int s, i, st, ps, here, lobby, pr;
+    int s, i, st, ps, here, lobby, pr, room;
     char *p;
     st = bp_link_state();
     lobby = bp_ap_mode == BP_M_LOBBY;
@@ -433,9 +435,11 @@ static void ovl_su_slots(void)
     os88_strcpy(su_cfg.name[2], "Alan", 9); os88_strcpy(su_cfg.name[3], "Grace", 9);
 #endif
     for (i = 0; i < 3; i++) su_iv[i] = su_tab == i;
-    su_iv[3] = ovl_su_bst(SU_START); su_iv[4] = ovl_su_bst(SU_BACK);
-    su_iv[5] = ovl_su_bst(SU_PORT); su_iv[6] = ovl_su_bst(SU_LINK);
-    su_iv[7] = ovl_su_bst(SU_CNTM); su_iv[8] = ovl_su_bst(SU_CNTP);
+    for (i = 0; i < 2; i++) {           /* start, back; port, link; minus, plus */
+        su_iv[3 + i] = ovl_su_bst(SU_START + i);
+        su_iv[5 + i] = ovl_su_bst(SU_PORT + i);
+        su_iv[7 + i] = ovl_su_bst(SU_CNTM + i);
+    }
     here = 0; ps = -1;
     for (s = 0; s < BP_SEATS; s++) {
         su_iv[9 + s] = s < su_cfg.nseats ? (su_tab ? 2 : 1) : 0;
@@ -453,8 +457,11 @@ static void ovl_su_slots(void)
         su_eb[su_en] = '_'; su_eb[su_en + 1] = 0;
         su_sv[su_edit - 1] = su_eb;
     }
-    su_sv[24] = lobby ? TS_TITLE_LOBBY : TS_TITLE_NEW;
-    su_sv[4] = su_tab == 0 ? TS_DESC_SAME : su_tab == 1 ? TS_DESC_HOST : TS_DESC_JOIN;
+    room = su_port == BP_CK_ROOM;
+    su_sv[24] = lobby ? BPT_ROOM(TS_TITLE_LOBBY, room) : TS_TITLE_NEW;
+    su_sv[25] = BPT_ROOM(TS_LINK_CABLE, room);
+    su_iv[25] = su_tab && !room;
+    su_sv[4] = su_tab == 0 ? TS_DESC_SAME : su_tab == 1 ? TS_DESC_HOST : BPT_ROOM(TS_DESC_JOIN, room);
     /* the roster footer: the count, and in a cable game how it is split */
     p = su_tb;
     if (su_tab == 0) p = ovl_su_cnt(p, su_cfg.nseats);
@@ -491,8 +498,8 @@ static void ovl_su_slots(void)
     su_sv[13] = "Other PC found";
 #endif
     su_sv[14] = su_tab == 1 ? TS_ROLE_HOST : TS_ROLE_GUEST;
-    su_sv[15] = su_ports[su_port % 3];
-    su_sv[18] = su_ports[su_port % 3];
+    su_sv[18] = su_ports[su_port & 3];
+    su_sv[15] = room ? TD_ROOM_MATCH : su_sv[18];
     su_sv[19] = lobby ? TS_LEAVE : TS_CONNECT;
     su_iv[26] = 0;
     su_sv[16] = "";
@@ -553,4 +560,16 @@ static void ovl_su_open(void)
     if (su_cfg.nseats == 0) ovl_su_defaults();
     su_edit = 0;
     su_msg[0] = 0;
+}
+
+/* started by a WireGames room (SPEC.md 155.8): seat 0 hosts and seat 1 joins,
+ * as if the player had picked the tab, the Room port and Connect. The port
+ * itself opens on the first timer tick. s = the seat + 1 */
+static void ovl_su_room(int s)
+{
+    su_np = 4;
+    su_port = BP_CK_ROOM;
+    ovl_su_tab(s);
+    su_foc = SU_READY;
+    ovl_su_link();
 }

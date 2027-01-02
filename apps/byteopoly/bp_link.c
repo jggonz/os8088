@@ -160,6 +160,7 @@ typedef struct {
 
 BPState bp_game;
 BPByte bp_mode, bp_here;
+BPWord bp_room;
 BPDiag bp_diag;
 static BPLink bpl;
 static BPState bpl_scr;                 /* scratch: snapshot, resume */
@@ -417,11 +418,11 @@ static const char *ovl_msg(void)
     if (bpl.msg && s != BP_L_RESYNC) return bpl.msg;
     if (s == BP_L_DIVERGED && bp_mode == BP_MODE_HOST) return TL_BOARDS_DIFFER_THE;
     if (s != BP_L_PLAY) return bpl_states[s];
-    /* playing: role, port, baud, the synchronised revision, waiting */
-    os88_strcpy(bpl_line, bp_mode == BP_MODE_HOST ? "Banker COM0 2400 rev " : "Linked COM0 2400 rev ",
-                sizeof bpl_line);
-    bpl_line[10] = (char)('0' + bp_ck_port());
-    os88_utoa(bp_game.rev.lo, bpl_line + 21);
+    /* playing: role, port and baud or "room match", the synchronised revision, waiting */
+    os88_strcpy(bpl_line, bp_mode == BP_MODE_HOST ? "Banker " : "Linked ", sizeof bpl_line);
+    os88_strcpy(bpl_line + 7, bx_str(BPT_ROOM(TL_COM0_REV, bp_room)), sizeof bpl_line - 7);
+    if (!bp_room) bpl_line[10] = (char)('0' + bp_ck_port());
+    os88_utoa(bp_game.rev.lo, bpl_line + os88_strlen(bpl_line));
     if (bp_sess_busy()) os88_strcpy(bpl_line + os88_strlen(bpl_line), " waiting", 9);
     return bpl_line;
 }
@@ -1675,6 +1676,7 @@ static int ovl_open(int mode, int port)
     int e;
     bpl_reset();
     bp_mode = (BPByte)mode;
+    bp_room = port == BP_CK_ROOM;
     bp_here = (BPByte)(mode == BP_MODE_CLIENT);
     os88_memset(&bp_game, 0, sizeof(BPState));
     e = bp_ck_open(port);
@@ -1696,7 +1698,9 @@ static int ovl_open(int mode, int port)
 int bp_link_host(int port) { return ovl_open(BP_MODE_HOST, port); }
 int bp_link_join(int port) { return ovl_open(BP_MODE_CLIENT, port); }
 
-static void ovl_leave(void)
+/* (resident, though it is seldom run: the overlay part is the fuller of the
+ * two, SPEC.md 131.11) */
+void bp_link_leave(void)
 {
     if (bp_mode == BP_MODE_LOCAL || !bpl.on) return;
     if (bpl.peer.lo) {
@@ -1708,9 +1712,8 @@ static void ovl_leave(void)
     bp_mode = BP_MODE_LOCAL;                /* D3: the match ENDS - never a */
     bp_here = 0;                            /* local game made of it */
     bp_game.status = BP_ST_EMPTY;
-    bpl_say(TL_LEFT_THE_CABLE);
+    bpl_say(BPT_ROOM(TL_LEFT_THE_CABLE, bp_room));
 }
-void bp_link_leave(void) { ovl_leave(); }
 
 /* ---- the host harness's defaults end here (see the top of this file) ---- */
 #if defined(BP_HOST) && !defined(BP_LINK_FAKE)

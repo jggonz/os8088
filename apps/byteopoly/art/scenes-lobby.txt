@@ -3,11 +3,13 @@
 #  $0-3 names  $4 description  $5 roster footer  $6-9 computer labels
 #  $10 rounds label  $11-12 rule lines  $13 link status  $14 role  $15 port
 #  $16 peer line  $17 status line  $18 port button  $19 link button
-#  $20-23 token names  $24 title
+#  $20-23 token names  $24 title  $25 link panel title
 #  %0-2 tab active  %3 start  %4 back  %5 port  %6 link  %7 minus  %8 plus
 #  button states (flat)  %9-12 seat: 0 absent 1 present (same PC) 2 (cable)
 #  %13-16 token art  %17-20 ready tick  %21 classic %22 quick radio
-#  %23 link mode 0 none 1 cable 2 linked  %24 led art  %26 peer token art
+#  %23 link mode 0 none 1 cable 2 linked  %24 led art
+#  %25 the port is 0 a COM port or a search, 1 the room (SPEC.md 155.8)
+#  %26 peer token art
 # Tags are widget id + 1 (the Tab order of bp_setup.c); 27 status line,
 # 28 roster panel, 29 rules panel, 30 link panel, 31 description.
 fonth BP_F_TEXT13 13
@@ -109,7 +111,7 @@ scene BP_A2_SC_LOBBY 640 390
   button 270 356 148 26 "[S] Start Game" BP_F_BIG12 %3 #25
   button 426 356 96 26 "[Esc] Back" BP_F_BIG12 %4 #26
   if %23 {
-    panel 405 94 222 252 18 "NULL-MODEM LINK" BP_F_BIG12 raised|shadow|pleft #30
+    panel 405 94 222 252 18 $25 BP_F_BIG12 raised|shadow|pleft #30
     spr 414 122 BP_A2_PC_SMILE
     spr 562 122 BP_A2_PC_MOUSE
     fill 468 147 22 3 8
@@ -127,14 +129,16 @@ scene BP_A2_SC_LOBBY 640 390
     text 486 224 128 $14 @TEXT BP_F_TEXT10 left|fit
     text 421 238 60 "Port:" @TEXT BP_F_TEXT10 left
     text 486 238 128 $15 @TEXT BP_F_TEXT10 left|fit
-    text 421 252 60 "Speed:" @TEXT BP_F_TEXT10 left
-    text 486 252 128 "2400 baud" @TEXT BP_F_TEXT10 left
-    text 421 266 60 "Format:" @TEXT BP_F_TEXT10 left
-    text 486 266 128 "8N1" @TEXT BP_F_TEXT10 left
     hline 414 282 204 1
     button 414 318 44 22 $18 BP_F_TEXT10 %5 #23
     button 462 318 66 22 $19 BP_F_TEXT10 %6 #24
     spr 532 302 BP_A2_MASCOT_UP
+  }
+  if %25 {
+    text 421 252 60 "Speed:" @TEXT BP_F_TEXT10 left
+    text 486 252 128 "2400 baud" @TEXT BP_F_TEXT10 left
+    text 421 266 60 "Format:" @TEXT BP_F_TEXT10 left
+    text 486 266 128 "8N1" @TEXT BP_F_TEXT10 left
   }
   if %26 box 414 288 204 26 raised|round 15
   if %26 spr 420 289 %26
@@ -243,7 +247,7 @@ scene BP_A2_SC_LOBBY_C 640 128
   button 372 106 152 18 "[S] Start Game" BP_F_TEXT10 %3 #25
   button 532 106 96 18 "[Esc] Back" BP_F_TEXT10 %4 #26
   if %23 {
-    panel 380 60 256 41 12 "NULL-MODEM LINK" BP_F_TEXT08 raised|pleft #30
+    panel 380 60 256 41 12 $25 BP_F_TEXT08 raised|pleft #30
     spr 385 76 %24
     text 399 76 232 $13 @TEXT BP_F_TEXT08 left|fit
     button 384 88 40 11 $18 BP_F_TEXT08 %5 #23

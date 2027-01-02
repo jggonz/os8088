@@ -2,6 +2,8 @@
 # one per line; line order is handle order. After any change run
 # `python3 tools/os88bpart.py txh` to rewrite bptx.h. C escapes; printable
 # ASCII, 63 characters at most. The C names a line by NAME only.
+# The line after one marked with a room (BPT_ROOM, bp.h) is its text in a
+# WireGames room (SPEC.md 155.8): keep the two together.
 TP_CR " cr"
 TP_THE_BANK "the bank"
 TP_UPGRADED_SETS_CANNOT "Upgraded sets cannot be traded"
@@ -112,6 +114,7 @@ TP_DOES_NOT_COUNT "does not count - let go first."
 TP_RESYNCING_2 "RESYNCING"
 TP_BOARDS_DIFFER_2 "BOARDS DIFFER"
 TP_CABLE_LINK_LOST "CABLE LINK LOST"
+TP_ROOM_LINK_LOST "ROOM LINK LOST"
 TP_GAME_PAUSED "Game paused"
 TP_PAIRED_SAVE "Paired save: "
 TP_THE_CLIENT_TAKES "The client takes the host's board to continue."
