@@ -31,3 +31,6 @@ The binding contract is SPEC.md §153. The diary is
   *Evidence:* all eight `domino*` rows, `make`, and `test-full` (83 passed, 1 skipped), 2027-01-01.
   kern_mega runs the match and the shared table under Bochs (`mega-dominovga`, `mega-dominoshared`).
   Not covered: real hardware.
+
+Distribution (owner's decision, 2027-01-01): The Wire, and no release disk.
+`make dominodisk` builds a 360 KB disk for local use.
