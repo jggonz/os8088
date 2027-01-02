@@ -121,7 +121,6 @@ wg_entry:
     mov dx, wg_onclick
     call os88ui_btninit
     call ui_init
-    call wg_names
     mov byte [wg_want], WGW_CFG
     mov bx, [wg_win]
     mov ax, 1
