@@ -8,6 +8,8 @@ wf_fullscreen:
     jne .native                 ; when it is a CGA (fsx_capstab). It asked
                                 ; OSAPI_FSX_CAPS with BX = WM_DISPLAY's
                                 ; HEIGHT, not the window (kernel size pass 19)
+    cmp byte [mt_blk+MT_ON], 1  ; 155.8: no driver can be attached in a
+    je .wait                    ; bracket, so the port comes first
     call wf_fontcopy
     mov ax, wf_fs_main
     mov bx, [wf_win]
@@ -20,6 +22,9 @@ wf_fullscreen:
     cmp byte [wf_fsfile], 2
     je wf_load
     ret
+.wait:
+    mov word [wf_message], wf_roomwait
+    jmp wf_update
 .native:
     mov bx, [wf_win]            ; OSAPI_WM_DISPLAY answered the HEIGHT in BX,
     mov al, [wf_nativefull]     ; and FULLSCREEN takes BX as the window: F hung
@@ -361,6 +366,9 @@ wf_fs_draw:
 .connection:
     cmp byte [wf_connected], 0
     je .link
+    mov si, wf_fslinkroom
+    cmp byte [mt_blk+MT_ON], 0
+    jne .link
     mov si, wf_fslinkon
 .link:
     mov dx, 11
@@ -760,6 +768,7 @@ wf_fsmuted: db 'F:desktop M:muted S:save O:load',0
 wf_fslegend: db '. miss  X hit  # sunk   Arrows:target',0
 wf_fslinkoff: db 'WireFleet | Link paused - F: desktop',0
 wf_fslinkon: db 'WireFleet | 2400 baud 8N1 | linked',0
+wf_fslinkroom: db 'WireFleet | Room match | linked',0
 wf_phaseyours: db 'YOUR TURN',0
 wf_phaseenemy: db 'ENEMY TURN',0
 wf_phasepending: db 'SHOT SENT - WAITING FOR RESULT',0

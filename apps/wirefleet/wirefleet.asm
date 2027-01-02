@@ -17,6 +17,7 @@
 wf_entry:
     call op_load                ; SI is the kernel's: the name, FIRST (20.12).
                                 ; Both parts are lazy, so this is the copy
+    call wf_room                ; 155.7: a WireGames room's ticket, if any
     mov si, wf_tpl
     call OSAPI_WM_CREATE
     jc .out
@@ -279,12 +280,13 @@ wf_command:
     je wf_onkey.auto
     jmp wf_onkey.clear
 .link:
-    cmp al, 0
-    je .automatic
     cmp al, 3
     je .disconnect
-    cmp al, 4
-    je .stats
+    ja .stats
+    call wf_leave               ; 155.8: these three use the cable
+    jc .disconnected
+    cmp al, 0
+    je .automatic
     jmp wf_connect              ; 1 = COM1, 2 = COM2
 .stats:
     call wf_stats
@@ -298,6 +300,7 @@ wf_command:
 .disconnect:
     mov byte [wf_linkmode], 0
     call wf_disconnect
+.disconnected:
     jmp wf_update
 
 wf_click:
@@ -437,6 +440,11 @@ wf_buttonup:
 .out:
     ret
 .connect:
+    cmp byte [mt_blk+MT_ON], 0  ; a room's port again, after Disconnect
+    je .cable
+    call wf_autostart
+    jmp wf_update
+.cable:
     mov al, [wf_wantport]       ; a pinned port reconnects to itself; else
     cmp byte [wf_linkmode], 2   ; the search starts over (114.9)
     je .port
@@ -738,6 +746,7 @@ WF_VAR wf_txpos,2
 WF_VAR wf_txlen,2
 WF_VAR wf_canonical,7
 WF_VAR wf_serialbuf,SER_BUFFER_SIZE
+WF_VAR mt_blk,MT_SIZE
 WF_VAR wf_badframes,2
 WF_VAR wf_chatseq,2
 WF_VAR wf_chatrxseq,2

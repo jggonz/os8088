@@ -8,6 +8,8 @@ serial mouse (the arrow keys driving the pointer), or a mouse that has
 not moved yet, it may ask which port the cable is on: choose Link /
 Connect COM1 or COM2, which uses that one port only. Link / Automatic
 starts looking on both again.
+Opened by a WireGames room, it is linked over the network instead.
+The Link menu then leaves the room for the cable.
 
 Open WIREFLET.O88. Place five ships on the left grid. They may touch, but
 must not overlap or extend off the grid. Select a ship with 1-5 or click

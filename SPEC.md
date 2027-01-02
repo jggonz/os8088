@@ -242801,6 +242801,37 @@ routines keep their shift (`tools/os88rdiff.py --hot`, 359 identical at even
 shifts). `tests/ringmove.py --app wirefleet` is the gate; it injects the
 launch cue, there being no clip to be had without a link partner.
 
+### 114.12 A WireGames room
+
+Opened by a WireGames ticket (§155.7), WireFleet plays over the network through
+`apps/os88match.inc` (§155.8). A datagram is one §114.6 frame, its 64 bytes with
+the CRC and without the 7Eh framing and escapes. The receiver, the protocol and
+the beat are the same code for both. Nothing in §114.6 or §114.7 changes, and
+with no ticket none of this runs.
+
+- **Nothing is pressed to link.** `wf_tick`, never the bracket, asks for the port;
+  the two find each other by HELLO as on the cable. No COM port is leased or
+  searched. The status bar says *Room match* where it would name the port.
+- **The room's maker is captain 0.** `wf_link_new` takes its identity from
+  `mt_ident`, in every New fleet too.
+- **The cable and the room are never up together.** `[mt_blk+MT_ON]` is 0 whenever
+  a port may be leased, which is what lets `ud_blk` lie in the lease's ring.
+  `[wf_linkopen]` is either one being up.
+- **Link > Automatic, COM1 and COM2** let the room's port go and use the cable.
+  The match is kept: both captains do it and go on with the same turn. Only
+  the lobby leads back. If another program stays inside the driver the room is
+  kept and the line says *The network is busy. Try again.*
+- **Link > Disconnect** lets the port go and the room's match stays. *Connect*, which
+  114.2's face has in battle, asks for it again, and so does Load.
+- **A save loaded in a room match stays on the network.** Both captains load theirs.
+- **The CGA bracket waits for the port** (§53.7): F while it is still wanted is refused
+  with *Room match: waiting for the network. Fullscreen waits too.* The native
+  fullscreen of the other displays is no bracket, and does not wait.
+- **Link > Statistics** counts datagrams as *RX* and those of another length, or
+  with a bad CRC, as *refused*. What the address filter drops is not counted.
+
+After it the image is 45,174 bytes and the bss 19,500: **350 free** of 65,024.
+`tests/wgprobe_fleet.py` plays it on two QEMU guests, VGA and the CGA bracket.
 
 ## 115. Desktop serial lease (`kernel/serial.inc`, `SERIAL.DRV`)
 
