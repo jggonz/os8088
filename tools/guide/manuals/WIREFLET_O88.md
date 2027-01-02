@@ -1,8 +1,9 @@
 # WireFleet
 
 WireFleet is a naval battle for two PCs connected by a null modem serial
-cable. Place five ships, take alternate shots and sink the enemy fleet.
-Each PC keeps its own ships private. Chat shares the cable.
+cable, or over a network from a WireGames room. Place five ships, take
+alternate shots and sink the enemy fleet. Each PC keeps its own ships
+private. Chat shares the connection.
 
 ![A fleet placed and ready on the VGA desktop.](shot:wirefleet-ready)
 
@@ -32,14 +33,47 @@ same square. It explodes on a hit and splashes on a miss, and the result
 shows when it lands. A dot is a miss, a cross is a hit, and a sunken
 ship's squares are marked. Sinking all five ships wins.
 
+## Play over a network
+
+WireGames (`WIREGAME.O88`) opens WireFleet on two PCs already set to play
+each other, with no cable. Each PC needs an Ethernet card, a network
+address, and its own copy of WireGames and WireFleet.
+
+1. Open WireGames on both. One player presses **Create...**, chooses
+   WireFleet, names the room and presses **Create**.
+2. The other chooses the room in the list, presses **Join**, then **Ready**.
+3. The player who made the room presses **Start**.
+
+WireFleet opens on both and the two find each other. The message line says
+**Room match: looking for your opponent. Link menu: use a cable.** until they
+do, and the color layout's status line says **Room match** where it would
+name the port. Place the ships and play as over a cable. The player who made
+the room fires first.
+
+If the line says **Room match: no network. Link menu: use a cable.**, the
+network could not be used. On CGA, fullscreen waits for the network too.
+
+**Automatic**, **Connect COM1** and **Connect COM2** in the Link menu leave
+the room and use the cable. The match is kept, so both players can do this
+and carry on with the same turn. **Save** and **Load** work in a room match,
+and a loaded fleet stays on the network. **Disconnect** lets the network go
+and keeps the match. Loading a saved match asks for the network again, and so
+does the **Connect** button that the monochrome desktop shows once your fleet
+is locked. After you close WireFleet, press **Back to the Room** in WireGames
+to play there again.
+
+> Room matches have been tested only between emulated computers with VGA and CGA
+> displays. They are untested on real network cards, on a real PC or XT, and on
+> the protected-mode build for the 286 and later.
+
 ## Chat and connection loss
 
 Press `T` or click **Chat**. Type up to 32 characters, then `Enter` or
 **Send**; `Esc` cancels. Chat works while ships are still being placed. The
 compact CGA desktop shows the latest chat line.
 
-If the cable goes quiet, firing pauses. Ships, shots and an unanswered
-shot stay in memory. Reconnect the same PCs to resume. A history mismatch
+If the cable or the network goes quiet, firing pauses. Ships, shots and an
+unanswered shot stay in memory. Reconnect the same PCs to resume. A history mismatch
 keeps the match paused. **Game > New fleet [N]** starts over. Before the
 first shot the other PC follows by itself; after a finished match both
 captains press `N`.

@@ -20,9 +20,6 @@ The milliseconds are printed for 155.11 and not judged.
 
 THE FAILING CASE. `--red` takes the comparison out of ui_line, so a line is
 drawn whenever it is looked at: 1 goes red.
-
-NOT YET RUN (docs/plans/WIREGAMES-PLAN.md W2.2): its first run is the plan's
-final soak.
 """
 import argparse
 import os
@@ -40,6 +37,10 @@ import os88ui                                                   # noqa: E402
 
 CPU_HZ = 4772727.0
 check = L.check
+# What may change and change back. On one bit a pixel a button that goes grey or
+# live has its label cleared and drawn again by os88ui.inc, in one frame: the ink
+# of `Join` is 39 pixels and of `Start` 48. On VGA nothing may.
+LABEL = 0
 
 
 class Lobby:
@@ -64,11 +65,24 @@ class Lobby:
     def rest(self, secs=.7):
         os88marty.guest_sleep(self.m, secs)
 
+    held = False                    # the guest is stopped already, by seen()
+
+    def hear(self, d):
+        """A datagram into the ring: with the guest stopped, and the ring empty,
+        for the lobby's two halves talk through it too."""
+        for _ in range(20):
+            self.m.pause()
+            if not self.byte('wg_rn'):
+                break
+            self.m.run()
+            self.rest(.1)
+        G.ring(self, d)
+        if not self.held:
+            self.m.run()
+
     def tell(self, *data):
         for d in data:
-            self.m.pause()
-            G.ring(self, d)
-            self.m.run()
+            self.hear(d)
             self.rest(.3)
         if self.byte('wg_rn'):
             raise AssertionError('the ring was not read')
@@ -87,7 +101,9 @@ class Lobby:
         most that changed and changed back)."""
         m = self.m
         m.pause()
+        self.held = True
         act()
+        self.held = False
         r = m.flicker(frames=60)
         m.run()
         per = r['per_frame']
@@ -108,7 +124,7 @@ def priced(lob, what, act, undo, want):
     lob.rest(1)
     ms, px, twice = lob.seen(act)
     lob.rest(1)
-    check(n in want and not twice, '%s: %d lines, %d ms, %d pixels, %d twice' % (
+    check(n in want and twice <= LABEL, '%s: %d lines, %d ms, %d pixels, %d twice' % (
         what, n, ms, px, twice))
     return px
 
@@ -138,16 +154,19 @@ def run(machine, disk, sy):
         lob.rest(2)
         check(lob.word('cl_nrows') == 15, 'fifteen rooms')
 
+        x, y, w, h = ui._rect(win.i if hasattr(win, 'i') else win)
+        ui.mo.to(2, y + h // 2)         # (off the window: drawing hides the pointer,
+        lob.rest(1)                     # which is then what changes and changes back)
         here, page = rooms[0], rooms[1]
         rec = 8 + 4                     # the first room's seats taken
         more = page[:rec] + b'\x02' + page[rec + 1:]
 
         def says(d):
-            return lambda: G.ring(lob, d)
+            return lambda: lob.hear(d)
+        m.key('ArrowDown')              # (from one whose line says otherwise)
+        lob.rest(1)
         priced(lob, 'the selection moved', lambda: m.key('ArrowDown'),
                lambda: m.key('ArrowUp'), (3,))
-        m.key('ArrowDown')              # (two below the room that changes)
-        lob.rest(1)
         priced(lob, 'a room\'s count changed', says(more), says(page), (1,))
         says(page)()
         lob.rest(1)
@@ -156,17 +175,24 @@ def run(machine, disk, sy):
         px = priced(lob, 'a page that changes nothing', says(page), says(page), (0,))
         check(px == 0, '...and not a pixel')
 
-        x, y, w, h = ui._rect(win.i if hasattr(win, 'i') else win)
-        ui.mo.to(2, y + h // 2)
         says(here)()                    # (a server silent 15 seconds goes)
         lob.rest(1)
         fw, a = glass(lob)
         ui.menu_pick('WireGames', 'About WireGames')
         lob.rest(2)
+        fw, card = glass(lob)
+        check(card != a, 'the About card is up')
+        says(more)()
+        lob.rest(1)
+        says(page)()
+        lob.rest(1)
+        check(glass(lob)[1] == card, '...and a room that changes does not draw over it')
+        sel = lob.byte('ui_sel')
         ui.mo.click(x + w // 2, y + h // 2)     # (a click puts the card away)
         ui.mo.to(2, y + h // 2)
         says(here)()
         lob.rest(2)
+        check(lob.byte('ui_sel') == sel, 'the click was the card\'s, and no room\'s')
         check(lob.word('cl_nrows') == 15, 'fifteen rooms still')
         fw, b = glass(lob)
         rows = [r for r in range(y + 20, y + h)
@@ -189,6 +215,8 @@ def main():
     ap.add_argument('--machine', default='os8088_xt_vga')
     ap.add_argument('--red', action='store_true')
     a = ap.parse_args()
+    global LABEL
+    LABEL = 0 if 'vga' in a.machine else 48
     os.chdir(G.ROOT)
     import dispapps
     disk, sy = os88build.at('build/wiregame360.img'), dispapps._map('wiregames')

@@ -50,7 +50,7 @@ short = "Sample files to open"
 ["MIDI/"]
 title = "MIDI songs"
 kind = "folder"
-summary = "Ten demo songs for MIDIRack, from Fur Elise and The Entertainer to original game music."
+summary = "Demo songs for MIDIRack, from Fur Elise and The Entertainer to original game music."
 short = "Demo songs for MIDIRack"
 
 ["NOTES/"]
@@ -794,7 +794,7 @@ title = "WireBall"
 kind = "program"
 summary = "Pong full screen. Play another computer over a null modem cable, or practise against the computer."
 short = "Full-screen Pong, two players"
-needs = "A null modem cable and a second machine for two players"
+needs = "For two players, a second machine and a null modem cable, or a network card in each and WireGames"
 
 ["WIRERENA.O88"]
 title = "Wire Arena"
@@ -808,7 +808,7 @@ title = "WireFleet"
 kind = "program"
 summary = "Place five ships, take alternate shots and chat with a friend over a serial null modem. Reconnect to continue the same match, or save it on each PC and load it later. F toggles fullscreen, including four-color CGA."
 short = "Naval battles between two PCs"
-needs = "Two machines, a null modem cable, and a free COM1 or COM2; Connect may ask for the system disk"
+needs = "Two machines, with a null modem cable and a free COM1 or COM2, or with network cards and WireGames; Connect may ask for the system disk"
 
 ["VESA.DRV"]
 title = "VESA display driver"
@@ -1969,7 +1969,7 @@ short = "Example: a 555 LED flasher"
 ["BYTEOPLY.O88"]
 title = "Byteopoly"
 kind = "program"
-summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
+summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable or a WireGames room. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
 short = "Vintage-computer trading game"
 
 ["ROBOCHES.O88"]

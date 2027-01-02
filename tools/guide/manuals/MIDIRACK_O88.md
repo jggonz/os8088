@@ -21,9 +21,10 @@ to open MIDIRack and play it.
 
 Opened on its own, MIDIRack looks for songs and lists them for you. It tries
 a `MIDI` folder beside itself, then `\MEDIA\MIDI\`, then `\MIDI\`, then the
-folder it was started from. The software disks carry ten demo songs in
-`MEDIA\MIDI\`, such as [[FURELISE.MID]], so the playlist comes up full and the first song is loaded,
-ready to play. The Playlist pane's title shows the folder they came from.
+folder it was started from. The software disks carry demo songs in
+`MEDIA\MIDI\`, such as [[FURELISE.MID]], so the playlist comes up filled and the first song is loaded,
+ready to play. The 1.2MB disk and the 286 disks have all ten, the
+standard 1.44MB disk nine and the 720KB disk two. The Playlist pane's title shows the folder they came from.
 
 MIDIRack needs no sound card: with none, it plays through the PC speaker.
 A card is reached through [[SOUND.DRV]], switched on in the Control Panel.
@@ -192,7 +193,8 @@ the disk MIDIRack is on.
 
 The ten demo songs are four originals (INTRO, SPACEJAM, BATTLE1 and DEMO)
 and arrangements of six classics: The Entertainer, Fur Elise, In the Hall of
-the Mountain King, Korobeiniki, the Can-can and Rondo alla Turca.
+the Mountain King, Korobeiniki, the Can-can and Rondo alla Turca. The
+standard 1.44MB software disk leaves BATTLE1 out.
 
 ## Good to know
 

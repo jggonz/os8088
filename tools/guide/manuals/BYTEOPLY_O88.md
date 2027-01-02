@@ -5,7 +5,7 @@ computers. Two to four players roll the dice and move round a board of
 28 spaces, buy the computers they land on, from the Commodore PET to the
 486DX2, collect rent from each other, and trade, upgrade and mortgage
 their way to the top. Everyone can play at one PC, taking turns at the
-keyboard, or on two PCs joined by a null-modem cable.
+keyboard, or on two PCs joined by a null-modem cable or a WireGames room.
 
 ![The board at the start of a three-player game, on VGA.](shot:byteopoly-board)
 
@@ -179,6 +179,34 @@ waiting for.
 - If the two PCs ever disagree about the game, the joining PC offers **Use
   host**, which takes the host's copy.
 
+## Two PCs over a network
+
+WireGames (`WIREGAME.O88`) opens Byteopoly on two PCs already set to play
+each other, with no cable. Each PC needs an Ethernet card, a network
+address, and its own copy of WireGames and Byteopoly.
+
+1. Open WireGames on both. One player presses **Create...**, chooses
+   Byteopoly, names the room and presses **Create**.
+2. The other chooses the room in the list, presses **Join**, then **Ready**.
+3. The player who made the room presses **Start**.
+
+Byteopoly opens on both in the **ROOM LOBBY** and connects by itself. The
+link box is headed **NETWORK ROOM** and its port button says **Room**. The
+player who made the room is on the **Host Cable** tab and keeps the bank; the
+other is on **Join Cable**. Set up the players and rules, press **Ready** on
+both, then **Start Game** on the host, as in a cable game.
+
+If the network goes quiet, the Link Paused panel says **ROOM LINK LOST**.
+The game waits, and **Retry Link** tries again. Closing the window or
+picking **New Game...** during a match asks **Leave the room match?** To come
+back after **New Game...**, set **Port** to **Room** and press **Connect**;
+that choice is there only when WireGames opened the game. For another match
+from the room, close Byteopoly and press **Back to the Room** in WireGames.
+
+> Room matches have been tested only between emulated computers with VGA
+> displays. They are untested on real network cards, on a real PC or XT, and on
+> the protected-mode build for the 286 and later.
+
 ## The Game menu
 
 | Item | Key | What it does |
@@ -258,6 +286,6 @@ save in a cable game keeps two files on each PC: `BPHOSTA.BPC` and
 ## Good to know
 
 - There are no computer players: every seat is a person.
-- A cable game joins exactly two PCs.
+- A cable game or a room match joins exactly two PCs.
 - On a machine too short of memory to load its sounds, the game plays
   silently.

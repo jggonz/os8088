@@ -4,8 +4,9 @@ WireBall is Pong, played full screen. Its best trick is the Serial Match:
 join two computers with a null modem cable and the court stretches across
 both screens. Each player has a paddle at the outside edge of their own
 screen. The ball leaves one monitor through the inside edge and carries on
-across the other. With one computer, you can practise against the computer
-instead. The first player to 11 points wins.
+across the other. Two computers on a network can play too, from a WireGames
+room. With one computer, you can practise against the computer instead. The
+first player to 11 points wins.
 
 ![A practice rally: you are the paddle on the left, the computer is on the right.](shot:wireball-practice){full}
 
@@ -86,6 +87,38 @@ back to searching. Joining again starts a fresh match.
 If neither port is there, the top line says **No COM1/COM2 UART found.**
 Press `Esc` to go back.
 
+## Two players over a network
+
+WireGames (`WIREGAME.O88`) opens WireBall on two computers already set to
+play each other, with no cable. Each computer needs an Ethernet card, a
+network address, and its own copy of WireGames and WireBall.
+
+1. Open WireGames on both. One player presses **Create...**, chooses
+   WireBall, names the room and presses **Create**.
+2. The other chooses the room in the list, presses **Join**, then **Ready**.
+3. The player who made the room presses **Start**.
+
+WireBall opens on both and the court comes up by itself. The top line says
+**Room match: calling...** until the two meet, then **LEFT - room match** on
+the computer of the player who made the room and **RIGHT - room match** on
+the other. The keys and the rules are the same.
+
+`Esc` goes back to the window, where the first button is **Room Match [R]**.
+A line under the picture says what the room is doing:
+
+| Line | What to do |
+|---|---|
+| Room match: waiting. S: the cable instead | Wait for the network. Room Match and Practice are grey meanwhile |
+| Room match: R to play on. S: the cable instead | Press `R` to go back into the match |
+| Room match: no network. R: try again. S: cable | Press `R` to ask the network again |
+
+`S` leaves the room and starts a Serial Match. To go back to the room, close
+WireBall and press **Back to the Room** in WireGames.
+
+> Room matches have been tested only between emulated computers with VGA
+> displays. They are untested on real network cards, on a real PC or XT, and on
+> the protected-mode build for the 286 and later.
+
 ## Sound
 
 Sound is on when WireBall starts. You hear short tones for a wall bounce, a
@@ -107,8 +140,8 @@ set up with the sound driver, [[SOUND.DRV]]. `M`, or the **Sound** button, turns
 - While a Serial Match is running, WireBall borrows COM1 and COM2. Unplug
   any other device on those ports, such as a modem. Everything is put back
   when you return to the desktop, and a serial mouse works again then.
-- Only the standard COM1 and COM2 ports are used. USB serial adapters do not
-  work.
-- Both computers must run the same version of WireBall. The link runs at
-  2400 baud.
+- A Serial Match uses only the standard COM1 and COM2 ports. USB serial
+  adapters do not work.
+- Both computers must run the same version of WireBall. The serial link runs
+  at 2400 baud.
 - The scores are not saved.

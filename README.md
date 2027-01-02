@@ -64,6 +64,8 @@ make xt       # boot the 360KB image on an emulated IBM PC/XT in 86Box
 make xt-640   # the same XT with a full 640KB of RAM
 make wireball-pair # two 86Box XTs linked over COM2 for WireBall (86Box 6.0+)
 make wirefleet-pair # two 86Box XTs linked over COM2 for WireFleet
+make wiregamesdisk # WireGames and the five games it opens (SPEC.md 155): one
+              # floppy at 1.44MB, 1.2MB and 720KB, two at 360KB
 make xt-mfm   # ...and a 20MB MFM hard disk on IBM's Fixed Disk Adapter
 make xt-cga   # the same XT with a CGA card instead of VGA
 make xt-hercules  # ...and the same XT with a Hercules card
@@ -752,6 +754,35 @@ Choose the free port in **Link** after the serial mouse is detected:
 [build diary](docs/HOW-WIREFLEET-WAS-BUILT.md) records the design, generated
 art, recovery protocol and acceptance results.
 
+### WireGames — game rooms on your network
+
+`WIREGAME.O88` lets networked machines find each other for the games that
+already play over a null modem: WireBall, WireFleet, WireArena, Byteopoly and
+Cuban Dominoes. One player makes a room, the others see it in the list and
+join and press Ready, and the room's maker presses Start. The game then
+opens on every machine and finds the others by itself. WireArena takes two to
+four machines, the others two. Each machine needs its own copy of WireGames
+and of the game. Cable play does not need WireGames.
+
+<!-- picture: lobby-vga -->
+
+No server is needed: a room lives on the machine of the player who made it, and
+the games talk directly to each other. *Server > Serve Rooms* keeps up to eight
+rooms for other players, and `python3 tools/wiregames_server.py` keeps up to
+sixteen on a PC, where it can also pass a two-player match between machines
+that cannot reach each other. *Server > Connect to Address...* reaches a server
+on another network. WireGames needs an Ethernet card that `ETHER.DRV` drives
+and a network address. The parallel cable carries no datagrams, and
+`kern_small` has no network driver. There is no encryption and no
+authentication, so play with people you know, on a network you trust.
+
+`make wiregamesdisk` builds the disks: one with everything at 1.44 MB, 1.2 MB
+and 720 KB, and two at 360 KB, where Cuban Dominoes has a disk of its own. All
+five games have played from a room on QEMU guests with `kern_big`. No real
+card, real router, physical XT or `kern_mega` has run a room match yet, and no
+game has played through the Python server's relay. SPEC.md §155 is the contract
+and the [build diary](docs/HOW-WIREGAMES-WAS-BUILT.md) records how it was made.
+
 ### WireChat — chat rooms on the wire
 
 `WIRECHAT.O88` is a chat client: four public rooms (lobby, hardware,
@@ -1012,6 +1043,7 @@ cleanly and runs wrong when C meets this machine.
 | `build/mega*.img`      | 1.44MB / 1.2MB           | **kern_mega**, the protected-mode system for a 286 or later with 1MB or more (`make mega`, released in `286-PLUS/`): `mega.img`/`mega120.img` boot it, `megaapps*.img` is its software disk - the programs built for it, Word and the video player among them - and `megaxtmp3*.img` and `megawin16*.img` carry one program each |
 | `build/zork*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Frotz story floppies (`make zdisk`). The 1.2MB one is the only list here that is a cut rather than a fill — the 1.44MB story set alone overruns it, so `ADVENT5.Z5` and `905.Z5` come off and nine of the eleven stay |
 | `build/word*.img`      | 1.44MB / 720KB / 1.2MB / 360KB | Microsoft Word floppies (`make worddisk`) |
+| `build/wiregame*.img`, `build/wiregamd360.img` | 1.44MB / 720KB / 1.2MB / 360KB x2 | [WireGames](docs/HOW-WIREGAMES-WAS-BUILT.md), the lobby with WireBall, WireFleet, WireArena, Byteopoly and Cuban Dominoes. At 360KB Dominoes is on `wiregamd360.img`, with a second copy of the lobby (`make wiregamesdisk`) |
 | `build/prism*.img` | 1.44MB / 720KB / 1.2MB / 360KB | [Prism](docs/HOW-PRISM-WAS-BUILT.md), 30 graphics studies for XT and later. Run `make prismdisk` and open `PRISM.O88` on B: |
 | `build/scribe*.img`    | 1.44MB / 720KB / 1.2MB / 360KB | Scribe, the fork of Word: one parted package + its welcome documents (`make scribedisk`) |
 | `build/cword*.img`     | 1.44MB / 720KB / 1.2MB / 360KB | Word in C: one package, its overlay a part of it, and `WELCOME.RTF` (`make cworddisk`) |

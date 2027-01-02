@@ -35,6 +35,7 @@ import tempfile
 from pathlib import Path
 
 import wgroom as G
+import wireball as W
 
 ADDR = bytes([10, 7, 0, 20])
 fails = []
@@ -88,8 +89,7 @@ def no_card(d, disk):
               'only Refresh can act: %r' % {k: v[0] for k, v in b.items()})
         n = still(m)
         check(n == 0, 'five seconds and %d transfers' % n)
-        image = [x['inserted']['file'] for x in m.qmp('query-block')
-                 if x['device'] == 'floppy0'][0]
+        image = str(W.SYS_OVERRIDE or W.artifact('os8088.img'))
         m.qmp('eject', device='floppy0', force=True)
         m.press('Refresh')
         out = 'Put the system disk in and try again.'
@@ -126,7 +126,6 @@ def no_address(d, disk):
         n = still(m)
         check(n == 0, 'asked for twice a second with %d transfers' % n)
         import ethernet
-        import wireball as W
         from wgport import DRVR_SEG, DRVR_SZ, ETH_ROW
         seg = int.from_bytes(m.read(W.S('drv_tab') + ETH_ROW * DRVR_SZ +
                                     DRVR_SEG, 2), 'little')

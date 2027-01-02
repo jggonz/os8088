@@ -280010,11 +280010,11 @@ A control that cannot act is greyed and the status line gives the reason (§47):
 | the machine | the line |
 |---|---|
 | no driver layer (`kern_small`) | This edition of os8088 has no network. |
-| no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable carries no datagrams. *and then the first* |
+| no card, or a parallel cable alone | WireGames needs an Ethernet card. *or* The parallel cable will not do. *and then the first* |
 | no system disk | Put the system disk in and try again. |
 | no `ETHER.DRV` on it, no memory for it, or any other refusal | The system disk has no ETHER.DRV. *or* There is not enough memory for the network driver. *or* The network driver could not be started. |
 | no address | Getting a network address..., and after 20 tries (10 seconds) No network address. See Control Panel, Ethernet. |
-| the start file cannot be written | This disk cannot be written. Copy WireGames to one that can. *Ready* is greyed |
+| the start file cannot be written | This disk cannot be written. Use one that can. *Ready* is greyed |
 | another program has the port | Another program is using the network. |
 | the room is full, playing, of another revision, or of an unknown game | its own line, on the row selected |
 

@@ -222,6 +222,8 @@ def machine():
                         r = json.loads(f.readline())
                         if 'event' not in r:
                             break
+                if 'return' not in r:
+                    raise AssertionError('QMP %s: %r' % (command, r))
                 return r['return']
 
         def reads(self):

@@ -267,7 +267,10 @@ def run(d, red):
                       'mac=52:54:00:12:34:60'))
     try:
         # B off the same Disk window, which the first launch left open
-        dispcp.open_named(m, m.mo, W.S, W.settle, 0, 0, 'WGPB.O88')
+        wx, wy = dispcp.win_rect(m, W.S, dispcp.win_list(m, W.S)[0])[:2]
+        m.mo.click(wx + 150, wy + 150)  # (A is in front: a press raises it only)
+        W.settle(m)
+        dispcp.open_named(m, m.mo, W.S, W.settle, wx, wy, 'WGPB.O88')
         segs = {}
 
         def find():

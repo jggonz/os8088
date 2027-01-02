@@ -15,10 +15,11 @@ CC0.
 
 ## Where it is
 
-In `MEDIA/MIDI` on the 720KB, 1.2MB and 1.44MB software disks, the music
-disk, MIDIRack's own disk in every size, the video demo drives and the live
-USB image and CD. The 720KB software disk has room for only two songs, and
-this is one of them.
+In `MEDIA/MIDI` on the 720KB and 1.2MB software disks, both 286 software
+disks, the music disk, MIDIRack's own disk in every size, the video demo
+drives and the live USB image and CD. The 720KB software disk has room for
+only two songs, and this is one of them. The standard 1.44MB software disk
+has the other nine songs and leaves this one out for want of room.
 
 ## Playing it
 

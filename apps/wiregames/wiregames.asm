@@ -139,7 +139,7 @@ wg_tpl:
     dw 96, 30, WG_W, WG_HBIG
     dw wg_ttl, wg_cls
     OS88_CLASS wg_cls, 0, PAINT, wg_paint, ONKEY, wg_onkey, \
-               ONCLICK, os88ui_btnclick, ABOUT, wg_about, ONWAKE, wg_onwake, \
+               ONCLICK, wg_press, ABOUT, wg_about, ONWAKE, wg_onwake, \
                ONCLOSE, wg_onclose, ONMOUSEUP, wg_onup, ONTIMER, wg_ontimer, \
                ONDRAG, ui_drag, ONWHEEL, wg_onwheel
     OS88_PREFER wg_sizes, WG_W, WG_HBIG,  WG_W, WG_HBIG,  WG_W, WG_HCGA
@@ -158,6 +158,7 @@ wg_m_serv:  db 'Server', 0
 wg_about:                       ; ES is the kernel's, as the card wants it
     mov bx, si
     mov si, ui_about
+    mov byte [ui_abon], 1
     jmp os88ui_about
 
 ; =============================================================================
@@ -237,6 +238,8 @@ wg_draw:
     cmp byte [wg_dirty], 0
     je .out
     call ui_menus
+    cmp byte [ui_abon], 1       ; (under the About card: it waits)
+    je .out
     mov bx, [wg_win]
     call OSAPI_WM_CLIP_SET
     call ui_update              ; (CF = 1: not a pixel shows)
@@ -785,6 +788,12 @@ wg_paint:                       ; (SI is the kernel's window after it: 11)
     mov byte [wg_painted], 1
     call ui_menus
     call ui_paint
+    cmp byte [ui_abon], 1
+    jne .out
+    mov bx, [wg_win]
+    mov si, ui_about
+    call os88ui_about_d
+.out:
     pop es
     pop si
     ret
@@ -795,6 +804,9 @@ wg_onkey:                       ; AL, AH
 wg_onup:                        ; CX, DX
     mov di, ui_up
     jmp short wg_hand
+wg_press:                       ; the buttons' first, but for the About card's
+    cmp byte [ui_abon], 1
+    jne os88ui_btnclick
 wg_onclick:
     mov di, ui_click
     jmp short wg_hand
@@ -815,7 +827,17 @@ wg_hand:
     call wg_tickin
     pop dx
     pop ax
+    cmp byte [ui_abon], 1       ; a press or a key is the About card's, and
+    jne .do                     ; takes it down. A menu's pick is acted on too
+    cmp di, ui_up
+    je .do
+    inc byte [ui_abon]
+    or byte [wg_dirty], WGD_ALL
+    cmp di, ui_command
+    jne .did
+.do:
     call di
+.did:
     call wg_wake
     call wg_draw
     pop es

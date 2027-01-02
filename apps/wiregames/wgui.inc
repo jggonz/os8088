@@ -67,6 +67,7 @@ UI_TALL     equ 180             ; content this high has the big one
     WGV ui_face, 1              ; the face on the glass...
     WGV ui_want, 1              ; ...and the one the player asked for, when no
                                 ; room decides it
+    WGV ui_abon, 1              ; the About card: 1 up, 2 to be taken down
     WGV ui_askaddr, 1           ; UF_ASK: 1 an address, 0 a name
     WGV ui_ox, 2                ; the content's origin, this callback
     WGV ui_oy, 2
@@ -258,9 +259,11 @@ ui_update:
     je .same
     mov [ui_face], al
     call ui_enter
+.ground:
     call ui_place
     popf
     jc .blind
+    mov byte [ui_abon], 0
     mov ax, [ui_ox]             ; the face changes: the ground, then all of it
     mov bx, [ui_oy]
     push bx
@@ -281,6 +284,8 @@ ui_update:
     call ui_forget
     jmp short ui_whole
 .same:
+    cmp byte [ui_abon], 0
+    jne .ground
     popf
     jc .blind
     call ui_place
@@ -1670,14 +1675,11 @@ ui_regame:
 
 ; ui_menus - the items as they should read now. Changes AX, BX, SI
 ui_menus:
-    mov bx, ui_i_room           ; greyed, and a byte on for the live ones
-    mov word [bx], ui_mi_create
-    mov word [bx+2], ui_mi_join
-    mov word [bx+4], ui_mi_refresh
-    mov word [bx+6], ui_mi_name
-    mov word [ui_i_serv], ui_mi_connect
-    mov word [ui_i_serv+2], ui_mi_local
-    mov word [ui_i_serv+4], ui_mi_soff
+    mov si, ui_mis              ; greyed, and a byte on for the live ones
+    mov di, ui_i_room
+    mov bx, di
+    mov cx, 7
+    rep movsw
     cmp byte [sv_takes], 0
     je .state
     mov word [ui_i_serv+4], ui_mi_son
@@ -1750,8 +1752,10 @@ ui_lc:      dw ui_b_make, ui_b_locate, ui_b_cancel
 ui_lr:      dw ui_b_ready, ui_b_leave, ui_b_back
 ui_la:      dw ui_b_ok, ui_b_cancel
 
-ui_i_room:  dw ui_mi_create, ui_mi_join, ui_mi_refresh, ui_mi_name
-ui_i_serv:  dw ui_mi_connect, ui_mi_local, ui_mi_soff
+ui_mis:     dw ui_mi_create, ui_mi_join, ui_mi_refresh, ui_mi_name
+            dw ui_mi_connect, ui_mi_local, ui_mi_soff
+ui_i_room:  times 4 dw ui_mi_create   ; (ui_menus: what they say now)
+ui_i_serv:  times 3 dw ui_mi_connect
 
 ; =============================================================================
 ; The strings
@@ -1793,8 +1797,8 @@ ui_s_on:    db 'On ', 0
 ui_s_create: db 'A new room', 0
 ui_s_rname: db 'Room name', 0
 ui_s_players: db 'Players', 0
-ui_s_askname: db 'Your name in the rooms, up to 8 letters:', 0
-ui_s_askaddr: db 'The address of a server, such as 10.7.0.1:', 0
+ui_s_askname: db 'Your name, up to 8 letters:', 0
+ui_s_askaddr: db 'The address of a server:', 0
 ui_s_dash:  db ' - ', 0
 ui_s_maker: db 'made it', 0
 ui_s_you:   db 'you', 0
@@ -1812,7 +1816,7 @@ ui_s_getting: db 'Getting a network address...', 0
 ui_s_noaddr: db 'No network address. See Control Panel, Ethernet.', 0
 ui_s_busy:  db 'Another program is using the network.', 0
 ui_s_held:  db 'The game is still using the network.', 0
-ui_s_cable: db 'The parallel cable carries no datagrams. '
+ui_s_cable: db 'The parallel cable will not do. '
             db 'WireGames needs an Ethernet card.', 0
 ui_drve:    dw ui_s_none, ui_s_nodisk, ui_s_nofile, ui_s_odd, ui_s_mem
             dw ui_s_card, ui_s_busy, ui_s_odd, ui_s_card
@@ -1828,9 +1832,8 @@ ui_s_older: db 'A newer WireGames is on this network.', 0
 ui_s_asking: db 'Asking for a seat...', 0
 ui_s_armed: db 'Starting the game...', 0
 ui_s_started: db 'Started. When the game closes, press Back to the Room.', 0
-ui_s_nowrite: db 'This disk cannot be written. Copy WireGames to one that '
-            db 'can.', 0
-ui_s_patient: db 'Waiting for the others to come back.', 0
+ui_s_nowrite: db 'This disk cannot be written. Use one that can.', 0
+ui_s_patient: db 'Waiting for the others.', 0
 ui_s_press: db 'Press Ready when you are.', 0
 ui_s_waitstart: db 'Waiting for the maker to start.', 0
 ui_s_waitplay: db 'Waiting for players.', 0
@@ -1839,8 +1842,7 @@ ui_s_go:    db 'Everyone is ready. Press Start.', 0
 ui_s_notyours: db ' is not on your disks.', 0
 ui_s_move:  db 'Move ', 0
 ui_s_shorter: db ' to a shorter folder.', 0
-ui_s_badaddr: db 'That is not an address. Four numbers with dots, such as '
-            db '10.7.0.1.', 0
+ui_s_badaddr: db 'An address is four numbers, such as 10.7.0.1.', 0
 ui_s_noreply: db 'No answer.', 0
 ui_s_nogame: db 'This WireGames does not know that game.', 0
 
@@ -1852,28 +1854,28 @@ ui_reasons: dw ui_s_blank, ui_r1, ui_r2, ui_r3, ui_r4, ui_r5, ui_r6, ui_r7
 %endif
 ui_r1:      db 'That room is gone.', 0
 ui_r2:      db 'That room is full.', 0
-ui_r3:      db 'That room has already started.', 0
+ui_r3:      db 'That room has started.', 0
 ui_r4:      db 'That room plays another version of the game.', 0
 ui_r5:      db 'The server has no space for another room.', 0
 ui_r6:      db 'That server takes no rooms.', 0
 ui_r7:      db 'The maker left and the room closed.', 0
 ui_r8:      db 'There are too few players.', 0
 ui_r9:      db 'Someone is not ready.', 0
-ui_r10:     db 'A computer could not write its start file.', 0
+ui_r10:     db 'A computer could not write its file.', 0
 ui_r11:     db 'A computer did not answer.', 0
-ui_r12:     db 'The server heard nothing from you for too long.', 0
+ui_r12:     db 'The server did not hear you for too long.', 0
 ui_r13:     db 'The server was started again.', 0
 ui_r14:     db 'The server stopped.', 0
 ui_r15:     db 'The players are too far apart for this game.', 0
 ui_r16:     db 'Only the maker starts the game.', 0
-ui_r17:     db 'The game is not on one of the computers.', 0
+ui_r17:     db 'A computer does not have the game.', 0
 
 ui_closing: db 'Playing closes '        ; (34 at most: os88ui_ask's)
 .n:         db '0 other rooms.', 0
 
 ui_about:   dw .a, .b, .c, .d, .e, .f, .g, 0
 .a:         db 'WireGames', 0
-.b:         db 'Rooms for games across a network', 0
+.b:         db 'Rooms for games on a network', 0
 .c:         db ' ', 0
 .d:         db 'There is no encryption and nobody', 0
 .e:         db 'proves who they are. Play with', 0

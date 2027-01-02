@@ -3,8 +3,8 @@
 Wire Arena is a first-person arena shooter drawn in text. Thin wall edges
 stand on black, the fighters are solid figures, and the whole screen is
 characters, which is what lets it run on an IBM PC with a CGA card. Play
-alone against up to three bots, or with up to four players on other
-machines over a serial cable or a network.
+alone against up to three bots, or in a match of up to four players, each on
+their own machine, over a serial cable, a network or a WireGames room.
 
 There are eight arenas, six weapons, health and shield pickups, and four
 ways to play: free-for-all, team deathmatch, capture the flag and king of
@@ -38,7 +38,7 @@ the one marked with `>`.
 | Columns | 40 or 80 characters across |
 | Bots | None to three computer players |
 | Skill | how well the bots aim and react: Easy, Normal or Hard |
-| Play | Offline, Serial Cable, Local Network or Internet |
+| Play | Offline, Serial Cable, Local Network or Internet; also Room Match when WireGames opened the game |
 | Detail | how much of the arena is drawn, Very Low to Very High |
 | Mode | Free-for-All, Team Deathmatch, Capture the Flag or King of the Hill |
 | Win at | the score that ends the match, or No Limit |
@@ -166,12 +166,46 @@ choose the port by hand. A serial cable links two machines.
 *Local Network* to find the other players on the same network, or to
 *Internet* and type the host's address in the box beside it.
 
+*Another program is using the network.* means a program such as WireGames is
+using it on this machine. Wire Arena keeps asking, and goes on when that
+program closes.
+
 The players' list shows who is there. Click **Ready** when you are set. The
 host is chosen by the game, and its arena, bots, skill and mode are the
 match's (*The host picks the arena*). The match starts when every player is
 ready. During it, *LINK LOST* means nothing has arrived from another player
 for a while, and *OPPONENT LEFT* means they went back to their setup
 window.
+
+## Playing from a WireGames room
+
+WireGames (`WIREGAME.O88`) opens Wire Arena on two to four machines already
+set to play each other, with no address to type. Each machine needs an
+Ethernet card, a network address, and its own copy of WireGames and Wire
+Arena.
+
+1. Open WireGames on every machine. One player presses **Create...**, chooses
+   WireArena, names the room, picks the number of players and presses
+   **Create**.
+2. The others choose the room in the list, press **Join**, then **Ready**.
+3. The player who made the room presses **Start**.
+
+The setup window opens on every machine with **Play** at *Room Match*. It
+says *Room match: waiting. Link menu: play by cable.*, then counts the
+players, for example *Room match, players here: 2 of 3*. Everyone is Ready
+already, and the match starts by itself when all are there. The player who
+made the room is the host. If some players arrive and others do not,
+the host's button says **Ready**, and pressing it starts the match without the
+missing ones.
+
+For another match from the setup window, each player presses **Ready**. Any
+other choice in **Play**, or a command in the **Link** menu, leaves the room.
+To go back to it, close Wire Arena and press **Back to the Room** in
+WireGames.
+
+> Room matches have been tested only between emulated computers with VGA
+> displays. They are untested on real network cards, on a real PC or XT, and on
+> the protected-mode build for the 286 and later.
 
 ## Keys
 

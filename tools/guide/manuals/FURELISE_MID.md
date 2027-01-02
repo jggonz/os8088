@@ -15,13 +15,13 @@ copyright line stored in the song.
 
 ## Where it is
 
-In `MEDIA/MIDI` on the 1.2MB and 1.44MB software disks, the music disk,
-MIDIRack's own disk in every size, the video demo drives and the live USB
-image and CD.
+In `MEDIA/MIDI` on the 1.2MB and 1.44MB software disks, both 286 software
+disks, the second 720KB software disk, the music disk, MIDIRack's own disk in
+every size, the video demo drives and the live USB image and CD.
 
 ## Playing it
 
 Double-click **FURELISE.MID** and MIDIRack ([[MIDIRACK.O88]]) opens and plays it. MIDIRack also
-lists it with the other nine songs whenever it opens with nothing to play.
+lists it with the disk's other songs whenever it opens with nothing to play.
 It plays through whatever sound hardware the machine has: an AdLib or Sound
 Blaster FM chip, the Sound Blaster's own sound, or the PC speaker.

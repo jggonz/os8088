@@ -7,9 +7,11 @@ music and a demo of MIDI effects.
 
 ## Where it is
 
-Inside `MEDIA`, as `MEDIA/MIDI`: all ten songs on the 1.44MB and 1.2MB
-software disks, the music disk and MIDIRack's own disk; the 720KB software
-disk has room for two of them, BATTLE1.MID and INTRO.MID.
+Inside `MEDIA`, as `MEDIA/MIDI`: all ten songs on the 1.2MB software disk,
+both 286 software disks, the music disk and MIDIRack's own disk. The standard
+1.44MB software disk has nine, without BATTLE1.MID. The 720KB software disk
+has room for two, BATTLE1.MID and INTRO.MID, and the second 720KB disk has
+the other eight.
 
 ## Using it
 
