@@ -269450,19 +269450,25 @@ endpoints in one process. On the guest the bridge is `bp_cable.inc`
 
 `bp_cable.inc` includes `os88cable.inc` and provides what it asks of an
 includer: `lk_blk` (LK_SIZE), `lk_sbuf` (SER_BUFFER_SIZE, in the package's
-own region, so §115's buffer check passes), `lk_crct` (512), `lk_lens` (the
-table below, 24 entries) and `lk_take`. Every `bp_ck_*` is a near cdecl
-function (§73.3) that keeps BP, DS and DF.
+own region, so §115's buffer check passes), `lk_lens` (the table below, 24
+entries) and `lk_take`. It defines `LK_CRCBITS` (§155.9), so there is no
+512-byte CRC table. Every `bp_ck_*` is a near cdecl function (§73.3) that
+keeps BP, DS and DF.
+
+It also includes `os88match.inc`: **port 3 is a WireGames room** (§155.8).
+The bodies and their CRC are the same, one to a UDP datagram with no 7Eh
+framing. Cuban Dominoes (§153.4) uses this same file, so both have it.
 
 | C | does |
 |---|---|
-| `bp_ck_open(port)` | 0: `lk_auto` (COM2 first, the lease moving between the two ports until a peer is heard, §114.9); 1/2: `lk_connect` with the user-named bit (§115.1.1). BP_EIO and `bp_ck_msg()` says why |
-| `bp_ck_close()` | `lk_disconnect`, the RX ring emptied |
-| `bp_ck_tick()` | `lk_tick` (the search), then the TX staging flushed; copies the framer's counters into `bp_diag.crc` (frames dropped: CRC, length, type, an escape at a delimiter) and `bp_diag.overrun` (line errors and overflows, plus frames the RX ring had no slot for) |
+| `bp_ck_match()` | 0 an ordinary launch, else the seat + 1 of a room match. The first call is `os88_main`'s, as it reads and clears the ticket; later calls repeat the answer. A ticket for three or four players is none |
+| `bp_ck_open(port)` | 0: `lk_auto` (COM2 first, the lease moving between the two ports until a peer is heard, §114.9); 1/2: `lk_connect` with the user-named bit (§115.1.1). BP_EIO and `bp_ck_msg()` says why. 3: the room, which `bp_ck_tick` then opens; without a ticket it is refused as an absent port. 0-2 first let the room's port go, and answer BP_EIO with the room as it was if another task stays inside the driver for 8 yields |
+| `bp_ck_close()` | `lk_disconnect`, or the room's port released (the same 8 yields), the RX ring emptied |
+| `bp_ck_tick()` | `mt_tick` (the room's port), or `lk_tick` (the search), then the TX staging flushed; copies the framer's counters into `bp_diag.crc` (frames dropped: CRC, length, type, an escape at a delimiter) and `bp_diag.overrun` (line errors and overflows, plus frames the RX ring had no slot for) |
 | `bp_ck_heard()` | `LK_HEARD` = 1: a Byteopoly HELLO arrived, the search stops moving |
-| `bp_ck_send(body, n)` | `lk_send`; BP_EPENDING when the staging has no room for the worst case (2n + 6) |
-| `bp_ck_recv(body)` | the next valid body, without its CRC, out of a 4-slot RX ring; with the ring empty it first runs `lk_poll` for at most 32 bytes, which completes at most four frames (the shortest is 8 bytes on the wire, the first may need only its closing delimiter), so the ring cannot overflow from one poll |
-| `bp_ck_port()`, `bp_ck_msg()` | `LK_PORT` while the lease is open, `LK_MSG` |
+| `bp_ck_send(body, n)` | `lk_send`; BP_EPENDING when the staging has no room for the worst case (2n + 6). In a room the body is copied to `LK_TXB`, sealed there (`lk_seal` writes two bytes past it) and sent; BP_EPENDING when it was not |
+| `bp_ck_recv(body)` | the next valid body, without its CRC, out of a 4-slot RX ring; with the ring empty it first runs `lk_poll` for at most 32 bytes, which completes at most four frames (the shortest is 8 bytes on the wire, the first may need only its closing delimiter), so the ring cannot overflow from one poll. In a room: at most four datagrams, each through `lk_frame`'s checks |
+| `bp_ck_port()`, `bp_ck_msg()` | `LK_PORT` while the lease is open, `LK_MSG`. In a room 3, its port up or not, and a line that starts *Room match:* |
 | `bp_ck_rand()` | `OSAPI_RAND`: endpoint and checkpoint identities only, never the game's dice |
 
 **The region rule.** `lk_lease` pins the region (`OSAPI_MEM_MOVABLE`, AX = 0)
@@ -279666,7 +279672,7 @@ Assembled: 509 bytes, of which `os88udp.inc` is 245, and 31 more with `MT_REOPEN
 | WireBall | `wb_scheduleone` and a poll at the top of `wb_main`'s loop, port record 0 as the peer. UARTs untouched. Its window gains `ONTIMER`, which opens the port and then the bracket. In a room match INPUT's command is applied only when its counter is **ahead** of the last (signed byte): a network can reorder |
 | WireFleet | `wf_lease`, `wf_disconnect`, `wf_poll`'s read loop, `wf_encode`; `mt_tick` from `wf_tick` alone, as `wf_poll` also runs in the bracket. `wf_wantport` stays 0-2, as the save file demands |
 | WireArena | its UDP carrier, on `WG_PORT`: the peer as its typed address, or listening without broadcasting. A HELLO or a PEERS entry whose identity's high word is not the tag is ignored. It is Ready by itself, and starts when *players* - 1 are bound, or when its maker presses Ready with fewer |
-| Byteopoly, Dominoes | `bp_cable.inc`: `bp_ck_match()` answers 0 or the seat + 1, `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |
+| Byteopoly, Dominoes | `bp_cable.inc` (131.5.1): `bp_ck_match()` answers 0 or the seat + 1, **and its first call is the one in `os88_main`**, which reads the ticket; `bp_ck_open(3)` is the room, `bp_ck_port()` answers 3 from the ticket until the game opens port 0-2, its port up or not, and `bp_ck_close()` in a room is `mt_close`. Their protocol files are unchanged but for the identity, the role and the line that prints the port's digit |
 
 ### 155.9 What changes under it
 

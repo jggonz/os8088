@@ -6,6 +6,15 @@
 ; search, the lease, the framing and the CRC; this file provides what it
 ; asks of an includer and a small ring the C reads frames out of.
 ;
+; Cuban Dominoes (SPEC.md 153.4) includes this same file.
+;
+; PORT 3 IS A WIREGAMES ROOM (SPEC.md 155.8): the same bodies and CRCs, each
+; one UDP datagram to the peer the lobby's ticket named, by os88match.inc.
+; Only bp_ck_match can make it exist. The two carriers are never up together:
+; [mt_blk+MT_ON] is 0 whenever the cable may be used, and bp_ck_open will
+; not lease a port until the room's is let go. That is what lets the
+; room's ud_blk lie in the lease's rings. mt_blk may not lie there.
+;
 ; THE REGION RULE (SPEC.md 131.5.1). os88cable.inc pins our region before a
 ; lease and re-declares it movable with OS88_REGION_MOVABLE's own `ret` when
 ; the lease is let go or refused. A C package with an overlay must name
@@ -15,16 +24,28 @@
 
 LK_NTYPES   equ 24                  ; bp_link.c's BPF_N
 lk_lens     equ _bpl_lens           ; bp_link.c's table: ONE copy of the lengths
+%define LK_CRCBITS                  ; (no 512-byte table: SPEC.md 155.9)
 %include "os88cable.inc"
+%include "../drivers/net/netpkg.inc" ; (found from -I apps/, which every
+                                    ; assembly of these two packages passes)
+%define MT_REOPEN                   ; back to the room after a cable match
+ud_blk      equ lk_sbuf
+mt_take     equ lk_frame            ; the type, its exact length, the CRC
+%include "os88match.inc"
+%if UD_SIZE > SER_BUFFER_SIZE
+  %error "ud_blk does not fit the lease's rings"
+%endif
 
 BPK_SLOTS   equ 4                   ; frames the ring holds (a refill brings 4 at most)
 BPK_SLOT    equ 30                  ; a slot: the length, then a body (29 at most)
 BPK_POLL    equ 32                  ; bytes a refill reads: at most 4 frames
+BPK_ROOM    equ 3                   ; the port that is a WireGames room
+BPK_YIELDS  equ 8                   ; a busy card waited for: slices given up
 
 section .bss
 lk_blk:     resb LK_SIZE
 lk_sbuf:    resb SER_BUFFER_SIZE    ; the lease's rings, in our own region
-lk_crct:    resb 512
+mt_blk:     resb MT_SIZE            ; (MT_N: 0 not asked, 2 a room, 0FFh none)
 bpk_ring:   resb BPK_SLOTS * BPK_SLOT
 bpk_head:   resb 1                  ; the next slot to read
 bpk_n:      resb 1                  ; slots full
@@ -101,7 +122,52 @@ bpk_pre:
 .o:
     ret
 
-; int bp_ck_open(int port) - 0 Automatic, 1 COM1, 2 COM2 (the user named it)
+; bpk_shut - the room's port let go, if it is ours: CF = 1 it could not be,
+; another task has stayed inside the driver. Keeps all but AX
+bpk_shut:
+    push cx
+    mov cx, BPK_YIELDS
+.again:
+    call mt_close                   ; (CF = 0 with no room)
+    jnc .out
+    call OSAPI_TASK_YIELD           ; (that task's turn to come out)
+    loop .again
+    stc
+.out:
+    pop cx
+    ret
+
+; int bp_ck_match(void) - 0 an ordinary launch, else the seat + 1 in a
+; WireGames room: 1 goes first, 2 second. THE FIRST CALL IS os88_main's: it
+; reads and clears the ticket, which is the entry proc's alone. Later calls
+; repeat its answer. A ticket for more than two players is none
+_bp_ck_match:
+    cmp byte [mt_blk+MT_N], 0
+    jne .asked
+    push si
+    push di
+    call mt_arg
+    pop di
+    pop si
+    jc .none
+    cmp byte [mt_blk+MT_N], 2
+    je .asked
+.none:
+    mov byte [mt_blk+MT_ON], 0
+    mov byte [mt_blk+MT_N], 0xFF
+.asked:
+    xor ax, ax
+    cmp byte [mt_blk+MT_N], 2
+    jne .out
+    mov al, [mt_blk+MT_SEAT]
+    inc ax
+.out:
+    ret
+
+; int bp_ck_open(int port) - 0 Automatic, 1 COM1, 2 COM2 (the user named it),
+; 3 the room (without a ticket: a port this machine has not got). 3 only asks:
+; bp_ck_tick opens it. 0-2 leave the room first, and with the card busy too
+; long they answer BP_EIO and the room is as it was
 _bp_ck_open:
     push bp
     mov bp, sp
@@ -110,6 +176,20 @@ _bp_ck_open:
     call bpk_pre
     mov byte [bpk_n], 0
     mov ax, [bp+4]
+    cmp al, BPK_ROOM
+    jne .cable
+    cmp byte [mt_blk+MT_N], 2
+    jne .cable
+    call lk_disconnect
+    call mt_open
+    xor ax, ax
+    jmp .out
+.cable:
+    push ax
+    call bpk_shut
+    pop ax
+    jc .refused
+    mov byte [mt_blk+MT_ON], 0      ; (from here the rings are the lease's)
     or ax, ax
     jnz .named
     call lk_disconnect
@@ -120,7 +200,8 @@ _bp_ck_open:
     call lk_connect
     mov ax, 0
     jnc .out
-    mov ax, 15                      ; BP_EIO: LK_MSG says why
+.refused:
+    mov ax, 15                      ; BP_EIO: bp_ck_msg says why
 .out:
     call bpk_fixreg
     pop di
@@ -128,18 +209,21 @@ _bp_ck_open:
     pop bp
     ret
 
-; void bp_ck_close(void)
+; void bp_ck_close(void) - the cable's port or the room's. The room's is
+; still held if the card stayed busy; the window's close frees it anyway
 _bp_ck_close:
     push bp
     mov bp, sp
     call bpk_pre
     call lk_disconnect
+    call bpk_shut
     mov byte [bpk_n], 0
     call bpk_fixreg
     pop bp
     ret
 
-; void bp_ck_tick(void) - the search moves on, what waits goes out, and the
+; void bp_ck_tick(void) - the window's tick, never in a bracket: the room's
+; port asked for, or the search moves on and what waits goes out, and the
 ; framer's counters reach bp_diag (crc: frames dropped; overrun: line errors
 ; and overflows, and frames the ring had no room for)
 _bp_ck_tick:
@@ -148,7 +232,8 @@ _bp_ck_tick:
     push si
     push di
     call bpk_pre
-    call lk_tick
+    call mt_tick                    ; (nothing unless the room is wanted)
+    call lk_tick                    ; (nothing in a room: LK_MODE is 0)
     cmp byte [lk_blk+LK_OPEN], 0
     je .shut
     call lk_flush
@@ -171,7 +256,8 @@ _bp_ck_heard:
     ret
 
 ; int bp_ck_send(const BPByte *body, unsigned n) - BP_OK, or BP_EPENDING
-; when the staging has no room (send it again later)
+; when the staging has no room, or the room's port is not up, its peer has
+; not answered ARP yet or the card is busy (send it again later)
 _bp_ck_send:
     push bp
     mov bp, sp
@@ -180,7 +266,10 @@ _bp_ck_send:
     mov si, [bp+4]
     mov cx, [bp+6]
     cld
+    cmp byte [mt_blk+MT_ON], 0
+    jne .room
     call lk_send
+.sent:
     mov ax, 0
     jnc .ok
     mov ax, 12                      ; BP_EPENDING
@@ -189,11 +278,25 @@ _bp_ck_send:
     pop si
     pop bp
     ret
+.room:                              ; sealed in the framer's staging, which a
+    mov di, lk_blk+LK_TXB           ; room does not use: lk_seal writes two
+    push di                         ; bytes past the body, and the C's buffer
+    push cx                         ; ends one past its longest
+    push es
+    push ds
+    pop es
+    rep movsb
+    pop es
+    pop cx
+    pop si
+    call lk_seal
+    call mt_send
+    jmp .sent
 
 ; int bp_ck_recv(BPByte *body) - the next valid body (no CRC) and its
 ; length, 0 none. An empty ring is refilled first: one lk_poll of at most
-; BPK_POLL bytes, which is at most four frames, so one refill cannot
-; overflow it
+; BPK_POLL bytes, which is at most four frames, or one mt_poll of at most
+; BPK_SLOTS datagrams, so one refill cannot overflow it
 _bp_ck_recv:
     push bp
     mov bp, sp
@@ -202,7 +305,9 @@ _bp_ck_recv:
     cmp byte [bpk_n], 0
     jne .have
     mov cx, BPK_POLL
-    call lk_poll
+    call lk_poll                    ; (each returns at once when its carrier
+    mov cx, BPK_SLOTS               ; is not the one that is up)
+    call mt_poll
     xor ax, ax
     cmp byte [bpk_n], 0
     je .out
@@ -238,8 +343,12 @@ _bp_ck_recv:
     pop bp
     ret
 
-; int bp_ck_port(void) - the port held, 0 none
+; int bp_ck_port(void) - the port held, 0 none. 3 in a room, its port up or
+; not: it is what bp_ck_open takes to ask again
 _bp_ck_port:
+    mov ax, BPK_ROOM
+    cmp byte [mt_blk+MT_ON], 0
+    jne .n
     xor ax, ax
     cmp byte [lk_blk+LK_OPEN], 0
     je .n
@@ -247,14 +356,25 @@ _bp_ck_port:
 .n:
     ret
 
-; const char *bp_ck_msg(void) - the framer's own status line
+; const char *bp_ck_msg(void) - the framer's own status line, or the room's
 _bp_ck_msg:
+    mov bl, [mt_blk+MT_ON]
+    xor bh, bh
+    shl bx, 1
+    jnz .room
     mov ax, [lk_blk+LK_MSG]
     or ax, ax
     jnz .m
     mov ax, lk_m_off
 .m:
     ret
+.room:
+    mov ax, [bpk_msgs+bx-2]
+    ret
+bpk_msgs:   dw bpk_m_wait, bpk_m_call, bpk_m_down   ; MT_ON 1, 2, 3
+bpk_m_wait: db 'Room match: waiting for the network', 0
+bpk_m_call: db 'Room match: calling the other PC', 0
+bpk_m_down: db 'Room match: no network', 0
 
 ; BPWord bp_ck_rand(void) - identities only, never the game's dice
 _bp_ck_rand:

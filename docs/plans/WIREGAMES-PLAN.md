@@ -35,7 +35,7 @@ stories and the proofs. A ticked story carries its evidence.
 | WireBall | 25,381 | ~800 | fits |
 | WireArena | 10,311 | ~300 | fits. It has `os88udp.inc`, and takes the 145-byte ticket-only form |
 | Dominoes | 21,845 | ~750 | fits |
-| Byteopoly | 591 (597 before W1.2's length check), and 628 in its overlay | ~720 | **over by about 120 as it stands.** `LK_CRCBITS` (§155.9) takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
+| Byteopoly | 591 (597 before W1.2's length check), and 628 in its overlay. **335 with the bridge in (W1.4)** | ~720 | over by about 120 without `LK_CRCBITS` (§155.9), which takes out the 512-byte CRC table and its builder, about 540: one 29-byte frame then costs about 1.5 ms of an XT, an estimate. `ud_blk` lies in the unused serial ring |
 | WireFleet | 21 | ~700 | **over by about 170 as it stands.** Its 512-byte save buffer and the 21-byte pad move into `wf_rowbuf`, 2,880 bytes used only while a row is being drawn, which always holds an aligned 512: 533 free. `ud_blk` lies in the serial ring. The rest comes from shortening `wflink.inc`'s messages: **at least 200 of their 1,259 bytes of text, with no message lost** |
 
 `apps/os88match.inc` is 509 bytes with `os88udp.inc`, 31 more with `MT_REOPEN`, and 145 ticket-only (W1.2).
@@ -140,10 +140,16 @@ comes in, as `t_registry` fails on a runnable test without one, and runs `make` 
   Looked at in QEMU, once each, on VGA and on the CGA path (`VIDEO=cga`), with rooms and a seat poked into the tables: `tests/wgroom.py --look`. Not on a Hercules, an EGA, a period machine or `kern_mega`.
   A host run of the built image (Unicorn, not committed): `pr_env` against `wgproto.envelope` over 60,000 datagrams, `pr_head` for every type, the address and number readers,
   `WIREGAME.CFG` read back from what it wrote and 3,000 damaged files. **`wgnonet` has not run**: it waits for W4.3, `wgnonet --red` once with it.
-- [ ] **W1.4 The C games' bridge.** Byteopoly and Dominoes can open a room's port as port 3, and their cable play is as it was.
+- [x] **W1.4 The C games' bridge.** Byteopoly and Dominoes can open a room's port as port 3, and their cable play is as it was.
   *Owns:* `apps/byteopoly/bp_cable.inc`. `LK_CRCBITS`; `ud_blk` in `lk_sbuf`, `mt_blk` outside it; the seal in `LK_TXB` and not in place, as a 29-byte body sealed in `bpl_tx` runs one byte past it.
   *Host checks:* both packages assemble, and **the bytes Byteopoly has left are written here**: under 150 stops W3.4 until something more is found.
   *Rows:* `byteopolylink dominolink dominolinkmega`.
+  *Result:* **Byteopoly has 335 bytes left**, 591 before (image 55,722 and bss 8,967 of 65,024), so W3.4 may go on. Its overlay did not change: 628.
+  Dominoes has 21,583. The bridge with both includes is 756 bytes of image, and the bss is 500 smaller. Packed: BYTEOPLY.O88 112,974 (+720), DOMINO.O88 287,700 (+640).
+  A host model (Unicorn, not committed) ran the bridge inside both built packages against a fake lease and a fake driver. The cable made the same calls, bytes and answers as
+  before over 25 random sessions of 400 calls a game. The room's ticket, sending, filter, 4,000 damaged datagrams, busy card and changes between cable and room are right, and seven broken copies fail it,
+  **but only with `ud_send` corrected**: in `apps/os88udp.inc` it answers CF=1 for a datagram that *was* sent, since `cmp ax, NETE_BUSY` with `AX` = 0 sets the carry and `jne .out`
+  returns it. It has been so since WireArena, which ignores the answer. Until it is mended `bp_ck_send` in a room says BP_EPENDING each time. No guest has run any of this.
 
 ### Wave 2: the lobby (2.1 and 2.2 share only `wgproto.inc`, which W1.3 freezes)
 
@@ -210,7 +216,7 @@ All in `soak`: a new `fast` or `full` row is the owner's (`tests/tierlock.txt`).
 ## 4. Risks, the least sure first
 
 1. **WireFleet's 170 bytes.** The save buffer's move is read, not tried, and the rest is shorter messages.
-2. **Byteopoly's**, until W1.4 measures it with the bit-by-bit CRC.
+2. **Byteopoly's 335** (W1.4), which W3.4's port name, status line and any new text must fit.
 3. **Task 0's stack at the launch** (W0). WIN16's wake ran 246 bytes deep inside a link and its file reads another 168.
 4. **WireBall's frame rate and stack with a card polled in the bracket.** MartyPC cannot carry a card, so the rate is a stub's and the stack is QEMU's.
 5. **Real routers.** The renumbered port and the relay test are reasoned. No row has a router in it.
