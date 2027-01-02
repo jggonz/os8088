@@ -60,6 +60,11 @@ DRV_LP      equ 1               ; ...plus LIGHTPEN.DRV's row (SPEC.md 9.17),
 %else                           ; after PC1MOUSE.DRV's, on kern_big and
 DRV_LP      equ 0               ; kern_emu: not kern_mega's (kernel.asm)
 %endif
+%ifdef DRV_INP
+DRV_IP      equ 1               ; ...plus INPORT.DRV's row (SPEC.md 9.18),
+%else                           ; after the pen's, on kern_big and kern_mega:
+DRV_IP      equ 0               ; not kern_emu's (kernel.asm)
+%endif
 %ifdef KERN_EMU
 DRV_MAX     equ 11 + DRV_VX + DRV_LP ; rows in drv_tab. The FIFTH is SPEC.md 72's
                                 ; Ethernet card and the SIXTH is SPEC.md
@@ -80,7 +85,7 @@ DRV_MAX     equ 11 + DRV_VX + DRV_LP ; rows in drv_tab. The FIFTH is SPEC.md 72'
                                 ; after the optional VESA/PCI rows. NO
                                 ; JOYSTICK.DRV here (SPEC.md 137.1, DRV_JOY)
 %elifdef KERN_BIG
-DRV_MAX     equ 12 + DRV_VX + DRV_LP ; ...and kern_big stops at ZIP.DRV (SPEC.md
+DRV_MAX     equ 12 + DRV_VX + DRV_LP + DRV_IP ; ...and kern_big stops at ZIP.DRV (SPEC.md
                                 ; 138.1; kern_emu has none), after
                                 ; JOYSTICK.DRV (SPEC.md 137.1; nor has
                                 ; kern_emu), after PC1MOUSE.DRV
@@ -104,11 +109,11 @@ DRV_MAX     equ 12 + DRV_VX + DRV_LP ; ...and kern_big stops at ZIP.DRV (SPEC.md
                                 ; whole reason this subtraction is free where
                                 ; kern_small's is not. A settings file written
                                 ; by a kern_emu machine and read on a kern_big
-                                ; one has bit 5 set for a row this build has
-                                ; no table entry for - drv_boot_x walks
-                                ; DRV_MAX rows and never reaches it, so the
-                                ; bit is ignored rather than misread, and the
-                                ; reverse direction simply leaves it clear.
+                                ; one has bit 5 set for the absolute mouse,
+                                ; and bit 5 is INPORT.DRV's here (SPEC.md
+                                ; 9.18.1): the other pointer driver is tried,
+                                ; finds no chip, and refuses. The reverse is
+                                ; the same, VMMOUSE.DRV refusing.
                                 ; That is the SAME disk being readable by both
                                 ; builds, which kern_small's row COUNT change
                                 ; once could not manage - before SPEC.md 51.0
@@ -476,10 +481,10 @@ DQ_B        equ 4               ; dw: DRVC_SOUND, the DSP base port, then
 DQ_C        equ 6               ; dw: (IRQ | DMA<<8), then the DSP version
 DQ_SIZE     equ 8
 DQ_MAXREC   equ 14              ; shipped caller buffer size (apps/os88api.inc)
-; LIGHTPEN, PC1MOUSE and USBMOUSE share one DRVC_POINT publication slot, so
-; at least two of those rows are always unloaded and hbm_sweep writes no
-; record for an unloaded row.
-%if DRV_MAX - DRV_LP > DQ_MAXREC
+; LIGHTPEN, PC1MOUSE, INPORT and USBMOUSE share one DRVC_POINT publication
+; slot, so all but one of those rows are always unloaded and hbm_sweep writes
+; no record for an unloaded row.
+%if DRV_MAX - DRV_LP - DRV_IP > DQ_MAXREC
 %error "too many concurrently loaded rows for the DQ_MAXREC handoff buffer"
 %endif
 
@@ -1261,6 +1266,9 @@ CFG_SC_MIN  equ CFG_FBUF - (CFR_HDR + 1) ; the smallest old trailer cleared the 
 %ifdef DRV_PEN
     db 15                       ; LIGHTPEN.DRV, independent of optional rows
 %endif                          ; (SPEC.md 9.17; reserved on kern_mega)
+%ifdef DRV_INP
+    db 5                        ; INPORT.DRV (SPEC.md 9.18.1): the last free
+%endif                          ; bit, which is VMMOUSE.DRV's on kern_emu
 %ifdef DRV_JOY
     db 13                       ; JOYSTICK.DRV (SPEC.md 137.1), the same way;
 %endif                          ; bit 13 stays the game port's on kern_emu too
@@ -1399,6 +1407,9 @@ drv_f_usbm:  db 'USBMOUSE.DRV', 0 ; SPEC.md 9.12's CH375 mouse. kern_big's and
 %ifdef DRV_PEN
 drv_f_pen:   db 'LIGHTPEN.DRV', 0 ; SPEC.md 9.17 (not kern_mega's)
 %endif
+%ifdef DRV_INP
+drv_f_inp:   db 'INPORT.DRV', 0  ; SPEC.md 9.18 (not kern_emu's)
+%endif
 drv_f_pc1:   db 'PC1MOUSE.DRV', 0 ; SPEC.md 9.15's Olivetti Prodest PC1 mouse
 %ifdef DRV_JOY
 drv_f_joy:   db 'JOYSTICK.DRV', 0 ; SPEC.md 137's game port (not kern_emu's)
@@ -1440,6 +1451,9 @@ drv_f_eth:   db 'ETHER.DRV', 0   ; ...and the card's, on BOTH builds: the store
 %1_pen:     db 'CGA Light Pen', 0
 %endif
 %1_pc1:     db 'PC1 Mouse', 0
+%ifdef DRV_INP
+%1_inp:     db 'InPort Mouse', 0
+%endif
 %ifdef DRV_JOY
 %1_joy:     db 'Joystick', 0
 %endif
@@ -1466,6 +1480,9 @@ DRVT_USBM   equ drvt_usbm - drvt_base
 DRVT_PEN    equ drvt_pen - drvt_base
 %endif
 DRVT_PC1    equ drvt_pc1 - drvt_base
+%ifdef DRV_INP
+DRVT_INP    equ drvt_inp - drvt_base
+%endif
 %ifdef DRV_JOY
 DRVT_JOY    equ drvt_joy - drvt_base
 %endif
@@ -1808,6 +1825,16 @@ pen_row:                        ; LIGHTPEN.DRV (SPEC.md 9.17), SYSTEM.CFG bit 15
     db DRVE_OK
     db 0
 %endif
+%ifdef DRV_INP
+inp_row:                        ; INPORT.DRV (SPEC.md 9.18), SYSTEM.CFG bit 5
+    dw PKG_DISP, 0
+    dw drv_f_inp, DRVT_INP
+    dw 0, 0
+    db DRVC_POINT               ; the fourth alternative; one publisher
+    db 0                        ; opt in on the Drivers page
+    db DRVE_OK
+    db 0
+%endif
 %ifdef DRV_JOY
 joy_row:                        ; ...a label for drv_sniff. JOYSTICK.DRV,
     dw PKG_DISP, 0              ; the game port (SPEC.md 137), SYSTEM.CFG bit
@@ -1914,6 +1941,7 @@ DRVM_IMG_VMM equ 1              ; ceil(build/vmmouse.drv / 512)
 DRVM_IMG_USBM equ 3             ; ceil(build/usbmouse.drv / 512)
 DRVM_IMG_PEN equ 1              ; one 512-byte claim, worker stack is the kernel's
 DRVM_IMG_PC1 equ 1              ; ceil(build/pc1mouse.drv / 512)
+DRVM_IMG_INP equ 2              ; ceil(build/inport.drv / 512)
 DRVM_IMG_JOY equ 22             ; ceil(build/joystick.drv / 512) - the page (J5) included
 DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
                                 ; 4,628 bytes with both transports (SPEC.md
@@ -1991,6 +2019,8 @@ DRVM_JOY     equ DRVM_IMG_JOY   ; the game port claims nothing: its state
                                 ; and calibration are in its image, and it
                                 ; has no worker (SPEC.md 137.1)
 DRVM_PEN     equ DRVM_IMG_PEN
+DRVM_INP     equ DRVM_IMG_INP   ; the InPort mouse claims nothing and has no
+                                ; worker: its interrupt does the work
 DRVM_PC1     equ DRVM_IMG_PC1   ; PC1 counters and buttons are in its image;
                                  ; its worker uses SCH_DRV_STK
 DRVM_ZIP     equ DRVM_IMG_ZIP   ; ZIP.DRV claims nothing: a transfer goes
@@ -2026,6 +2056,9 @@ drv_memk:                       ; one word per drv_tab row, in the same order
     dw DRVM_PC1
 %ifdef DRV_PEN
     dw DRVM_PEN
+%endif
+%ifdef DRV_INP
+    dw DRVM_INP
 %endif
 %ifdef DRV_JOY
     dw DRVM_JOY                 ; ...and JOYSTICK.DRV (SPEC.md 137)

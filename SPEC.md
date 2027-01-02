@@ -20687,6 +20687,89 @@ so the pen's `[mou_ptr]` never re-hooks a serial line no mouse settled. Pen
 input leaves the serial/PS/2 contest and keyboard fallback available after
 the pen is lifted or the driver unloaded.
 
+### 9.18 The Microsoft InPort bus mouse (`INPORT.DRV`)
+
+`INPORT.DRV` drives the InPort mouse of 1986: Microsoft's bus mouse card, and
+the mouse Insignia's SoftPC presents to the PC it emulates on a Macintosh.
+SoftPC 3.1 has no mouse on a serial port and no PS/2 BIOS service, so without
+this driver os8088 has only the keyboard pointer there. Older Microsoft and
+Logitech bus mice also answer at 23Ch, through an 8255 and not an InPort chip.
+They are not supported, and the identity check refuses them.
+
+#### 9.18.1 The row
+
+An optional `DRVC_POINT` row, **InPort Mouse** on the Drivers page, not wanted
+by default. It shares the publication slot with USBMOUSE, PC1MOUSE and
+LIGHTPEN, so one of the four may be loaded. `DRV_INP` gives the row to
+kern_big and kern_mega. kern_emu has none: no browser or hypervisor it is for
+presents an InPort. kern_small has no driver layer (§51.0).
+
+It uses `SYSTEM.CFG` **bit 5**, the last bit free on these two kernels. On
+kern_emu bit 5 is `VMMOUSE.DRV`'s (§9.11). A settings file carried between
+kern_emu and the others therefore asks for the other pointer driver, which
+finds no hardware and refuses with `DRVE_HW`. kern_big's `drv_tab` is now 15
+rows, the most a worker's row tag can name (`DRVR_SIZE` and `DRV_MAX`'s guard).
+
+#### 9.18.2 The chip
+
+| port | |
+|---|---|
+| 23Ch | index, bits 0-2; bit 7 written as 1 resets the chip |
+| 23Dh | the register the index names |
+| 23Eh | reads alternate DEh and the chip's version |
+| 23Fh | test and configuration; not touched |
+
+Register 0 is the status: bit 2 the left button, bit 1 the middle, bit 0 the
+right. Registers 1 and 2 are the signed 8-bit X and Y counts, Y positive
+downward, so neither is negated. Register 7 is the mode: bit 5 holds the
+counters while they are read, bit 4 enables the timer interrupt, bit 3 the
+data interrupt, and bits 0-2 are the rate. Rate 1 is 30Hz. Rate 6 with the
+timer interrupt enabled raises the line at once.
+
+#### 9.18.3 Attach, the line and the report
+
+Attach first reads 23Eh four times in pairs. Each pair must hold DEh and one
+other value, the same one every time. It writes nothing before that, so
+another card at 23Ch is only read.
+
+The line is then found, not configured. Lines 2, 5, 3 and 4 (the card's
+jumpers) are tried in that order, and on a 286 or later line 2 is IRQ 9 at
+int 71h. A line that is open at the 8259 with a vector below E000h already
+belongs to a mouse port, a sound card or an XT's disk, and is passed over
+without being touched. On each other line the driver hooks the vector, opens
+the line, and raises the chip three times through rate 6. The line must
+answer each raise once, and no more. Otherwise its vector and mask go back as
+they were. With no line found the chip is reset and attach answers `DRVE_HW`.
+
+The mouse then runs on the 30Hz timer interrupt (mode 11h), which fires
+whether or not it moved. kern_mega masks every line but the BIOS's across a
+reflection, and a 286's BIOS can clear the 8259's edge latches on that path.
+In the chip's data-interrupt mode a lost edge could leave the line high with
+no new edge to come. On the timer it costs one report. An interrupt with no
+motion and no button change reads the chip and returns without a feed.
+
+The handler holds the counters, reads status, Y and X, releases them, and
+calls `OSAPI_MOUSE_FEED` itself. There is **no worker**, so `mega_enterf` has
+nothing to refuse over (§9.17) and a boot with the driver ticked still
+reaches protected mode. It derives DS from CS at each interrupt, because the
+compactor moves the image and re-points the vector (§66.6.3.1). A feed
+refused before publication leaves the button state unsent, and the next
+interrupt retries it. Detach resets the chip, restores the vector and mask,
+and feeds a release for a button still down.
+
+**`osapi_mouse_feed` banks and loads SS as well as SP**, as `MOUPRIV_ENTER`
+does (§9.10.1). It moved SP alone while its callers were workers. An interrupt
+handler may land inside a ROM service that switched stacks, and SP alone then
+put the kernel's mouse stack at an offset in the ROM's segment. The PicoMEM
+path of `USBMOUSE.DRV` (§9.12.7) had the same exposure and gets the same fix.
+
+#### 9.18.4 Testing
+
+`make inporttest` writes `build/inportmouse.img`, the 1.44MB system disk with
+bit 5 set. In SoftPC, **Emulate PC Mouse** (Command-M) must be on, or the
+Macintosh keeps its mouse. `tests/inport.py` boots the driver on 86Box's
+`msbus` model on an XT and an AT.
+
 ## 10. events.inc
 
 Event record, 8 bytes: `EV_TYPE` dw, `EV_A` dw, `EV_B` dw, `EV_C` dw.
@@ -272770,10 +272853,10 @@ description - a new driver works before anyone writes its entry.
 `drv_tab` row of any kernel without an entry, an entry whose file is no
 row's, a line over its limit, or an icon outside the palette.
 
-**The 15 entries** are every file `drv_tab` names on any kernel:
+**The 16 entries** are every file `drv_tab` names on any kernel:
 SOUND.DRV, HDD.DRV, ETHER.DRV, RAMDISK.DRV, NET.DRV, VMMOUSE.DRV (kern_emu),
 USBMOUSE.DRV, EMS.DRV, CDROM.DRV, HTTPFS.DRV, VESA.DRV, PC1MOUSE.DRV,
-LIGHTPEN.DRV, JOYSTICK.DRV and ZIP.DRV. A file that is not a `drv_tab` row - THMPAL.DRV, HDDTOOL.DRV,
+LIGHTPEN.DRV, INPORT.DRV, JOYSTICK.DRV and ZIP.DRV. A file that is not a `drv_tab` row - THMPAL.DRV, HDDTOOL.DRV,
 the on-demand modules - has no entry and needs none. Each entry says what the
 driver does and what hardware it needs in plain words; the page shows the
 description in its details box. The file's header comment is the recipe for a
