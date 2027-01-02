@@ -1072,7 +1072,7 @@ static void ovl_gp_dpause(void)
     ls = bp_link_state();
     ovl_gp_sbeg();
     if (!gp_iv[1]) gp_sv[1] = gp_conf ? TP_LEAVING_ABANDONS_THIS : ls == 8 ? TP_THE_CLIENT_TAKES : TP_RECONNECT_TO_CONTINUE;
-    gp_sv[2] = ls == BP_L_RESYNC ? TP_RESYNCING_2 : ls == 8 ? TP_BOARDS_DIFFER_2 : TP_CABLE_LINK_LOST;
+    gp_sv[2] = ls == BP_L_RESYNC ? TP_RESYNCING_2 : ls == 8 ? TP_BOARDS_DIFFER_2 : BPT_ROOM(TP_CABLE_LINK_LOST, bp_room);
     gp_sv[3] = ls == 8 ? TP_INPUT_STOPPED : TP_GAME_PAUSED;
     gp_sv[4] = TP_WAITING_OTHER;
     if (ls == 8) gp_sv[4] = bp_link_msg();
@@ -1243,7 +1243,8 @@ static void ovl_gp_ddiag(void)
     ovl_gp_lb(); ovl_gp_la(TP_ROLE); ovl_gp_la(bp_mode == BP_MODE_HOST ? TP_BANKER_HOST : bp_mode == BP_MODE_CLIENT ? TP_CLIENT : TP_SAME_PC);
     ovl_gp_la(TP_LINK); ovl_gp_la(gp_lstate[ls > 8 ? 0 : ls]); ovl_gp_tl();
     ovl_gp_lb(); ovl_gp_la(TP_PORT);
-    if (pt) { ovl_gp_la(TP_COM); ovl_gp_lu(pt); ovl_gp_la(TP_2400_BAUD); } else ovl_gp_la(TP_NONE);
+    if (bp_room) ovl_gp_la(TD_ROOM_MATCH);
+    else if (pt) { ovl_gp_la(TP_COM); ovl_gp_lu(pt); ovl_gp_la(TP_2400_BAUD); } else ovl_gp_la(TP_NONE);
     ovl_gp_tl();
     ovl_gp_lb(); ovl_gp_la(TP_REVISION); ovl_gp_lv(&bp_game.rev); ovl_gp_la(bp_sess_busy() ? TP_PENDING : TP_IDLE_2);
     ovl_gp_tl();

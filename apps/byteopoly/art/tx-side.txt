@@ -2,6 +2,8 @@
 # one per line; line order is handle order. After any change run
 # `python3 tools/os88bpart.py txh` to rewrite bptx.h. C escapes; printable
 # ASCII, 63 characters at most. The C names a line by NAME only.
+# The line after one marked with a room (BPT_ROOM, bp.h) is its text in a
+# WireGames room (SPEC.md 155.8): keep the two together.
 TD_OFF "Off"
 TD_SEARCHING "Searching"
 TD_PEER_FOUND "Peer found"
@@ -64,6 +66,7 @@ TD_X4_DICE "4x dice"
 TD_BANKER_HOST "Banker host"
 TD_JOINED_PC "Joined PC"
 TD_BAUD " • 2400 baud"
+TD_NETWORK " • network"
 TD_NO_PORT "No port held"
 TD_DISCONNECTED "Disconnected"
 TD_DIVERGED "Diverged"
@@ -72,6 +75,7 @@ TD_PAIR_FAILED "Paired save failed"
 TD_PAIR_SAVING "Saving..."
 TD_WAITING_X " • waiting"
 TD_CABLE_LINKED "Cable linked"
+TD_ROOM_MATCH "Room match"
 TD_THE_LOT "THE LOT"
 TD_LIST_PRICE "List price"
 TD_STOCK_RENT "Stock rent"

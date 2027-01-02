@@ -14,6 +14,7 @@ void bp_alertdone(int button);
 
 BPByte bp_ap_mode, bp_opt_sound, bp_opt_music, bp_opt_fast;
 static void *bp_win;
+static int bp_ap_ans;                   /* a room's alert answer + 2, 0 none */
 static struct os88_video bp_ap_video;
 static unsigned bp_ap_artseg, bp_ap_bandseg;
 static BPByte bp_ap_timer_ok, bp_ap_unsaved, bp_ap_need, bp_ap_after, bp_ap_askset;
@@ -191,6 +192,7 @@ static void ovl_bp_ap_back(void)
 static void ovl_bp_ap_ask(const char *m, int set, int act)
 {
     if (bp_ap_asking) return;
+    if (set == 1 && bp_room) m = "Leave the room match?";   /* (1: only ever "Leave...?") */
     if (bp_ask(m, bp_win, set) == 0) { bp_ap_asking = 1; bp_ap_after = (BPByte)act; bp_ap_askset = (BPByte)set; }
     else ovl_bp_ap_say(TA_QUESTION_UNAVAILABLE);
 }
@@ -261,13 +263,22 @@ static void ovl_bp_ap_answer(int act, int set, int btn)
         if (btn == 0) ovl_bp_ap_do(BP_ACT_NEW);
     } else if (set == 3 && btn == 1) ovl_bp_ap_do(act);
 }
-void bp_alertdone(int button)
+static void bp_ap_answered(int button)
 {
     int a;
     a = bp_ap_after;
     bp_ap_asking = 0; bp_ap_after = 0;
     ovl_bp_ap_answer(a, bp_ap_askset, button);
     bp_ap_need = 1;
+}
+/* In a room the answer waits for the window's own timer: the alert's window
+ * belongs to no instance (os88ui.inc), and to ETHER.DRV a caller without one
+ * is not the port's holder, so a BYE sent from here would be refused and the
+ * port not let go (SPEC.md 155.8). The cable's answer is acted on at once */
+void bp_alertdone(int button)
+{
+    if (bp_room) bp_ap_ans = button + 2;
+    else bp_ap_answered(button);
 }
 
 static void ovl_bp_ap_file(int mode, const char *name, unsigned lo, unsigned hi)
@@ -540,6 +551,8 @@ static void ovl_bp_ap_chat(int machine, const char *text)
 /* Launch-once code is overlay code (SPEC.md 131.11). */
 static int ovl_bp_ap_start(void)
 {
+    int room;
+    room = bp_ck_match();               /* a room's ticket (155.8): read here or never */
     os88_video(&bp_ap_video);
     /* both art parts or no game (SPEC.md 131.10.7): the UI text is in them */
     if (!os88_part_lazyok(1) || !os88_part_lazyok(2)) { os88_toast("Not enough memory", 0); return 0; }
@@ -565,6 +578,7 @@ static int ovl_bp_ap_start(void)
     bp_ap_timer_ok = os88_wm_timer(bp_win, 1) == 0;
     bp_log_add(TA_WELCOME_TO_BYTEOPOLY);
     bp_log_add(TA_CHOOSE_PLAYERS_THEN);
+    if (room) ovl_su_room(room);
     return 1;
 }
 
@@ -657,6 +671,11 @@ void os88_onfile(int mode, const char *name, unsigned lo, unsigned hi, void *win
 }
 void os88_ontimer(void *win)
 {
+    if (bp_ap_ans) {                    /* a room's alert was answered (-1, 0, 1) */
+        bp_ap_answered(bp_ap_ans - 2);
+        bp_ap_ans = 0;
+        if (bp_ap_closing) return;
+    }
     bp_sess_tick();
     bp_ap_music();
     gkm_tick();

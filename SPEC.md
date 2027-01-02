@@ -270688,6 +270688,19 @@ enabled in `BP_L_LOBBY` and calls `bp_lobby_start`; both machines enter
 the lobby leaves the screen showing the message; nothing is lost. Close Link,
 Back and Esc leave the link.
 
+**Started by a WireGames room** (§155.8) the game opens in this lobby with
+nothing pressed. `os88_main` reads the ticket by `bp_ck_match()`, and
+`ovl_su_room` then does what a player would: seat 0 the Host tab, seat 1 the
+Join tab, port `BP_CK_ROOM` 3, Connect. The first timer tick opens the port.
+Both players still press Ready and the host Start, as over a cable, and the
+roll-off says whose turn is first. The port button has *Room* as a fourth
+choice, on such a launch only, so a player who left can come back, or take a
+COM port. `bp_room` is 1 while the link is the room's. It changes words
+only: ROOM LOBBY, NETWORK ROOM with no speed or format, *Room match* for the
+port and the link, ROOM LINK LOST, and the two lines and the question about
+leaving. Each such text is the line after its cable one in its `tx-*.txt`
+(`BPT_ROOM`).
+
 #### 131.9.4 Menus and keys
 
 The bar holds `Byteopoly` and four menus. `menu_relayout` drops a cell that
@@ -270976,7 +270989,7 @@ catches a stale view.
 
 LINK PAUSED / RESYNCING covers the centre (131.9.12 draws it) with whose PC
 is awaited, the last log line ("last action retained") and Retry (R: `bp_link_host` /
-`bp_link_join` on the held port), Load Pair (L: `bp_sess_resume_pair`),
+`bp_link_join` on the held port, 3 for a room), Load Pair (L: `bp_sess_resume_pair`),
 Details (D) and Leave (X, with a confirmation: leaving abandons the match).
 The panel underneath is untouched: it reappears unchanged when the link
 resumes, and no economic key reaches it meanwhile. Chat (BP_GP_CHAT)
@@ -271260,7 +271273,8 @@ the guest defines it as the handle. Kept as literals: the menus, the About
 card and anything the OS reads or keeps (window title, file names, the file
 dialog's default name, a question an alert shows while it is up - a ring
 slot would not outlive it), the board's names (`bp_board.c`), single characters, and the
-templates whose layout code indexes into (`ovl_msg`'s "Banker COM0 2400 rev ").
+templates whose layout code indexes into (`ovl_msg`'s "Banker " and "Linked "; its
+"COM0 2400 rev " is a record line, and its `0` the port's digit).
 
 **The bullet.** The concept boards separate words with a bullet
 ("AUCTION • COMMODORE 64"), which no WIN16 strike has, so every Byteopoly font
@@ -271324,7 +271338,7 @@ bss fallback.
 | part | row | kind | holds | measured (uplift prep, unpacked / lz4) |
 |---|---|---|---|---|
 | resident image + bss | - | the package | runtime, core, rules, codec, link, face, side, app | 49,372 + 8,863 = 58,235 of 65,024 |
-| `BYTEOPLY.OVL` | 0 | eager, embedded (`CC_OVL_PART`) | every `ovl_*` function | 63,430 of 65,536 / 30,362 |
+| `BYTEOPLY.OVL` | 0 | eager, embedded (`CC_OVL_PART`) | every `ovl_*` function | 65,019 of 65,024 / 32,713 |
 | `BPART.BIN` | 1 | lazy asset, required | art.h: sprites, fonts, the help | 55,592 of 57,344 / 17,614 |
 | `BPART2.BIN` | 2 | lazy asset, required | art2.h: new sprites, the UI text, scenes, music | 7,665 of 57,344 / 5,087 (text only so far) |
 
@@ -271349,6 +271363,11 @@ reports it):
 A resident function called on every paint, key, click or timer tick stays
 resident; anything reached from a menu, a dialog, a file or a lobby goes in
 the overlay (`ovl_*`), split by frequency (§73.14).
+
+**Both are nearly full** (2027-01-01, with the room match in): image 55,882 and
+bss 8,973, so 169 of 65,024 free, and the overlay 65,019. Its ceiling is **65,024 and not
+65,536**: a part's row without `OP_BIG` holds no more (§20.12.15), and
+`os88pkg.py` refuses it. So 5 free there. `bp_link_leave` is resident for that reason alone.
 
 ### 131.12 Build, distribution and verification
 
@@ -279751,6 +279770,9 @@ One include over `apps/os88udp.inc`, prefix `mt_`. The includer gives `drivers/n
   game polls at most once a tick, never from a rate hook (§53.2.2).
 - **`ud_blk` may lie in the game's serial ring**, which a room match does not lease. `mt_blk` may **not**: a cable match writes received bytes there.
   Every `mt_*` call looks at `MT_ON` first, so with 0 none touches `ud_blk`. Such a game calls no `ud_*` itself, and leases a port only with `MT_ON` = 0.
+- **No `mt_*` call from an `os88ui` alert's completion.** The alert's window belongs to no instance, so to ETHER.DRV the caller is not the
+  port's holder: a send is refused, and a release does nothing and answers CF=0. A game that asks before it leaves acts on
+  the answer at its own window's next timer tick.
 - A game with a ticket does not search the COM ports, and says *Room match* where it
   would name one. Its Link menu's own commands leave the room match and use the cable, and its waiting line says so.
 

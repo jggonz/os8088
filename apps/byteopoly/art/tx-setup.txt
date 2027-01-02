@@ -3,6 +3,8 @@
 # `python3 tools/os88bpart.py txh` to rewrite bptx.h. C escapes; printable
 # ASCII, 63 characters at most. The C names a line by NAME only. The New Game
 # screen's fixed words live in art/scenes-lobby.txt, not here.
+# The line after one marked with a room (BPT_ROOM, bp.h) is its text in a
+# WireGames room (SPEC.md 155.8): keep the two together.
 TS_FLOPPY "Floppy"
 TS_MOUSE "Mouse"
 TS_JOYSTICK "Joystick"
@@ -10,6 +12,7 @@ TS_CASSETTE "Cassette"
 TS_PORT_AUTO "Auto"
 TS_PORT_COM1 "COM1"
 TS_PORT_COM2 "COM2"
+TS_PORT_ROOM "Room"
 TS_TAB_NEXT "Tab Next field"
 TS_ARROWS_CHANGE "Arrows Change"
 TS_ENTER_EDIT "Enter Edit"
@@ -22,9 +25,13 @@ TS_THE_LINK_IS "The link is not ready yet."
 TS_LINK_CLOSED "Link closed."
 TS_TITLE_NEW "NEW GAME"
 TS_TITLE_LOBBY "CABLE LOBBY"
+TS_TITLE_ROOM "ROOM LOBBY"
 TS_DESC_SAME "2-4 players - take turns on this computer"
 TS_DESC_HOST "2-4 players - you host and bank, the other PC joins"
 TS_DESC_JOIN "Join a host over the cable - the host sets the roster"
+TS_DESC_ROOM "Join the host of your room - the host sets the roster"
+TS_LINK_CABLE "NULL-MODEM LINK"
+TS_LINK_ROOM "NETWORK ROOM"
 TS_THIS_PC "This PC"
 TS_OTHER_PC "Other PC"
 TS_READY_2 "Ready"

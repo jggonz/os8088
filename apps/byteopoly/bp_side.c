@@ -255,12 +255,14 @@ static void ovl_sd_det(int s, const char *title)
 }
 
 /* ---- the link cards -------------------------------------------------------- */
-/* the cable's port and speed: "COM2 - 2400 baud" in fc_buf, else "No port held" */
+/* the cable's port and speed: "COM2 - 2400 baud" in fc_buf, "Room match" in a
+ * WireGames room, else "No port held" */
 static const char *sd_port(void)
 {
     int p;
     p = bp_ck_port();
     if (!p) return TD_NO_PORT;
+    if (bp_room) return TD_ROOM_MATCH;
     fc_buf[0] = 'C'; fc_buf[1] = 'O'; fc_buf[2] = 'M'; fc_buf[3] = (char)('0' + p);
     fc_ap(fc_buf, 4, TD_BAUD);
     return fc_buf;
@@ -281,8 +283,8 @@ static void ovl_sd_conn(void)
     oth = !sd_lost();
     sd_iv[0] = oth;
     sd_sv[4] = oth ? TD_OTHER_PC_LINKED : TD_CONNECTION;
-    sd_sv[0] = oth ? TD_CABLE_LINKED : bp_mode == BP_MODE_HOST ? TD_BANKER_HOST : TD_JOINED_PC;
-    if (oth && bp_sess_busy()) sd_sv[0] = ovl_fc_cat(TD_CABLE_LINKED, TD_WAITING_X, "", "");
+    sd_sv[0] = oth ? BPT_ROOM(TD_CABLE_LINKED, bp_room) : bp_mode == BP_MODE_HOST ? TD_BANKER_HOST : TD_JOINED_PC;
+    if (oth && bp_sess_busy()) sd_sv[0] = ovl_fc_cat(sd_sv[0], TD_WAITING_X, "", "");
     sd_sv[1] = sd_port();
     sd_sv[2] = sd_lstate();
     sd_sv[3] = bp_link_msg();
@@ -320,8 +322,8 @@ static void ovl_sd_coll(void)
         sd_iv[0] = 0; sd_iv[1] = p == BP_PAIR_DONE ? GK_B_NORMAL : GK_B_DISABLED; sd_iv[2] = 1; sd_iv[3] = p == BP_PAIR_DONE;
         sd_sv[5] = TD_PAIRED_SAVE;
         sd_sv[0] = p == BP_PAIR_DONE ? TL_PAIRED_SAVE_COMPLETE : p == BP_PAIR_FAIL ? TD_PAIR_FAILED : p == BP_PAIR_BUSY ? TD_PAIR_SAVING : TD_WAITING_LINK;
-    } else if (cab) {                                   /* "Cable linked • 2400 baud" */
-        fc_ap(fc_buf, fc_ap(fc_buf, 0, TD_CABLE_LINKED), cab == 2 ? TD_WAITING_X : TD_BAUD);
+    } else if (cab) {                                   /* "Cable linked • 2400 baud", "Room match • network" */
+        fc_ap(fc_buf, fc_ap(fc_buf, 0, BPT_ROOM(TD_CABLE_LINKED, bp_room)), cab == 2 ? TD_WAITING_X : BPT_ROOM(TD_BAUD, bp_room));
         sd_sv[0] = lost ? sd_lstate() : fc_buf;
     }
     y = sd_frame(r, SD_S_COLL, 0, TD_YOUR_COLLECTION);

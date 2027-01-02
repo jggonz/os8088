@@ -2,6 +2,8 @@
 # one per line; line order is handle order. After any change run
 # `python3 tools/os88bpart.py txh` to rewrite bptx.h. C escapes; printable
 # ASCII, 63 characters at most. The C names a line by NAME only.
+# The line after one marked with a room (BPT_ROOM, bp.h) is its text in a
+# WireGames room (SPEC.md 155.8): keep the two together.
 TL_NOT_LINKED "Not linked"
 TL_OTHER_PC_FOUND "Other PC found: agreeing"
 TL_THE_OTHER_PC "The other PC cannot play this match"
@@ -37,3 +39,6 @@ TL_THE_OTHER_PC_LEFT "The other PC left the match"
 TL_THE_OTHER_PC_LEFT_THE "The other PC left the lobby"
 TL_THE_OTHER_PC_WENT "The other PC went quiet"
 TL_LEFT_THE_CABLE "Left the cable match"
+TL_LEFT_THE_ROOM "Left the room match"
+TL_COM0_REV "COM0 2400 rev "
+TL_ROOM_REV "room match rev "
