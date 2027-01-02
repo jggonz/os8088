@@ -169,6 +169,16 @@ the letters by keyboard and mouse. The word is KEYBOARD, the score is
 240 and I, N, S and T are the four misses. The normal disk contains no
 prefilled save. The seven frames in the animation are settled guest screens.
 
+In a second pass on QEMU VGA we saved the fifth miss, lost the word,
+reloaded and solved it with one try left. The prompt still asked for a
+solution after scoring. Both states hide the selection tile, so comparing
+the tile alone missed the transition. The painter now compares the action
+too. A regression test compares the prompt pixels before and after Enter.
+It failed on the old build and passed after the fix. We played through
+[round five](parlor/shots/hangman-vga-won.png) and restarted at zero.
+We also [won three rounds](parlor/shots/reefline-vga-won.png) of Reef
+Line, saved the final board, restored it and undid the winning disk.
+
 ## Final measurements
 
 On the redesigned Lexical board we timed P in PIXEL. Sampling the following
@@ -187,7 +197,7 @@ computer turns and floppy access are outside that interval.
 | Checkers | Tab | 159,467 | 33.41 | 16,364 |
 | Star Hop | Tab | 101,417 | 21.25 | 19,574 |
 | Reef Line | 1, begin drop | 177,888 | 37.27 | 16,625 |
-| Hangman | K in KEYBOARD | 144,525 | 30.28 | 29,367 |
+| Hangman | K in KEYBOARD | 144,582 | 30.29 | 29,419 |
 | Mahjong | H | 231,885 | 48.59 | 17,646 |
 
 ## Repeating the checks

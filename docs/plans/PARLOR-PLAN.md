@@ -109,3 +109,10 @@ a compact row for the fifth and sixth misses. The same seven guesses
 produce a [replay](../parlor/shots/hangman.gif) after loading a test
 save. A host pause interrupted an early small-kernel run and 15 fast
 checks. Both passed on rerun.
+
+The QEMU VGA end-of-match check caught the Solve prompt persisting after
+the last correct solution. The revised painter tracks the current action.
+A check of the prompt pixels failed before the fix and passed on all four
+adapters afterwards. The [final word](../parlor/shots/hangman-vga-won.png)
+and [winning disk](../parlor/shots/reefline-vga-won.png) both offer a
+fresh match. Enter resets the score.

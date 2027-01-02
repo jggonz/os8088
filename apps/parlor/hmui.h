@@ -154,7 +154,7 @@ static void hm_score(int full)
 static int hm_preview(int full)
 {
     static char *last;
-    static int pick;
+    static int pick,caption;
     int action,c;
     char *s;
     action=0;
@@ -175,7 +175,9 @@ static int hm_preview(int full)
         if (!full) box(434,156,156,16,0);
         rail_text(512-4*os88_strlen(s),156,s,14,0);
     }
-    if (full || pick!=c) {
+    /* Solve and a result share an empty selector but different prompts. */
+    if (full || pick!=c || caption!=action) {
+        caption=action;
         if (c && !pick && !full) {
             box(448,176,128,32,0);
             sprite(1,448,178);
@@ -187,8 +189,9 @@ static int hm_preview(int full)
             hm_letter(c,504,184,14);
         } else {
             box(448,176,128,32,0);
-            rail_text(456,184,phase==PICK || phase==SETTING ?
-                      "Enter to submit" : "Enter for next",15,0);
+            s=action==1 ? "Next round" :
+              (action==2 ? "New match" : "Enter to submit");
+            rail_text(512-os88_strlen(s)*4,184,s,15,0);
         }
     }
     return action;

@@ -351,8 +351,16 @@ class Game:
                 append_images=self.frames[1:], duration=[420] * 6 + [1600], loop=0)
 
     def hangman_controls(self):
-        self.ui.keys("KeyY", "KeyO", "KeyR").still()
+        # Solve and the round result both hide the letter selector. The
+        # instruction beneath the title must still change on submission.
+        self.click(554, 266)
+        self.ui.keys(*["Key" + c for c in "KEYBOARD"]).still()
+        region = (self.x + 448, self.y + 176 // self.scale,
+                  self.x + 576, self.y + 208 // self.scale)
+        submit = self.image().crop(region).tobytes()
+        self.ui.press("Enter").still()
         assert self.word("phase") == 2 and self.word("score") in (80, 320)
+        assert self.image().crop(region).tobytes() != submit, "stale Solve prompt"
         self.ui.keys("F2", "F1", "F1").still()
         assert not self.word("help_open")
         self.click(454, 190)
